@@ -41,13 +41,20 @@ let cadastroGuiado = null;
 let editarSite = null;
 let organizarCurso = null;
 let cursosPainel = null;
+let pagamentosPix = null;
 let usuarioAtual = null;
 const firstAccess = isAdminFirstAccess(window.location);
 
 const shell = panel ? createAdminShell({ root: panel }) : null;
 const tarefas = panel ? ligarTarefas({ root: panel }) : null;
 /* Cada seção tem endereço (/admin/#/acessos): recarregar e o Voltar do navegador respeitam onde a pessoa estava. */
-const rotas = panel ? ligarRotasDoAdmin({ janela: window, nav: panel.querySelector("[data-admin-nav]"), painel: panel }) : null;
+const rotas = panel ? ligarRotasDoAdmin({
+  janela: window,
+  nav: panel.querySelector("[data-admin-nav]"),
+  painel: panel,
+  /* A rota pode ser aplicada antes de a operação terminar de montar; a aplicação final notifica novamente a seção já ativa. */
+  aoAbrir(secao) { if (secao === "financeiro") void pagamentosPix?.iniciar(); },
+}) : null;
 const operationsStatus = panel?.querySelector("[data-op-status]");
 
 /*
@@ -122,8 +129,7 @@ async function abrirOperacao(client, access) {
     onSalvo() { operationsController?.render(); void atendimentosPanel?.reload(); },
   });
   /* PAY-06: pagamentos por Pix, somente leitura, dentro de Financeiro. So o Owner ativo (area oculta para os demais; o banco recusa de qualquer forma). */
-  const pagamentosPix = createPagamentosPixAdmin({ root: panel.querySelector("[data-pagamentos-pix-admin]"), client });
-  panel.querySelector("[data-admin-nav] [data-section=\"financeiro\"]")?.addEventListener("click", () => { void pagamentosPix?.iniciar(); });
+  pagamentosPix = createPagamentosPixAdmin({ root: panel.querySelector("[data-pagamentos-pix-admin]"), client });
   carregarRecebidos(client)
     .then((dados) => operationsController?.definirRecebidos(dados))
     .catch((error) => operationsController?.definirRecebidos({ erro: error.message }));

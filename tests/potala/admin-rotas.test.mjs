@@ -22,7 +22,7 @@ function botao(secao, extras = {}) {
   return b;
 }
 
-function montar({ hash = "", secoes = ["inicio", "atendimentos", "acessos", "blog", "editar-site"], escondidas = [], inertes = [] } = {}) {
+function montar({ hash = "", secoes = ["inicio", "atendimentos", "acessos", "blog", "editar-site"], escondidas = [], inertes = [], aoAbrir } = {}) {
   const botoes = Object.fromEntries(secoes.map((s) => [s, botao(s)]));
   for (const s of escondidas) botoes[s].hidden = true;
   for (const s of inertes) botoes[s].setAttribute("aria-disabled", "true");
@@ -59,7 +59,7 @@ function montar({ hash = "", secoes = ["inicio", "atendimentos", "acessos", "blo
     addEventListener: (t, f) => ouvintesJanela.set(t, f),
     removeEventListener: (t) => ouvintesJanela.delete(t),
   };
-  const rotas = ligarRotasDoAdmin({ janela, nav, painel });
+  const rotas = ligarRotasDoAdmin({ janela, nav, painel, aoAbrir });
   /* O clique do usuário chega ao painel já com o alvo; o ouvinte do painel decide gravar o endereço. */
   const clicarComoUsuario = (secao) => {
     botoes[secao].click();
@@ -115,6 +115,32 @@ test("recarregar em #/acessos abre Usuários e acessos pelo mesmo clique da nave
   rotas.aplicar();
   assert.equal(botoes.acessos.cliques, 1);
   rotas.destroy();
+});
+
+test("reaplicar uma rota já ativa notifica a seção sem duplicar o clique", () => {
+  const abertas = [];
+  const { botoes, rotas } = montar({ hash: "#/acessos", aoAbrir: (secao) => abertas.push(secao) });
+  assert.equal(rotas.aplicar(), true);
+  assert.equal(botoes.acessos.cliques, 1);
+  assert.deepEqual(abertas, ["acessos"]);
+  rotas.aplicar();
+  assert.equal(botoes.acessos.cliques, 1, "o componente visual não é duplicado");
+  assert.deepEqual(abertas, ["acessos", "acessos"], "o módulo tardio pode montar na aplicação final");
+  rotas.destroy();
+});
+
+test("navegação interna notifica a seção aberta; rota proibida não notifica", () => {
+  const abertas = [];
+  const permitido = montar({ aoAbrir: (secao) => abertas.push(secao) });
+  permitido.clicarComoUsuario("atendimentos");
+  permitido.clicarComoUsuario("inicio");
+  assert.deepEqual(abertas, ["atendimentos", "inicio"]);
+  permitido.rotas.destroy();
+
+  const proibido = montar({ hash: "#/acessos", escondidas: ["acessos"], aoAbrir: (secao) => abertas.push(secao) });
+  assert.equal(proibido.rotas.aplicar(), false);
+  assert.deepEqual(abertas, ["atendimentos", "inicio"]);
+  proibido.rotas.destroy();
 });
 
 test("sem endereço de seção, nada muda: a Visão geral segue como ponto de partida", () => {
@@ -190,6 +216,8 @@ test("a entrada do painel liga as rotas e as aplica com o menu da conta já defi
   const iUltimo = entry.lastIndexOf("rotas?.aplicar();");
   assert.ok(iTarefas > 0 && iAplicar > iTarefas, "a primeira aplicação vem depois de definir o menu da conta");
   assert.ok(iUltimo > iAplicar, "e há uma aplicação final, com tudo montado");
+  assert.match(entry, /aoAbrir\(secao\) \{ if \(secao === "financeiro"\) void pagamentosPix\?\.iniciar\(\); \}/);
+  assert.doesNotMatch(entry, /addEventListener\("click", \(\) => \{ void pagamentosPix/);
   /* O foco vai para o título da seção aberta, não para o primeiro h2 do documento. */
   assert.match(entry, /\[data-admin-workspace\]:not\(\[hidden\]\) h2/);
 });
