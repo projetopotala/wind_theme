@@ -47,7 +47,7 @@ export function secaoAtiva(nav) {
  *  - Voltar/Avançar e a troca manual do endereço abrem a seção pedida;
  *  - `aplicar()` abre a seção do endereço atual (chamada quando a conta já foi autorizada).
  */
-export function ligarRotasDoAdmin({ janela = globalThis.window, nav, painel = nav?.closest?.("[data-admin-section]") || nav } = {}) {
+export function ligarRotasDoAdmin({ janela = globalThis.window, nav, painel = nav?.closest?.("[data-admin-section]") || nav, aoAbrir } = {}) {
   if (!janela?.location || !nav) return { aplicar() {}, destroy() {} };
   let aplicando = false;
 
@@ -56,9 +56,13 @@ export function ligarRotasDoAdmin({ janela = globalThis.window, nav, painel = na
   function abrir(secao) {
     const botao = botaoAbrivel(nav, secao);
     if (!botao) return false;
-    if (secaoDoPainel() === secao && botao.getAttribute("aria-current") === "page") return true;
+    if (secaoDoPainel() === secao && botao.getAttribute("aria-current") === "page") {
+      aoAbrir?.(secao);
+      return true;
+    }
     aplicando = true;
     try { botao.click(); } finally { aplicando = false; }
+    aoAbrir?.(secao);
     return true;
   }
 
@@ -78,6 +82,7 @@ export function ligarRotasDoAdmin({ janela = globalThis.window, nav, painel = na
     if (!secao || botao.getAttribute("aria-disabled") === "true") return;
     const alvo = hashDaSecao(secao);
     if (janela.location.hash !== alvo) janela.history?.pushState?.(null, "", alvo);
+    aoAbrir?.(secao);
   }
 
   /* Voltar até a entrada sem endereço de seção é voltar ao começo: Visão geral. */

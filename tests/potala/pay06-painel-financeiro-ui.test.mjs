@@ -125,7 +125,7 @@ test("historico com erro nao derruba a lista", async () => {
 });
 
 /* -------- integracao estatica -------- */
-test("integracao: area exclusiva do Owner, sem acesso direto a tabelas e carregamento so ao abrir Financeiro", () => {
+test("integracao: area exclusiva do Owner, sem acesso direto a tabelas e carregamento ao aplicar Financeiro", () => {
   const fonte = readFileSync(new URL("../../outputs/js/admin/pagamentos-pix-admin.js", import.meta.url), "utf8");
   const rpcs = [...fonte.matchAll(/rpc\("([a-z_]+)"/g)].map((m) => m[1]);
   assert.deepEqual([...new Set(rpcs)].sort(), ["admin_list_appointment_payment_events", "admin_list_appointment_payments", "admin_list_appointment_service_prices", "admin_list_pay_pilot_candidates", "admin_pay_overview", "admin_set_appointment_service_price", "admin_set_pay_offering_policy", "admin_set_pay_pilot_authorization_for_request"]);
@@ -136,7 +136,7 @@ test("integracao: area exclusiva do Owner, sem acesso direto a tabelas e carrega
   assert.equal((html.match(/data-admin-workspace="financeiro"/g) || []).length, 1, "nao criou nova area");
   assert.equal((html.match(/data-section="pagamentos/g) || []).length, 0, "nem novo item de menu");
   const entrada = readFileSync(new URL("../../outputs/js/admin/admin-entry.js", import.meta.url), "utf8");
-  assert.ok(entrada.includes("data-section=\\\"financeiro\\\"]\")?.addEventListener(\"click\""), "carrega ao abrir Financeiro");
+  assert.match(entrada, /aoAbrir\(secao\) \{ if \(secao === "financeiro"\) void pagamentosPix\?\.iniciar\(\); \}/, "carrega tanto no acesso direto quanto na navegação interna");
   const config = readFileSync(new URL("../../outputs/js/conta/pagamentos/config.js", import.meta.url), "utf8");
   assert.match(config, /PAGAMENTOS_PIX_ATIVO = false/);
 });
