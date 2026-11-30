@@ -278,3 +278,37 @@ test("reativar só devolve horário futuro ainda válido; charges_enabled=false 
   assert.equal(sem.ok, false); assert.equal(sem.code, "PT503"); assert.match(sem.message, /nao autorizadas/i, "a trava global continua mandando");
   assert.equal(await n("select 1 from public.appointment_payments"), 0);
 }));
+
+test("sem auth.uid(): papéis comuns são recusados mesmo com DML e RLS liberados; só manutenção identificada passa", () => tx(async () => {
+  await seed();
+  /* Defesa em profundidade: libera DML e RLS aos papéis comuns, de modo que SÓ o gatilho os detenha. */
+  await db.exec("grant all on public.op_records to anon, authenticated, service_role; create policy t_abre on public.op_records for all to anon, authenticated, service_role using (true) with check (true)");
+  const tentativas = (role) => [
+    ["desativar", `update public.op_records set document = jsonb_set(document,'{active}','false'::jsonb) where collection='activity_offerings' and id='${OFFER}'`],
+    ["trocar atividade", `update public.op_records set document = jsonb_set(document,'{definition_id}','"x"'::jsonb) where collection='activity_offerings' and id='${OFFER}'`],
+    ["trocar o tipo", `update public.op_records set document = jsonb_set(document,'{kind}','"course"'::jsonb) where collection='activity_definitions' and id='${DEF}'`],
+    ["apagar a oferta", `delete from public.op_records where collection='activity_offerings' and id='${OFFER}'`],
+    ["apagar a atividade", `delete from public.op_records where collection='activity_definitions' and id='${DEF}'`],
+  ].map(([nome, sql]) => [role, nome, sql]);
+  for (const role of ["anon", "authenticated"]) {
+    for (const [r, nome, sql] of tentativas(role)) {
+      const x = await as(null, sql, [], r);
+      assert.equal(x.ok, false, `${r} sem auth.uid() não pode: ${nome}`);
+      assert.equal(x.code, "42501", `${r}/${nome}: ${x.message}`);
+    }
+  }
+  assert.equal((await oferta()).active, undefined, "nada mudou");
+  assert.equal((await um("select document->>'kind' k from public.op_records where collection='activity_definitions' and id=$1", [DEF])).k, "appointment");
+  /* Manutenção explicitamente privilegiada continua possível (e reversível). */
+  const svc = await as(null, `update public.op_records set document = jsonb_set(document,'{active}','false'::jsonb) where collection='activity_offerings' and id='${OFFER}'`, [], "service_role");
+  assert.equal(svc.ok, true, svc.message);
+  await db.exec(`update public.op_records set document = jsonb_set(document,'{active}','true'::jsonb) where collection='activity_offerings' and id='${OFFER}'`);
+  assert.equal((await oferta()).active, true, "sessão de manutenção (postgres) segue livre");
+}));
+
+test("a migration identifica a manutenção por papel explícito, não por 'sem usuário'", () => {
+  const sql = readFileSync(MIGRACAO, "utf8").replace(/--.*$/gm, "");
+  const corpo = sql.slice(sql.indexOf("function public.appointment_require_owner"), sql.indexOf("revoke all on function public.appointment_require_owner"));
+  assert.match(corpo, /service_role/); assert.match(corpo, /session_user/);
+  assert.doesNotMatch(corpo, /auth\.uid\(\)\)\s+is not null and not/, "não aceita uid nulo como autorização por si só");
+});
