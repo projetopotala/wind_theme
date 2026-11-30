@@ -86,14 +86,16 @@ const nomes = (item) => item.professionals.map((p) => p.name);
 
 test("migration: so uma funcao de leitura; sem dados, preco, Pix ou cron; grants e search_path; rollback a remove", () => {
   const sql = readFileSync(MIGRACAO, "utf8").replace(/--.*$/gm, "");
-  assert.equal((sql.match(/create\s+(or\s+replace\s+)?function/gi) || []).length, 1, "cria uma unica funcao");
-  assert.ok(!/\b(alter\s+table|drop\s+|delete\s+from|insert\s+into|update\s+public|truncate|cron\.|pay_runtime_settings|pay_offering_policies|create\s+table|create\s+trigger|create\s+policy|create\s+extension)\b/i.test(sql), "nao escreve nem altera nada");
+  const funcoes = [...sql.matchAll(/create\s+(?:or\s+replace\s+)?function\s+public\.(\w+)/gi)].map((m) => m[1]);
+  assert.deepEqual(funcoes, ["list_appointment_selection", "submit_authenticated_appointment_request"], "cria a leitura e so acrescenta a guarda ao pedido sem horario");
+  assert.ok(!/\b(alter\s+table|drop\s+|delete\s+from|insert\s+into|truncate|cron\.|pay_runtime_settings|pay_offering_policies|create\s+table|create\s+trigger|create\s+policy|create\s+extension)\b/i.test(sql), "nao escreve nem altera nada");
   assert.match(sql, /security definer\s+set search_path = ''/i);
   assert.match(sql, /revoke all on function public\.list_appointment_selection\(\) from public, anon, authenticated/);
   assert.match(sql, /grant execute on function public\.list_appointment_selection\(\) to authenticated/);
   const roll = readFileSync(ROLLBACK, "utf8").replace(/--.*$/gm, "");
   assert.match(roll, /drop function if exists public\.list_appointment_selection\(\)/);
-  assert.ok(!/\b(delete\s+from|truncate|update\s+public)\b/i.test(roll));
+  assert.match(roll, /create or replace function public\.submit_authenticated_appointment_request/, "restaura o corpo anterior do pedido sem horario");
+  assert.ok(!/\b(delete\s+from|truncate|insert\s+into)\b/i.test(roll));
 });
 
 test("permissoes: anon e PUBLIC nao executam; sem sessao a lista e vazia; cliente autenticado executa", () => tx(async () => {
@@ -214,4 +216,139 @@ test("horarios e selecao coerentes: profissional com e sem horario; troca de pro
   assert.equal(semAcesso.ok, false); assert.equal(semAcesso.code, "22023");
   const depois = await selecao();
   assert.ok(!daOferta(depois, "o-multi").professionals.some((p) => p.id === P(1)), "vinculo revogado some da selecao");
+}));
+
+
+/* ----------------------------------------------------------------------------------------------------------------
+ * Revisao de seguranca (PR #130): pedido SEM horario passa a validar a elegibilidade profissional no servidor.
+ * ---------------------------------------------------------------------------------------------------------------- */
+const pedirSemHorario = (uid, chave, oferta, modo = "online") => as(uid,
+  "select public.submit_authenticated_appointment_request($1::uuid,$2::text,$3::text,$4::date,$5::text) r",
+  [chave, oferta, modo, new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10), "tarde"]);
+const CH = (i) => `aaaaaaaa-0000-4000-8000-${String(i).padStart(12, "0")}`;
+const totalPedidos = () => n("select 1 from public.appointment_requests");
+const aprovarEmail = () => db.query("update auth.users set email_confirmed_at = now()");
+
+test("pedido sem horario: assinatura, retorno e permissoes preservados (sem parametro novo de profissional ou oferta)", () => tx(async () => {
+  const f = await um("select pg_get_function_identity_arguments(p.oid) a, pg_get_function_result(p.oid) r, p.prosecdef sd, p.proconfig cfg, p.proacl::text acl from pg_proc p where p.proname='submit_authenticated_appointment_request'");
+  assert.equal(f.a, "p_idempotency_key uuid, p_offering_id text, p_modality text, p_preferred_date date, p_preferred_period text");
+  assert.equal(f.r, "jsonb");
+  assert.equal(f.sd, true);
+  assert.deepEqual(f.cfg, ["search_path=\"\""]);
+  assert.ok(!/(^|[{,])=X/.test(f.acl), "PUBLIC sem EXECUTE");
+  const anon = await as(null, "select public.submit_authenticated_appointment_request($1::uuid,'x','online',current_date,'tarde')", [CH(1)], "anon");
+  assert.equal(anon.ok, false); assert.equal(anon.code, "42501");
+  const semSessao = await pedirSemHorario(null, CH(2), "x");
+  assert.equal(semSessao.ok, false); assert.equal(semSessao.code, "42501");
+}));
+
+test("pedido sem horario: oferta legada com profissional habilitado segue aceita e guarda o profissional fixo", () => tx(async () => {
+  await aprovarEmail();
+  await definicao(DEF); await perfil(P(1), { nome: "Fixo" });
+  await oferta("o-legada", { fixo: P(1) });
+  const r = await pedirSemHorario(U.CLIENT, CH(3), "o-legada");
+  assert.equal(r.ok, true, r.message);
+  const salvo = await um("select offering_id o, professional_profile_id p, appointment_slot_id s, requester_user_id u from public.appointment_requests");
+  assert.deepEqual([salvo.o, salvo.p, salvo.s, salvo.u], ["o-legada", P(1), null, U.CLIENT]);
+}));
+
+test("pedido sem horario: oferta multiprofissional aceita sem escolher profissional; nunca atribui o primeiro", () => tx(async () => {
+  await aprovarEmail();
+  await definicao(DEF);
+  for (let i = 1; i <= 5; i++) await perfil(P(i), { nome: `Profissional ${i}` });
+  await oferta("o-multi");
+  for (let i = 1; i <= 5; i++) await vinculo("o-multi", P(i));
+  const r = await pedirSemHorario(U.CLIENT, CH(4), "o-multi");
+  assert.equal(r.ok, true, r.message);
+  assert.equal((await um("select professional_profile_id p from public.appointment_requests")).p, null, "o Owner atribui depois");
+}));
+
+test("pedido sem horario: recusa oferta sem profissional habilitado (22023) e nao grava nada", () => tx(async () => {
+  await aprovarEmail();
+  await definicao(DEF);
+  await perfil(P(1), { nome: "Inativo", active: false }); await perfil(P(2), { nome: "Rascunho", published: false }); await perfil(P(3), { nome: "Valido" }); await perfil(P(4), { nome: "Perdeu o papel" });
+  await oferta("o-vazia");                                   // multi, nenhum vinculo
+  await oferta("o-revogada"); await vinculo("o-revogada", P(3), false); // multi, so vinculo revogado
+  await oferta("o-so-inativo"); await vinculo("o-so-inativo", P(1));
+  await oferta("o-so-rascunho"); await vinculo("o-so-rascunho", P(2));
+  await oferta("o-fixo-inativo", { fixo: P(1) });
+  await oferta("o-fixo-rascunho", { fixo: P(2) });
+  await oferta("o-fixo-sem-papel", { fixo: P(4) });
+  await db.query("update public.op_records set document = jsonb_set(document,'{roles}','[\"student\"]') where collection='profiles' and id=$1", [P(4)]);
+  const antes = await totalPedidos();
+  let i = 10;
+  for (const id of ["o-vazia", "o-revogada", "o-so-inativo", "o-so-rascunho", "o-fixo-inativo", "o-fixo-rascunho", "o-fixo-sem-papel"]) {
+    const r = await pedirSemHorario(U.CLIENT, CH(i++), id);
+    assert.equal(r.ok, false, id); assert.equal(r.code, "22023", id);
+    assert.match(r.message, /sem profissional habilitado/i, id);
+  }
+  assert.equal(await totalPedidos(), antes, "nenhum pedido foi criado");
+}));
+
+test("pedido sem horario: oferta desativada, de curso, inexistente ou com modalidade errada continuam recusadas", () => tx(async () => {
+  await aprovarEmail();
+  await definicao(DEF); await definicao(DEFC, "course"); await perfil(P(1));
+  await oferta("o-off", { fixo: P(1), active: false });
+  await oferta("o-curso", { fixo: P(1), def: DEFC });
+  await oferta("o-ok", { fixo: P(1) });
+  for (const [id, modo] of [["o-off", "online"], ["o-curso", "online"], ["nao-existe", "online"], ["o-ok", "presencial"], ["", "online"]]) {
+    const r = await pedirSemHorario(U.CLIENT, CH(30), id, modo);
+    assert.equal(r.ok, false, id); assert.equal(r.code, "22023", id);
+  }
+  assert.equal(await totalPedidos(), 0);
+  /* IDs forjados: nao ha como informar profissional; um texto qualquer no lugar da oferta nunca cria pedido */
+  for (const forjado of [P(1), "' or true --", "../o-ok"]) assert.equal((await pedirSemHorario(U.CLIENT, CH(31), forjado)).ok, false);
+  assert.equal(await totalPedidos(), 0);
+}));
+
+test("pedido sem horario: idempotencia preservada, inclusive repeticao depois que o profissional deixou de estar habilitado", () => tx(async () => {
+  await aprovarEmail();
+  await definicao(DEF); await perfil(P(1)); await perfil(P(2));
+  await oferta("o-legada", { fixo: P(1) }); await oferta("o-outra", { fixo: P(2) });
+  const a = await pedirSemHorario(U.CLIENT, CH(40), "o-legada");
+  assert.equal(a.ok, true, a.message);
+  assert.deepEqual((await pedirSemHorario(U.CLIENT, CH(40), "o-legada")).rows[0].r, a.rows[0].r, "mesma chave devolve o mesmo recibo");
+  assert.equal((await pedirSemHorario(U.CLIENT, CH(40), "o-outra")).code, "PT409", "mesma chave com outros dados continua recusada");
+  await db.query("update public.op_records set document = jsonb_set(document,'{published}','false') where collection='profiles' and id=$1", [P(1)]);
+  const repetido = await pedirSemHorario(U.CLIENT, CH(40), "o-legada");
+  assert.equal(repetido.ok, true, "repeticao legitima de pedido ja gravado nao e bloqueada");
+  assert.deepEqual(repetido.rows[0].r, a.rows[0].r);
+  assert.equal(await totalPedidos(), 1, "sem duplicar");
+  assert.equal((await pedirSemHorario(U.CLIENT, CH(41), "o-legada")).code, "22023", "mas um pedido NOVO na mesma oferta e recusado");
+}));
+
+test("pedidos historicos continuam consultaveis, canceláveis e preservados quando a oferta perde o profissional habilitado", () => tx(async () => {
+  await aprovarEmail();
+  await definicao(DEF); await perfil(P(1));
+  await oferta("o-legada", { fixo: P(1) });
+  const a = await pedirSemHorario(U.CLIENT, CH(50), "o-legada");
+  const b = await pedirSemHorario(U.CLIENT, CH(51), "o-legada");
+  assert.equal(a.ok && b.ok, true);
+  const antes = await um("select count(*)::int n, string_agg(id::text || status || coalesce(professional_profile_id,'-') || coalesce(offering_id,'-'), ',' order by id) h from public.appointment_requests");
+  await db.query("update public.op_records set document = jsonb_set(document,'{published}','false') where collection='profiles' and id=$1", [P(1)]);
+  assert.equal((await selecao()).find((x) => x.offering_id === "o-legada").professionals.length, 0);
+  const meus = (await as(U.CLIENT, "select public.list_my_appointment_requests() r")).rows[0].r;
+  assert.equal(meus.length, 2, "cliente continua vendo os pedidos");
+  const cancelado = await as(U.CLIENT, "select public.cancel_my_appointment_request($1::uuid) r", [a.rows[0].r.id]);
+  assert.equal(cancelado.ok, true, cancelado.message);
+  const depois = await um("select count(*)::int n from public.appointment_requests");
+  assert.equal(depois.n, antes.n, "nenhum pedido removido");
+  assert.equal((await um("select status s from public.appointment_requests where id=$1::uuid", [b.rows[0].r.id])).s, "recebida", "o outro pedido nao foi tocado");
+  /* o Owner continua enxergando a fila inteira para decidir */
+  assert.equal((await as(U.OWNER, "select count(*)::int n from public.appointment_requests")).rows[0].n, 2);
+}));
+
+test("rollback: restaura o pedido sem horario anterior (aceita oferta sem profissional), remove a leitura e preserva os pedidos", () => tx(async () => {
+  await aprovarEmail();
+  await definicao(DEF); await perfil(P(1));
+  await oferta("o-legada", { fixo: P(1) }); await oferta("o-vazia");
+  assert.equal((await pedirSemHorario(U.CLIENT, CH(60), "o-vazia")).code, "22023");
+  const ok = await pedirSemHorario(U.CLIENT, CH(61), "o-legada");
+  assert.equal(ok.ok, true, ok.message);
+  await db.exec(readFileSync(ROLLBACK, "utf8"));
+  assert.equal(await n("select 1 from pg_proc where proname='list_appointment_selection'"), 0, "leitura removida");
+  assert.equal((await pedirSemHorario(U.CLIENT, CH(62), "o-vazia")).ok, true, "comportamento anterior restaurado");
+  assert.equal(await n("select 1 from public.appointment_requests where id=$1::uuid", [ok.rows[0].r.id]), 1, "pedido existente preservado");
+  const f = await um("select p.prosecdef sd, p.proacl::text acl from pg_proc p where p.proname='submit_authenticated_appointment_request'");
+  assert.equal(f.sd, true); assert.ok(!/(^|[{,])=X/.test(f.acl));
 }));

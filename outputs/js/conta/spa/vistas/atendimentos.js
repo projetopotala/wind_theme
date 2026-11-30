@@ -294,7 +294,15 @@ function formularioSemHorario(opcoes, temHorarios, ofertaEscolhida, agora, semPr
   </form>`;
 }
 
-function formulario(opcoes, horarios, ofertaEscolhida = null, agora = new Date(), selecao = null) {
+/*
+ * Selecao de profissionais que NAO carregou (sessao expirada, autorizacao recusada, rede): nunca cai no modo legado.
+ * Sem saber quem pode atender, nao oferecemos horario nem pedido; o servidor continua sendo a ultima palavra.
+ * "Modo legado" so existe quando a funcao nova nao esta publicada no banco (a leitura devolve null sem erro).
+ */
+export const TEXTO_SELECAO_INDISPONIVEL = "Não conseguimos confirmar agora quais profissionais podem atender. Por segurança, não mostramos horários nem pedidos até conseguir. Nada foi enviado.";
+
+function formulario(opcoes, horarios, ofertaEscolhida = null, agora = new Date(), selecao = null, selecaoFalhou = false) {
+  if (selecaoFalhou) return `<div data-selecao-indisponivel>${falhaDeCarregamento({ texto: TEXTO_SELECAO_INDISPONIVEL })}</div>`;
   const comHorario = formularioHorario(opcoes, horarios, ofertaEscolhida, selecao);
   const pedidosLivres = ofertasParaPedidoSemHorario(opcoes, selecao);
   return `${comHorario}${formularioSemHorario(pedidosLivres, Boolean(comHorario), ofertaEscolhida, agora, opcoes.length > 0 && !pedidosLivres.length)}`;
@@ -345,7 +353,7 @@ const vista = {
       if (!atendimentos.length) return agendaPropria;
       /* Os dois papéis, separados por um marco visível: o trabalho em cima, o que é seu embaixo. */
       const marco = "<p class=\"mp-papel\"><span>Como cliente</span> Os atendimentos que você pediu para você</p>";
-      return `${agendaPropria}${marco}${vista.renderizar({ atendimentos, opcoesAtendimento, horariosAtendimento, selecaoAtendimento, atendimentoDisponivel, parametros, agora, pagamentosPix })}`;
+      return `${agendaPropria}${marco}${vista.renderizar({ atendimentos, opcoesAtendimento, horariosAtendimento, selecaoAtendimento, atendimentoDisponivel, parametros, agora, falhas, pagamentosPix })}`;
     }
     /* Sem ler os pedidos não dá para dizer que não há nenhum (nem liberar um novo, que depende deles). */
     if (!atendimentos.length && leituraFalhou(falhas, "atendimentos")) {
@@ -395,7 +403,7 @@ const vista = {
       const aviso = "<p class=\"mp-aviso\" role=\"status\">Novas solicitações continuam desativadas enquanto o fluxo completo é preparado.</p>";
       return semHistorico ? `${boasVindas(false)}${aviso}` : `${resumo}${aviso}${vivos}${historico}`;
     }
-    const corpo = formulario(opcoesAtendimento, horariosAtendimento, escolhaDoEndereco(parametros), referencia, selecaoAtendimento);
+    const corpo = formulario(opcoesAtendimento, horariosAtendimento, escolhaDoEndereco(parametros), referencia, selecaoAtendimento, leituraFalhou(falhas, "selecaoAtendimento"));
     const novo = secao({ id: "mp-atendimentos-novo", classe: "mp-atendimentos-acao", kicker: temAlgoVivo ? "Outro atendimento" : "Começar aqui", titulo: "Solicitar um atendimento", corpo });
     /* Quem já tem consulta ou pedido vê isso primeiro; o atalho leva direto ao formulário. */
     const atalho = temAlgoVivo

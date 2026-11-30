@@ -135,7 +135,12 @@ test("cliente pede servico sem profissional; Owner escolhe profissional e horari
 
 test("conta comum nao confirma; servico sem ninguem ligado nao pode ser confirmado", async () => {
   const { db, como, pedir } = await montar();
-  await pedir(U.cliente, "bbbbbbbb-0000-0000-0000-000000000021", { oferta: "orfa" });
+  /* MP-03: pedido NOVO em servico sem ninguem habilitado e recusado (ver mp03-selecao-profissional-banco). O pedido
+     abaixo e um pedido ANTIGO: feito quando havia profissional e que ficou sem ninguem habilitado depois. */
+  await db.query("insert into public.op_records(collection, id, document) values ('offering_professionals','vinc-orfa',$1::jsonb)", [JSON.stringify({ id: "vinc-orfa", offering_id: "orfa", professional_id: "perfil-prof2", active: true })]);
+  const feito = await pedir(U.cliente, "bbbbbbbb-0000-0000-0000-000000000021", { oferta: "orfa" });
+  assert.equal(feito.ok, true, feito.message);
+  await db.query("update public.op_records set document = document || '{\"active\": false}'::jsonb where collection='profiles' and id='perfil-prof2'");
   const p = (await db.query("select id, updated_at from public.appointment_requests where offering_id='orfa'")).rows[0];
   const inicio = new Date(Date.now() + 9 * 864e5); const fim = new Date(inicio.valueOf() + 3600e3);
   const args = [p.id, p.updated_at, "cccccccc-0000-4000-8000-000000000021", JSON.stringify({ starts_at: inicio.toISOString(), ends_at: fim.toISOString(), professional_profile_id: "perfil-prof2", offering_id: "orfa" })];

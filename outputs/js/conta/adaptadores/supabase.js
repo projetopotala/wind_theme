@@ -376,6 +376,7 @@ export function criarDadosSupabase({ client } = {}) {
      * MP-03: profissionais elegiveis e preco oficial por oferta, decididos no banco (list_appointment_selection).
      * Funcao ausente (Preview antes da migration): null, e a tela segue sem seletor de profissional e sem preco.
      */
+    /* Somente a funcao inexistente (PGRST202/42883) devolve null = modo anterior. Sessao expirada, 42501 e rede lancam erro: nunca viram modo legado. */
     async selecaoAtendimento() {
       const { data, error } = await client.rpc("list_appointment_selection");
       if (error) {

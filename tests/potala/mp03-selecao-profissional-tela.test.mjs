@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import vista from "../../outputs/js/conta/spa/vistas/atendimentos.js";
+import { criarDadosSupabase } from "../../outputs/js/conta/adaptadores/supabase.js";
+import vista, { TEXTO_SELECAO_INDISPONIVEL } from "../../outputs/js/conta/spa/vistas/atendimentos.js";
 import {
   SEM_NOME, TEXTO_PRECO_INDEFINIDO, aplicarSelecaoNoFormulario, estadoDaSelecao, horarioInicialDaOferta,
   montarSelecao, ofertasParaPedidoSemHorario, precoLegivel,
@@ -242,4 +243,86 @@ test("compatibilidade: horario no formato antigo (sem profissional) so e aceito 
   assert.equal(legado.profissionais[0].nome, "Bruno");
   const novo = montarSelecao({ opcoes: OPCOES, horarios: antigo, selecao: SELECAO }).ofertas.find((o) => o.id === "of-legada");
   assert.equal(novo.comHorarios, false, "com a selecao do servidor, horario sem dono conhecido nao e oferecido");
+});
+
+
+/* ----------------------------------------------------------------------------------------------------------------
+ * Revisao de seguranca (PR #130): o modo anterior so existe quando a funcao NAO existe no banco.
+ * ---------------------------------------------------------------------------------------------------------------- */
+const clienteCom = (resposta) => ({ from: () => { throw new Error("sem tabela"); }, rpc: async (nome) => { if (nome !== "list_appointment_selection") throw new Error(nome); return typeof resposta === "function" ? resposta() : resposta; } });
+const lerSelecao = (resposta) => criarDadosSupabase({ client: clienteCom(resposta) }).selecaoAtendimento();
+const SEM_FORMULARIOS = (html) => {
+  assert.doesNotMatch(html, /data-form="atendimento"/);
+  assert.doesNotMatch(html, /data-form="atendimento-sem-horario"/);
+  assert.doesNotMatch(html, /name="horarioId"/);
+  assert.doesNotMatch(html, /name="profissionalId"/);
+};
+
+test("fallback (1): funcao inexistente (PGRST202 ou 42883) e o UNICO caso que devolve null e volta ao modo anterior", async () => {
+  for (const code of ["PGRST202", "42883"]) assert.equal(await lerSelecao({ data: null, error: { code, message: "function does not exist" } }), null, code);
+  const html = render({ selecaoAtendimento: null, falhas: [] });
+  assert.match(html, /data-form="atendimento"/);
+  assert.doesNotMatch(html, /data-selecao-indisponivel/);
+});
+
+test("fallback (2)(3)(4): sessao expirada, recusa 42501 e erro de rede lancam erro (nunca modo anterior) e a tela nao oferece horario nem pedido", async () => {
+  const falhas = [
+    { data: null, error: { code: "PGRST301", status: 401, message: "JWT expired" } },
+    { data: null, error: { code: "42501", message: "permission denied for function list_appointment_selection" } },
+    { data: null, error: { code: "", message: "TypeError: Failed to fetch" } },
+    { data: null, error: { message: "network error" } },
+    { data: null, error: { code: "PGRST116", message: "outro erro" } },
+  ];
+  for (const resposta of falhas) await assert.rejects(() => lerSelecao(resposta), undefined, JSON.stringify(resposta.error));
+  await assert.rejects(() => lerSelecao(() => { throw new TypeError("Failed to fetch"); }));
+  const html = render({ selecaoAtendimento: null, falhas: ["selecaoAtendimento"] });
+  SEM_FORMULARIOS(html);
+  assert.match(html, /data-selecao-indisponivel/);
+  assert.match(html, /role="alert"/);
+  assert.match(html, /data-acao="recarregar"/, "oferece tentar de novo");
+  assert.ok(html.includes(TEXTO_SELECAO_INDISPONIVEL.replace("Por segurança", "Por segurança")) || html.includes("Por seguran"));
+  assert.doesNotMatch(html, /Ana|Caio|Dora|Bruno/, "nenhum nome de profissional por suposicao");
+});
+
+test("falha da selecao nao esconde pedidos e consultas ja existentes", () => {
+  const atendimentos = [{ id: "a199a61e-0000-4000-8000-000000000000", servico: "Meditação", modalidade: "online", status: "encerrada", reservaId: "r1", inicio: "2099-02-01T12:00:00Z", fim: "2099-02-01T13:00:00Z" }];
+  const html = render({ selecaoAtendimento: null, falhas: ["selecaoAtendimento"], atendimentos });
+  const confirmadas = html.split('id="mp-atendimentos-confirmados"')[1].split('id="mp-atendimentos-historico"')[0];
+  assert.match(confirmadas, /Meditação/);
+  assert.match(html, /data-selecao-indisponivel/);
+});
+
+test("fallback (5): lista vazia valida nao e falha nem modo anterior: nenhum profissional, nenhum pedido novo", async () => {
+  assert.deepEqual(await lerSelecao({ data: [], error: null }), []);
+  assert.deepEqual(await lerSelecao({ data: "lixo", error: null }), [], "resposta inesperada vira lista vazia, nunca nomes");
+  const html = render({ horariosAtendimento: [], selecaoAtendimento: [] });
+  SEM_FORMULARIOS(html);
+  assert.doesNotMatch(html, /data-selecao-indisponivel/);
+});
+
+test("fallback (6)(7)(8): profissionais revogados somem; um profissional legado e simples; cinco habilitados aparecem todos", () => {
+  const revogado = render({ selecaoAtendimento: SELECAO.map((s) => (s.offering_id === "of-multi" ? { ...s, professionals: [{ id: "p-ana", name: "Ana" }] } : s)) });
+  assert.doesNotMatch(revogado, /<strong>Caio<\/strong>/);
+  assert.doesNotMatch(revogado, /value="p-caio"/);
+  const legado = render({ selecaoAtendimento: SELECAO.filter((s) => s.offering_id === "of-legada"), opcoesAtendimento: OPCOES.filter((o) => o.id === "of-legada"), horariosAtendimento: HORARIOS.filter((h) => h.offering_id === "of-legada") });
+  assert.match(legado, /Bruno/);
+  const cinco = ["p1", "p2", "p3", "p4", "p5"].map((id, i) => ({ id, name: `Profissional ${i + 1}` }));
+  const htmlCinco = render({ selecaoAtendimento: [{ offering_id: "of-multi", professionals: cinco, price_cents: 15000, currency: "BRL" }], opcoesAtendimento: [OPCOES[0]], horariosAtendimento: cinco.map((p, i) => H(`hh${i}`, "of-multi", p.id, String(10 + i))) });
+  assert.equal((htmlCinco.match(/name="profissionalId"/g) || []).length, 5, "cinco opcoes explicitas");
+  assert.doesNotMatch(htmlCinco, /name="profissionalId"[^>]*checked/, "nenhum vem escolhido");
+});
+
+test("pedido sem horario legado: continua sem escolher profissional e avisa que a equipe atribui depois", () => {
+  const html = render({ horariosAtendimento: [] });
+  assert.match(html, /data-form="atendimento-sem-horario"/);
+  assert.match(html, /A equipe responde com profissional e horário/);
+  assert.doesNotMatch(html.split('data-form="atendimento-sem-horario"')[1].split("</form>")[0], /profissionalId/);
+});
+
+test("app: erro da selecao vira falha visivel (falhas) e nunca e engolido como modo anterior", () => {
+  const app = readFileSync(new URL("../../outputs/js/conta/spa/app.js", import.meta.url), "utf8");
+  assert.match(app, /nome: "selecaoAtendimento", lista: null, erro/);
+  assert.match(app, /dados\.falhas = respostas\.filter\(\(resposta\) => resposta\.erro\)/);
+  const vistaFonte = readFileSync(new URL("../../outputs/js/conta/spa/vistas/atendimentos.js", import.meta.url), "utf8");
+  assert.match(vistaFonte, /leituraFalhou\(falhas, "selecaoAtendimento"\)/);
 });

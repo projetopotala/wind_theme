@@ -106,7 +106,7 @@ export async function montarMeuPotala({ documento = document, janela = window } 
     if (APPOINTMENT_REQUESTS_ENABLED) leituras.push(sessao.horariosAtendimento()
       .then((lista) => ({ nome: "horariosAtendimento", lista }))
       .catch((erro) => ({ nome: "horariosAtendimento", lista: [], erro })));
-    /* MP-03: profissionais elegiveis e preco oficial. Falha ou funcao ausente: null, a tela volta ao comportamento anterior sem inventar nomes. */
+    /* MP-03: profissionais elegiveis e preco oficial. Funcao ausente no banco: null SEM erro (modo anterior, sem inventar nomes). Qualquer outra falha (sessao, 42501, rede) vira `falhas`, e a tela nao oferece horario nem pedido. */
     if (APPOINTMENT_REQUESTS_ENABLED) leituras.push(sessao.selecaoAtendimento()
       .then((lista) => ({ nome: "selecaoAtendimento", lista }))
       .catch((erro) => ({ nome: "selecaoAtendimento", lista: null, erro })));
