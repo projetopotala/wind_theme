@@ -20,6 +20,7 @@ import { mensagemDoErro } from "../mensagens.js";
 import { notificacoesPermitidas } from "../leituras.js";
 import { TIPOS_DE_NOTIFICACAO, criarCompromisso, criarPreferencia } from "../modelos.js";
 import { criarRoteador } from "./roteador.js";
+import { aplicarSelecaoNoFormulario } from "./selecao-atendimento.js";
 import { criarGuardaDeDestino } from "./destino-admin.js";
 import { manterAbaAtivaVisivel, renderizarCabecalho, renderizarCarregando, renderizarNaoEncontrada, renderizarVisitante } from "./vistas/comum.js";
 import { criarAberturaDeAvisos, marcarAvisoNaLista, refletirAvisoLido } from "./avisos.js";
@@ -105,6 +106,10 @@ export async function montarMeuPotala({ documento = document, janela = window } 
     if (APPOINTMENT_REQUESTS_ENABLED) leituras.push(sessao.horariosAtendimento()
       .then((lista) => ({ nome: "horariosAtendimento", lista }))
       .catch((erro) => ({ nome: "horariosAtendimento", lista: [], erro })));
+    /* MP-03: profissionais elegiveis e preco oficial. Funcao ausente no banco: null SEM erro (modo anterior, sem inventar nomes). Qualquer outra falha (sessao, 42501, rede) vira `falhas`, e a tela nao oferece horario nem pedido. */
+    if (APPOINTMENT_REQUESTS_ENABLED) leituras.push(sessao.selecaoAtendimento()
+      .then((lista) => ({ nome: "selecaoAtendimento", lista }))
+      .catch((erro) => ({ nome: "selecaoAtendimento", lista: null, erro })));
     /* Quem atende vê as consultas atribuídas a si; para os demais a lista volta vazia. */
     if (APPOINTMENT_REQUESTS_ENABLED) leituras.push(sessao.agendaProfissional()
       .then((lista) => ({ nome: "agendaProfissional", lista }))
@@ -143,6 +148,7 @@ export async function montarMeuPotala({ documento = document, janela = window } 
         dados.inscricoesCursos ||= [];
         dados.opcoesAtendimento ||= [];
         dados.horariosAtendimento ||= [];
+        if (!Array.isArray(dados.selecaoAtendimento)) dados.selecaoAtendimento = null;
         dados.agendaProfissional ||= [];
         dados.aulasDoProfessor ||= [];
         dados.perfisProfissionais ||= [];
@@ -471,6 +477,7 @@ export async function montarMeuPotala({ documento = document, janela = window } 
     const formulario = evento.target.closest?.("[data-form='atendimento']");
     if (formulario) {
       delete formulario.dataset.idempotencia;
+      aplicarSelecaoNoFormulario(formulario);
       return;
     }
     const chave = evento.target.closest?.("[data-preferencia]");

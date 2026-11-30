@@ -1694,3 +1694,26 @@
   .mp-pagamento-resumo li span { display: block; min-width: 0; }
   .mp-pagamento .mp-botao { width: 100%; }
 }
+
+/* MP-03: escolha de atendimento -> profissional -> horario -> resumo. So apresentacao. */
+.mp-atendimento-form .mp-passo { grid-column: 1 / -1; display: grid; gap: 10px; margin: 0; padding: 14px 16px; border: 1px solid var(--conta-linha); border-radius: 12px; min-width: 0; }
+.mp-atendimento-form .mp-passo[hidden], .mp-atendimento-form .mp-profissionais[hidden], .mp-atendimento-form .mp-resumo-selecao[hidden] { display: none; }
+.mp-atendimento-form .mp-passo legend { display: inline-flex; align-items: center; gap: 8px; padding: 0 6px; font-weight: 700; color: var(--conta-tinta); }
+.mp-atendimento-form .mp-passo-numero { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--conta-marrom); color: var(--conta-papel); font-size: .8rem; }
+.mp-atendimento-form .mp-profissionais { display: grid; gap: 8px; min-width: 0; }
+.mp-atendimento-form .mp-profissional-opcao { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 12px; border: 1px solid var(--conta-linha); border-radius: 10px; background: #fff; font-weight: 400; cursor: pointer; min-width: 0; }
+.mp-atendimento-form .mp-profissional-opcao input { width: 22px; min-height: 22px; height: 22px; flex: none; padding: 0; }
+.mp-atendimento-form .mp-profissional-opcao span { min-width: 0; overflow-wrap: anywhere; }
+.mp-atendimento-form .mp-profissional-opcao small { display: block; color: var(--conta-tinta-suave); font-weight: 400; }
+.mp-atendimento-form .mp-profissional-opcao:has(input:disabled) { opacity: .75; cursor: not-allowed; }
+.mp-atendimento-form .mp-profissional-opcao:has(input:checked) { border-color: var(--conta-ouro-texto); box-shadow: 0 0 0 2px rgba(129, 95, 52, .25); }
+.mp-atendimento-form .mp-profissional-opcao:focus-within { outline: 3px solid var(--conta-foco); outline-offset: 2px; }
+.mp-atendimento-form .mp-resumo-selecao { grid-column: 1 / -1; padding: 14px 16px; border-radius: 12px; background: var(--conta-papel-fundo); min-width: 0; }
+.mp-atendimento-form .mp-resumo-selecao dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 0; }
+.mp-atendimento-form .mp-resumo-selecao dt { font-weight: 700; }
+.mp-atendimento-form .mp-resumo-selecao dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 520px) {
+  .mp-atendimento-form .mp-passo { padding: 12px; }
+  .mp-atendimento-form .mp-resumo-selecao dl { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .mp-atendimento-form .mp-resumo-selecao dd { margin-bottom: 8px; }
+}

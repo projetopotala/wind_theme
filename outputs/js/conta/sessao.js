@@ -250,6 +250,11 @@ export function criarSessao({ autenticacao, dados = null, agora = () => new Date
       return aposUsarDados(await dados.horariosAtendimento());
     },
 
+    async selecaoAtendimento() {
+      exigirConta();
+      return aposUsarDados(await dados.selecaoAtendimento());
+    },
+
     async agendaProfissional() {
       const usuarioId = exigirConta();
       return aposUsarDados(await dados.agendaProfissional(usuarioId));

@@ -373,6 +373,20 @@ export function criarDadosSupabase({ client } = {}) {
     },
 
     /*
+     * MP-03: profissionais elegiveis e preco oficial por oferta, decididos no banco (list_appointment_selection).
+     * Funcao ausente (Preview antes da migration): null, e a tela segue sem seletor de profissional e sem preco.
+     */
+    /* Somente a funcao inexistente (PGRST202/42883) devolve null = modo anterior. Sessao expirada, 42501 e rede lancam erro: nunca viram modo legado. */
+    async selecaoAtendimento() {
+      const { data, error } = await client.rpc("list_appointment_selection");
+      if (error) {
+        if (["PGRST202", "42883"].includes(error.code)) return null;
+        throw falhouDados(error);
+      }
+      return Array.isArray(data) ? data : [];
+    },
+
+    /*
      * Perfis profissionais ATIVOS da própria conta, decididos no banco pelo vínculo
      * (my_appointment_professional_profiles usa auth.uid(); nenhum ID sai daqui).
      * Enquanto a função não existir no banco (PGRST202/42883), volta vazio: a página
