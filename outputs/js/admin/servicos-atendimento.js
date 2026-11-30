@@ -128,6 +128,18 @@ export function montarPlanoServico(dados, s) {
       passos.push({ chave: `retirar:${l.id}`, tipo: "offering_professional.save", payload: { id: l.id, offering_id: l.offering_id, professional_id: l.professional_id, active: false }, descricao: "Retirar a habilitação de um profissional (histórico preservado)" });
     }
   }
+  /* MP-02: abrir uma oferta LEGADA (profissional fixo) a varios profissionais exige, no banco, ao menos um vinculo valido
+     ao fim da operacao. Cada passo e uma operacao propria; por isso os vinculos dessa oferta sao gravados ANTES de
+     esvaziar o profissional fixo. Nenhuma outra ordem muda. */
+  for (const modo of modos) {
+    const ex = antigas.find((o) => (o.mode || "presencial") === modo);
+    if (!ex?.professional_id || dados.fixo) continue;
+    const doModo = passos.filter((p) => p.chave.startsWith(`vinculo:${modo}:`));
+    if (!doModo.length) continue;
+    const resto = passos.filter((p) => !doModo.includes(p));
+    resto.splice(resto.findIndex((p) => p.chave === `oferta:${modo}`), 0, ...doModo);
+    passos.splice(0, passos.length, ...resto);
+  }
   if (ativar) {
     for (const modo of modos) {
       const ex = antigas.find((o) => (o.mode || "presencial") === modo);
@@ -136,6 +148,23 @@ export function montarPlanoServico(dados, s) {
     }
   }
   return passos;
+}
+
+/* MP-02: ofertas LEGADAS (profissional fixo) que este salvamento abre a varios profissionais. Cada uma e convertida por UMA
+   operacao atomica no banco (convert_appointment_offering_to_multi), ANTES do plano de passos. A lista enviada sempre inclui o
+   profissional fixo atual (o banco exige, para preserva-lo); se o Owner o tirou da selecao, o plano seguinte o retira
+   (vinculo desativado, historico preservado). Nada e convertido sem o Owner salvar. */
+export function conversoesPendentes(dados, s) {
+  if (dados.fixo) return [];
+  const escolhidos = [...new Set(dados.profissionais || [])];
+  if (!escolhidos.length || !dados.servicoId) return [];
+  const modos = dados.modalidade === "ambas" ? ["online", "presencial"] : [dados.modalidade];
+  const saida = [];
+  for (const o of ofertasDe(s, dados.servicoId)) {
+    if (!o.professional_id || !modos.includes(o.mode || "presencial")) continue;
+    saida.push({ ofertaId: o.id, modo: o.mode || "presencial", profissionais: [...new Set([o.professional_id, ...escolhidos])] });
+  }
+  return saida;
 }
 
 /* Ativar/desativar sem tocar no resto. Ativar exige pelo menos um profissional habilitado. */
@@ -194,12 +223,42 @@ function renderizarPrecos(r, precos) {
   return `<ul class="serv-precos">${itens.map(linha).join("")}</ul>`;
 }
 
+/*
+ * MP-02: por oferta, qual modelo vale e quem esta autorizado. Oferta com `professional_id` e LEGADA: so esse
+ * profissional atua e vinculos extras nao ampliam. Oferta sem `professional_id` e multiprofissional: so quem tem vinculo
+ * ativo. Retirados (vinculo inativo) aparecem separados; o historico nao some.
+ */
+export function vinculosDaOferta(s, oferta) {
+  const nome = (id) => (s?.profiles || []).find((p) => p.id === id)?.display_name || "Profissional não encontrado";
+  const vinculos = (s?.offering_professionals || []).filter((l) => l.offering_id === oferta.id);
+  const modelo = oferta.professional_id ? "fixo" : "multi";
+  return {
+    modo: oferta.mode || "presencial", ativa: oferta.active !== false, modelo,
+    autorizados: modelo === "fixo" ? [nome(oferta.professional_id)] : vinculos.filter((l) => l.active !== false).map((l) => nome(l.professional_id)),
+    retirados: vinculos.filter((l) => l.active === false).map((l) => nome(l.professional_id)),
+    ignorados: modelo === "fixo" ? vinculos.filter((l) => l.active !== false && l.professional_id !== oferta.professional_id).map((l) => nome(l.professional_id)) : [],
+  };
+}
+
+function renderizarVinculos(r, s) {
+  if (!r.ofertas.length) return "";
+  const linha = (o) => {
+    const v = vinculosDaOferta(s, o);
+    const quem = v.modelo === "fixo"
+      ? `Profissional fixo (modelo legado): ${e(v.autorizados.join(", "))}${v.ignorados.length ? ` · vínculos extras sem efeito: ${e(v.ignorados.join(", "))}` : ""}`
+      : (v.autorizados.length ? `Vários profissionais: ${e(v.autorizados.join(", "))}` : "Nenhum profissional autorizado: ninguém pode receber horários ou pedidos");
+    return `<li data-serv-vinculos data-serv-modelo="${v.modelo}">${e(MODOS[v.modo] || v.modo)}${v.ativa ? "" : " (inativa)"} · ${quem}${v.retirados.length ? ` · retirados: ${e(v.retirados.join(", "))}` : ""}</li>`;
+  };
+  return `<ul class="serv-vinculos op-muted">${r.ofertas.map(linha).join("")}</ul>`;
+}
+
 function renderizarLinha(r, s, ocupado, precos) {
   const nomes = r.profissionais.map((id) => (s?.profiles || []).find((p) => p.id === id)?.display_name).filter(Boolean);
   return `<article class="serv-item" data-serv-id="${e(r.id)}" data-serv-ativo="${r.ativo}">
     <div class="serv-item-topo"><strong>${e(r.nome)}</strong> <span class="op-badge is-${r.ativo ? "available" : "unavailable"}">${r.ativo ? "Ativo" : "Inativo"}</span></div>
     <p class="op-muted">${e(rotuloModalidades(r))}${r.duracao ? ` · ${r.duracao} min` : ""} · ${nomes.length ? `Profissionais: ${e(nomes.join(", "))}` : "Nenhum profissional habilitado"}</p>
     ${r.descricao ? `<p>${e(r.descricao)}</p>` : ""}
+    ${renderizarVinculos(r, s)}
     ${renderizarPrecos(r, precos)}
     <div class="op-actions">
       <button type="button" class="op-button" data-serv-editar="${e(r.id)}" ${ocupado ? "disabled" : ""}>Editar</button>
@@ -239,7 +298,7 @@ export function renderizarServicos(s, { aberto = false, formulario = null, erros
     </div></details>`;
 }
 
-export function createServicosAtendimento({ root, operations, onSalvo = () => {}, carregarPrecos = null, confirmar = (texto) => (typeof globalThis.confirm === "function" ? globalThis.confirm(texto) : true) } = {}) {
+export function createServicosAtendimento({ root, operations, onSalvo = () => {}, carregarPrecos = null, converterOferta = null, confirmar = (texto) => (typeof globalThis.confirm === "function" ? globalThis.confirm(texto) : true) } = {}) {
   if (!root || !operations) return null;
   const estado = { aberto: false, formulario: null, erros: [], mensagem: "", ocupado: false, precos: null };
   const s = () => operations.snapshot || {};
@@ -262,7 +321,7 @@ export function createServicosAtendimento({ root, operations, onSalvo = () => {}
     };
   }
 
-  async function gravar(passos, sucesso) {
+  async function gravar(passos, sucesso, convertidas = []) {
     const sim = simularPlano(s(), passos);
     if (!sim.ok) { falhar(sim.erro); return false; }
     estado.ocupado = true; estado.erros = []; estado.mensagem = "Salvando…"; desenhar();
@@ -271,7 +330,10 @@ export function createServicosAtendimento({ root, operations, onSalvo = () => {}
     estado.ocupado = false;
     if (!r.ok) {
       const motivo = r.falha?.motivo || "falha de conexão";
-      falhar(/Owner/.test(motivo) ? motivo : `Não foi possível salvar: ${motivo}. O que já foi gravado fica inativo (não aparece para o cliente); confira a lista e tente de novo.`);
+      /* Mostra o que REALMENTE ficou no banco (inclusive a conversao ja concluida), nao o estado local otimista. */
+      try { await operations.refresh?.(); } catch { /* a mensagem abaixo orienta a recarregar */ }
+      const salvas = convertidas.length ? `A conversão para vários profissionais JÁ FOI SALVA (operação única e completa: ${convertidas.join(", ")}). Os demais ajustes deste salvamento NÃO foram concluídos. ` : "";
+      falhar(/Owner/.test(motivo) && !convertidas.length ? motivo : `${salvas}Não foi possível salvar: ${motivo}. O que já foi gravado fica inativo (não aparece para o cliente); confira a lista, que já mostra o estado real, e salve de novo — repetir não duplica nada.`);
       return false;
     }
     try { await operations.refresh?.(); } catch { /* o estado local já reflete os comandos gravados */ }
@@ -308,7 +370,29 @@ export function createServicosAtendimento({ root, operations, onSalvo = () => {}
       estado.formulario = dados;
       if (erros.length) { estado.erros = erros; estado.mensagem = ""; desenhar(); return; }
       const ativo = dados.status === "ativo";
-      await gravar(montarPlanoServico(dados, s()), `Serviço "${String(dados.nome).trim()}" salvo${ativo ? ": já aparece para o cliente." : " como inativo: o cliente não o vê."}`);
+      const conversoes = conversoesPendentes(dados, s());
+      const convertidas = [];
+      if (conversoes.length) {
+        /* Sem a operacao atomica nao ha conversao em passos separados: a Central recusa em vez de converter parcialmente. */
+        if (typeof converterOferta !== "function") { falhar("A conversão para vários profissionais não está disponível nesta tela. Nada foi alterado."); return; }
+        estado.ocupado = true; estado.erros = []; estado.mensagem = "Convertendo a oferta para vários profissionais…"; desenhar();
+        try {
+          for (const c of conversoes) { await converterOferta(c.ofertaId, c.profissionais); convertidas.push(`${MODOS[c.modo].toLowerCase()}`); }
+        } catch (causa) {
+          estado.ocupado = false;
+          try { await operations.refresh?.(); } catch { /* o estado exibido pode estar desatualizado; a mensagem orienta */ }
+          const feitas = convertidas.length ? ` A conversão da oferta ${convertidas.join(", ")} já foi concluída.` : "";
+          falhar(`Não foi possível converter a oferta para vários profissionais: ${String(causa?.message || "falha de conexão")}.${feitas} Cada conversão é uma operação única: ou fica completa, ou nada muda nessa oferta. Nenhum outro ajuste foi feito; confira e tente de novo.`);
+          return;
+        }
+        try { await operations.refresh?.(); } catch (causa) {
+          estado.ocupado = false;
+          falhar(`A conversão foi salva, mas a Central não conseguiu recarregar o estado (${String(causa?.message || "falha de conexão")}). Recarregue a página antes de salvar de novo; os demais ajustes NÃO foram feitos.`);
+          return;
+        }
+        estado.ocupado = false;
+      }
+      await gravar(montarPlanoServico(dados, s()), `Serviço "${String(dados.nome).trim()}" salvo${ativo ? ": já aparece para o cliente." : " como inativo: o cliente não o vê."}`, convertidas);
     }
   }
   const alternarAberto = (evento) => { if (evento.target?.matches?.("[data-servicos-secao]")) estado.aberto = evento.target.open === true; };

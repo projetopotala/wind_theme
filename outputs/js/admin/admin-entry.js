@@ -127,6 +127,11 @@ async function abrirOperacao(client, access) {
     root: panel.querySelector("[data-servicos-atendimento]"),
     operations,
     onSalvo() { operationsController?.render(); void atendimentosPanel?.reload(); },
+    /* MP-02: conversão atômica de oferta legada para multiprofissional (somente Owner; uma única operação no banco). */
+    async converterOferta(ofertaId, profissionais) {
+      const { error } = await client.rpc("convert_appointment_offering_to_multi", { p_offering_id: ofertaId, p_professionals: profissionais });
+      if (error) throw new Error(error.message || "falha ao converter a oferta");
+    },
     /* Preço financeiro como referência (leitura; só o Owner consegue — para os demais a lista segue sem valores). */
     async carregarPrecos() { const { data, error } = await client.rpc("admin_list_appointment_service_prices"); if (error) throw error; return data; },
   });

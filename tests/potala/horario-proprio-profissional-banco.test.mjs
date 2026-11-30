@@ -29,6 +29,8 @@ async function montar({ comCorrecao = true } = {}) {
   `);
   for (const a of readdirSync(DIR).sort()) {
     if (a === CORRECAO && !comCorrecao) continue;
+    // A reproducao do defeito historico exclui a MP-02, que redefine por inteiro as funcoes de reserva (ja com a correcao).
+    if (!comCorrecao && a >= "202611300002") continue;
     await db.exec(readFileSync(new URL(a, DIR), "utf8"));
   }
   await db.exec("grant usage on schema public, auth to anon, authenticated; grant execute on function auth.uid() to anon, authenticated");
