@@ -3,6 +3,7 @@ import { e, falhaDeCarregamento, leituraFalhou, papelProfissional, secao, vazio 
 import { aulasDoProfessor as secaoAulasDoProfessor } from "./aulas-do-professor.js";
 import { caminhoDaSala } from "../../../sala/estado-sala.js";
 import { painelPix, painelPixInformativo } from "../../pagamentos/painel-pix.js";
+import { SEM_NOME, duracaoLegivel, estadoDaSelecao, horarioInicialDaOferta, montarSelecao, ofertasParaPedidoSemHorario, quandoLegivel } from "../selecao-atendimento.js";
 
 /*
  * O link existe só para consulta online confirmada e futura. Ele não prova
@@ -170,25 +171,68 @@ export function horarioSugerido(horarios, ofertaEscolhida) {
   ));
 }
 
-function formularioHorario(opcoes, horarios, ofertaEscolhida = null) {
-  const ofertas = new Map(opcoes.map((item) => [item.id, item]));
-  const disponiveis = horarios.filter((item) => ofertas.has(item.offering_id));
-  if (!disponiveis.length) return "";
-  const sugerido = horarioSugerido(disponiveis, ofertaEscolhida);
-  const escolhida = ofertaEscolhida ? ofertas.get(ofertaEscolhida) : null;
-  const aviso = !escolhida ? ""
-    : sugerido
-      ? `<p class="mp-nota" data-atendimento-escolhido="${e(ofertaEscolhida)}">Você veio de <strong>${e(escolhida.service)}</strong>, com ${e(escolhida.professional)}. Deixamos o horário mais próximo selecionado — você pode trocar por outro da lista.</p>`
-      : `<p class="mp-aviso" role="status" data-atendimento-escolhido="${e(ofertaEscolhida)}">Não há horário aberto para <strong>${e(escolhida.service)}</strong> agora. Escolha outro horário da lista ou volte mais tarde.</p>`;
-  return `<form class="mp-form mp-atendimento-form" data-form="atendimento" novalidate>
+function formularioHorario(opcoes, horarios, ofertaEscolhida = null, selecao = null) {
+  const modelo = montarSelecao({ opcoes, horarios, selecao });
+  const ofertas = modelo.ofertas.filter((item) => item.comHorarios);
+  if (!ofertas.length) return "";
+  const escolhida = ofertaEscolhida ? ofertas.find((item) => item.id === ofertaEscolhida) || null : null;
+  const opcaoDoEndereco = ofertaEscolhida ? opcoes.find((item) => item.id === ofertaEscolhida) || null : null;
+  const inicialHorario = horarioInicialDaOferta(escolhida);
+  const inicial = estadoDaSelecao(ofertas, {
+    ofertaId: escolhida?.id || "",
+    profissionalId: inicialHorario ? escolhida.profissionais[0].id : "",
+    horarioId: inicialHorario?.id || "",
+  });
+  const aviso = !opcaoDoEndereco ? ""
+    : escolhida && inicialHorario
+      ? `<p class="mp-nota" data-atendimento-escolhido="${e(ofertaEscolhida)}">Você veio de <strong>${e(escolhida.servico)}</strong>${escolhida.profissionais[0].nome ? `, com ${e(escolhida.profissionais[0].nome)}` : ""}. Deixamos o horário mais próximo selecionado — você pode trocar por outro da lista.</p>`
+      : escolhida
+        ? `<p class="mp-nota" data-atendimento-escolhido="${e(ofertaEscolhida)}">Você veio de <strong>${e(escolhida.servico)}</strong>. Escolha o profissional que prefere e, depois, o horário.</p>`
+        : `<p class="mp-aviso" role="status" data-atendimento-escolhido="${e(ofertaEscolhida)}">Não há horário aberto para <strong>${e(opcaoDoEndereco.service)}</strong> agora. Escolha outro atendimento da lista ou volte mais tarde.</p>`;
+  const nomeDe = (profissional) => profissional.nome || SEM_NOME;
+  const grupos = ofertas.map((oferta) => {
+    const ativo = inicial.oferta?.id === oferta.id;
+    return `<div class="mp-profissionais" data-profissionais-de="${e(oferta.id)}" role="radiogroup" aria-label="Profissionais de ${e(oferta.servico)}"${ativo ? "" : " hidden"}>
+        ${oferta.profissionais.map((profissional) => {
+    const abertos = profissional.horarios.length;
+    const marcado = ativo && inicial.profissional?.id === profissional.id;
+    return `<label class="mp-profissional-opcao"><input type="radio" name="profissionalId" value="${e(profissional.id)}"${marcado ? " checked" : ""}${!ativo || !abertos ? " disabled" : ""}${abertos ? "" : " data-sem-horarios=\"1\""}>
+          <span><strong>${e(nomeDe(profissional))}</strong> <small>${abertos ? `${abertos} ${abertos === 1 ? "horário aberto" : "horários abertos"}` : "Sem horários abertos agora"}</small></span></label>`;
+  }).join("")}
+      </div>`;
+  }).join("");
+  const opcoesDeHorario = ofertas.flatMap((oferta) => oferta.profissionais.flatMap((profissional) => profissional.horarios.map((horario) => {
+    const visivel = inicial.profissional?.id === profissional.id && inicial.oferta?.id === oferta.id;
+    const duracao = duracaoLegivel(horario.inicio, horario.fim);
+    return `<option value="${e(horario.id)}" data-oferta="${e(oferta.id)}" data-profissional="${e(profissional.id)}"${inicial.horario?.id === horario.id ? " selected" : ""}${visivel ? "" : " hidden disabled"}>${e(quandoLegivel(horario.inicio))}${duracao ? ` · ${e(duracao)}` : ""}</option>`;
+  })));
+  const resumo = inicial.resumo;
+  const linha = (rotulo, chave) => `<div><dt>${rotulo}</dt><dd data-resumo="${chave}">${resumo ? e(resumo[chave]) : ""}</dd></div>`;
+  return `<form class="mp-form mp-atendimento-form" data-form="atendimento" data-selecao="${e(JSON.stringify(ofertas))}" novalidate>
     ${aviso}
-    <label>Serviço e horário
-      <select name="horarioId" required>
-        <option value=""${sugerido ? "" : " selected"}>Escolha um horário disponível</option>
-        ${disponiveis.map((item) => { const oferta = ofertas.get(item.offering_id); return `<option value="${e(item.id)}"${sugerido && item.id === sugerido.id ? " selected" : ""}>${e(oferta.service)} · ${e(oferta.professional)} · ${e(horarioLegivel(item.starts_at))}</option>`; }).join("")}
+    <fieldset class="mp-passo" data-passo="atendimento">
+      <legend><span class="mp-passo-numero">1</span> Atendimento</legend>
+      <select name="ofertaId" data-selecao-campo="oferta" aria-label="Atendimento" required>
+        <option value=""${inicial.oferta ? "" : " selected"}>Escolha o atendimento</option>
+        ${ofertas.map((oferta) => `<option value="${e(oferta.id)}"${inicial.oferta?.id === oferta.id ? " selected" : ""}>${e(oferta.servico)} · ${oferta.modalidade === "online" ? "Online" : "Presencial"}</option>`).join("")}
       </select>
-    </label>
-    <p class="mp-nota">O horário fica reservado para análise. A consulta só entra na Agenda depois da confirmação da equipe.</p>
+    </fieldset>
+    <fieldset class="mp-passo" data-passo="profissional"${inicial.oferta ? "" : " hidden"}>
+      <legend><span class="mp-passo-numero">2</span> Profissional</legend>
+      ${grupos}
+    </fieldset>
+    <fieldset class="mp-passo" data-passo="horario"${inicial.profissional ? "" : " hidden"}>
+      <legend><span class="mp-passo-numero">3</span> Horário</legend>
+      <select name="horarioId" data-selecao-campo="horario" aria-label="Horário disponível" required>
+        <option value=""${inicial.horario ? "" : " selected"}>Escolha um horário disponível</option>
+        ${opcoesDeHorario.join("")}
+      </select>
+    </fieldset>
+    <div class="mp-resumo-selecao" data-selecao-resumo aria-live="polite"${resumo ? "" : " hidden"}>
+      <p class="mp-kicker">Resumo do pedido</p>
+      <dl>${linha("Atendimento", "servico")}${linha("Profissional", "profissional")}${linha("Quando", "quando")}${linha("Duração", "duracao")}${linha("Modalidade", "modalidade")}${linha("Valor", "preco")}</dl>
+    </div>
+    <p class="mp-nota">O horário fica reservado para análise. A consulta só entra na Agenda depois da confirmação da equipe. Nenhuma cobrança é criada ao solicitar.</p>
     <p class="mp-form-status" data-form-status role="alert"></p>
     <button class="mp-botao" type="submit">Solicitar atendimento</button>
   </form>`;
@@ -217,7 +261,8 @@ export function amanhaISO(agora = new Date()) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(d);
 }
 
-function formularioSemHorario(opcoes, temHorarios, ofertaEscolhida, agora) {
+function formularioSemHorario(opcoes, temHorarios, ofertaEscolhida, agora, semProfissionais = false) {
+  if (!opcoes.length && semProfissionais) return `<p class="mp-aviso" role="status" data-sem-profissionais>No momento nenhum atendimento tem profissional habilitado. Novos pedidos ficam indisponíveis até a equipe habilitar um profissional.</p>`;
   if (!opcoes.length) return `<p class="mp-aviso" role="status">Ainda não há serviços de atendimento publicados pelo Instituto.</p>`;
   const minimo = hojeISO(agora);
   const livres = Object.keys(PERIODOS).filter((periodo) => !periodoEncerrado(minimo, periodo, agora));
@@ -249,9 +294,10 @@ function formularioSemHorario(opcoes, temHorarios, ofertaEscolhida, agora) {
   </form>`;
 }
 
-function formulario(opcoes, horarios, ofertaEscolhida = null, agora = new Date()) {
-  const comHorario = formularioHorario(opcoes, horarios, ofertaEscolhida);
-  return `${comHorario}${formularioSemHorario(opcoes, Boolean(comHorario), ofertaEscolhida, agora)}`;
+function formulario(opcoes, horarios, ofertaEscolhida = null, agora = new Date(), selecao = null) {
+  const comHorario = formularioHorario(opcoes, horarios, ofertaEscolhida, selecao);
+  const pedidosLivres = ofertasParaPedidoSemHorario(opcoes, selecao);
+  return `${comHorario}${formularioSemHorario(pedidosLivres, Boolean(comHorario), ofertaEscolhida, agora, opcoes.length > 0 && !pedidosLivres.length)}`;
 }
 
 export { papelProfissional };
@@ -282,7 +328,7 @@ export function separarAtendimentos(atendimentos = [], agora = new Date()) {
 }
 
 const vista = {
-  renderizar({ atendimentos = [], opcoesAtendimento = [], horariosAtendimento = [], agendaProfissional = [], perfisProfissionais = [], aulasDoProfessor = [], atendimentoDisponivel = false, parametros = null, agora = new Date(), falhas = [], pagamentosPix = null }) {
+  renderizar({ atendimentos = [], opcoesAtendimento = [], horariosAtendimento = [], selecaoAtendimento = null, agendaProfissional = [], perfisProfissionais = [], aulasDoProfessor = [], atendimentoDisponivel = false, parametros = null, agora = new Date(), falhas = [], pagamentosPix = null }) {
     /*
      * Profissional é quem o banco reconhece: vínculo ativo com perfil profissional
      * ativo (perfisProfissionais) ou consultas atribuídas. Com zero consultas a
@@ -299,7 +345,7 @@ const vista = {
       if (!atendimentos.length) return agendaPropria;
       /* Os dois papéis, separados por um marco visível: o trabalho em cima, o que é seu embaixo. */
       const marco = "<p class=\"mp-papel\"><span>Como cliente</span> Os atendimentos que você pediu para você</p>";
-      return `${agendaPropria}${marco}${vista.renderizar({ atendimentos, opcoesAtendimento, horariosAtendimento, atendimentoDisponivel, parametros, agora, pagamentosPix })}`;
+      return `${agendaPropria}${marco}${vista.renderizar({ atendimentos, opcoesAtendimento, horariosAtendimento, selecaoAtendimento, atendimentoDisponivel, parametros, agora, pagamentosPix })}`;
     }
     /* Sem ler os pedidos não dá para dizer que não há nenhum (nem liberar um novo, que depende deles). */
     if (!atendimentos.length && leituraFalhou(falhas, "atendimentos")) {
@@ -349,7 +395,7 @@ const vista = {
       const aviso = "<p class=\"mp-aviso\" role=\"status\">Novas solicitações continuam desativadas enquanto o fluxo completo é preparado.</p>";
       return semHistorico ? `${boasVindas(false)}${aviso}` : `${resumo}${aviso}${vivos}${historico}`;
     }
-    const corpo = formulario(opcoesAtendimento, horariosAtendimento, escolhaDoEndereco(parametros), referencia);
+    const corpo = formulario(opcoesAtendimento, horariosAtendimento, escolhaDoEndereco(parametros), referencia, selecaoAtendimento);
     const novo = secao({ id: "mp-atendimentos-novo", classe: "mp-atendimentos-acao", kicker: temAlgoVivo ? "Outro atendimento" : "Começar aqui", titulo: "Solicitar um atendimento", corpo });
     /* Quem já tem consulta ou pedido vê isso primeiro; o atalho leva direto ao formulário. */
     const atalho = temAlgoVivo

@@ -235,6 +235,7 @@ export function criarDadosDemonstracao({
     },
 
     async horariosAtendimento() { return []; },
+    async selecaoAtendimento() { return null; },
 
     /* Demonstração não tem profissional vinculado: agenda de quem atende sempre vazia. */
     async agendaProfissional() { return []; },
