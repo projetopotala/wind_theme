@@ -202,3 +202,36 @@ test("integração: a Central liga a leitura do preço financeiro e rotula o tex
   const controller = readFileSync(new URL("../../outputs/js/admin/operations/controller.js", import.meta.url), "utf8");
   assert.match(controller, /só informativo; a cobrança usa o preço da Central Financeira/);
 });
+
+/* MP-02: modelo legado x multiprofissional visivel para o Owner; ordem segura ao abrir oferta legada. */
+test("MP-02: a lista mostra, por oferta, o modelo (fixo legado ou varios), os autorizados e os retirados", () => {
+  const s = estado();
+  s.activity_definitions.push({ id: "d", title: "Meditacao", kind: "appointment" });
+  s.activity_offerings.push({ id: "ol", title: "M", definition_id: "d", mode: "online", professional_id: "p1" }, { id: "om", title: "M", definition_id: "d", mode: "presencial" });
+  s.offering_professionals.push(
+    { id: "l1", offering_id: "ol", professional_id: "p2", active: true },
+    { id: "l2", offering_id: "om", professional_id: "p1", active: true },
+    { id: "l3", offering_id: "om", professional_id: "p2", active: false },
+  );
+  const html = renderizarServicos(s);
+  assert.match(html, /data-serv-modelo="fixo"[^>]*>Online · Profissional fixo \(modelo legado\): Ana &lt;b&gt;/, "legada: so o fixo");
+  assert.match(html, /v\u00ednculos extras sem efeito: Bia/, "vinculo extra nao amplia a legada e isso aparece");
+  assert.match(html, /data-serv-modelo="multi"[^>]*>Presencial · V\u00e1rios profissionais: Ana &lt;b&gt; · retirados: Bia/);
+  assert.ok(!html.includes("Ana <b>"), "escapado");
+  const vazio = estado(); vazio.activity_definitions.push({ id: "d", title: "X", kind: "appointment" }); vazio.activity_offerings.push({ id: "o", title: "X", definition_id: "d", mode: "online" });
+  assert.match(renderizarServicos(vazio), /Nenhum profissional autorizado/);
+});
+
+test("MP-02: abrir oferta legada a varios profissionais grava os vinculos ANTES de esvaziar o profissional fixo", () => {
+  const s = estado();
+  s.activity_definitions.push({ id: "d", title: "Acolhimento", kind: "appointment" });
+  s.activity_offerings.push({ id: "ol", title: "Acolhimento", definition_id: "d", mode: "online", professional_id: "p1" });
+  const passos = montarPlanoServico({ ...form({ servicoId: "d", nomeOriginal: "Acolhimento", profissionais: ["p1", "p2"], fixo: false }) }, s);
+  const chaves = passos.map((p) => p.chave);
+  assert.ok(chaves.indexOf("vinculo:online:p1") < chaves.indexOf("oferta:online"));
+  assert.ok(chaves.indexOf("vinculo:online:p2") < chaves.indexOf("oferta:online"));
+  assert.equal(passos.find((p) => p.chave === "oferta:online").payload.professional_id, null);
+  const fixo = montarPlanoServico({ ...form({ servicoId: "d", nomeOriginal: "Acolhimento", profissionais: ["p1"], fixo: true }) }, s);
+  assert.equal(fixo.find((p) => p.chave === "oferta:online").payload.professional_id, "p1", "oferta que segue legada nao muda");
+  assert.ok(!fixo.some((p) => p.tipo === "offering_professional.save" && p.payload.professional_id === "p1" && false));
+});

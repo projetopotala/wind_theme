@@ -128,6 +128,18 @@ export function montarPlanoServico(dados, s) {
       passos.push({ chave: `retirar:${l.id}`, tipo: "offering_professional.save", payload: { id: l.id, offering_id: l.offering_id, professional_id: l.professional_id, active: false }, descricao: "Retirar a habilitação de um profissional (histórico preservado)" });
     }
   }
+  /* MP-02: abrir uma oferta LEGADA (profissional fixo) a varios profissionais exige, no banco, ao menos um vinculo valido
+     ao fim da operacao. Cada passo e uma operacao propria; por isso os vinculos dessa oferta sao gravados ANTES de
+     esvaziar o profissional fixo. Nenhuma outra ordem muda. */
+  for (const modo of modos) {
+    const ex = antigas.find((o) => (o.mode || "presencial") === modo);
+    if (!ex?.professional_id || dados.fixo) continue;
+    const doModo = passos.filter((p) => p.chave.startsWith(`vinculo:${modo}:`));
+    if (!doModo.length) continue;
+    const resto = passos.filter((p) => !doModo.includes(p));
+    resto.splice(resto.findIndex((p) => p.chave === `oferta:${modo}`), 0, ...doModo);
+    passos.splice(0, passos.length, ...resto);
+  }
   if (ativar) {
     for (const modo of modos) {
       const ex = antigas.find((o) => (o.mode || "presencial") === modo);
@@ -194,12 +206,42 @@ function renderizarPrecos(r, precos) {
   return `<ul class="serv-precos">${itens.map(linha).join("")}</ul>`;
 }
 
+/*
+ * MP-02: por oferta, qual modelo vale e quem esta autorizado. Oferta com `professional_id` e LEGADA: so esse
+ * profissional atua e vinculos extras nao ampliam. Oferta sem `professional_id` e multiprofissional: so quem tem vinculo
+ * ativo. Retirados (vinculo inativo) aparecem separados; o historico nao some.
+ */
+export function vinculosDaOferta(s, oferta) {
+  const nome = (id) => (s?.profiles || []).find((p) => p.id === id)?.display_name || "Profissional não encontrado";
+  const vinculos = (s?.offering_professionals || []).filter((l) => l.offering_id === oferta.id);
+  const modelo = oferta.professional_id ? "fixo" : "multi";
+  return {
+    modo: oferta.mode || "presencial", ativa: oferta.active !== false, modelo,
+    autorizados: modelo === "fixo" ? [nome(oferta.professional_id)] : vinculos.filter((l) => l.active !== false).map((l) => nome(l.professional_id)),
+    retirados: vinculos.filter((l) => l.active === false).map((l) => nome(l.professional_id)),
+    ignorados: modelo === "fixo" ? vinculos.filter((l) => l.active !== false && l.professional_id !== oferta.professional_id).map((l) => nome(l.professional_id)) : [],
+  };
+}
+
+function renderizarVinculos(r, s) {
+  if (!r.ofertas.length) return "";
+  const linha = (o) => {
+    const v = vinculosDaOferta(s, o);
+    const quem = v.modelo === "fixo"
+      ? `Profissional fixo (modelo legado): ${e(v.autorizados.join(", "))}${v.ignorados.length ? ` · vínculos extras sem efeito: ${e(v.ignorados.join(", "))}` : ""}`
+      : (v.autorizados.length ? `Vários profissionais: ${e(v.autorizados.join(", "))}` : "Nenhum profissional autorizado: ninguém pode receber horários ou pedidos");
+    return `<li data-serv-vinculos data-serv-modelo="${v.modelo}">${e(MODOS[v.modo] || v.modo)}${v.ativa ? "" : " (inativa)"} · ${quem}${v.retirados.length ? ` · retirados: ${e(v.retirados.join(", "))}` : ""}</li>`;
+  };
+  return `<ul class="serv-vinculos op-muted">${r.ofertas.map(linha).join("")}</ul>`;
+}
+
 function renderizarLinha(r, s, ocupado, precos) {
   const nomes = r.profissionais.map((id) => (s?.profiles || []).find((p) => p.id === id)?.display_name).filter(Boolean);
   return `<article class="serv-item" data-serv-id="${e(r.id)}" data-serv-ativo="${r.ativo}">
     <div class="serv-item-topo"><strong>${e(r.nome)}</strong> <span class="op-badge is-${r.ativo ? "available" : "unavailable"}">${r.ativo ? "Ativo" : "Inativo"}</span></div>
     <p class="op-muted">${e(rotuloModalidades(r))}${r.duracao ? ` · ${r.duracao} min` : ""} · ${nomes.length ? `Profissionais: ${e(nomes.join(", "))}` : "Nenhum profissional habilitado"}</p>
     ${r.descricao ? `<p>${e(r.descricao)}</p>` : ""}
+    ${renderizarVinculos(r, s)}
     ${renderizarPrecos(r, precos)}
     <div class="op-actions">
       <button type="button" class="op-button" data-serv-editar="${e(r.id)}" ${ocupado ? "disabled" : ""}>Editar</button>

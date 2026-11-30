@@ -29,7 +29,8 @@ async function as(uid,sql,p=[],role="authenticated"){await db.exec("savepoint q"
 async function tx(fn){await db.exec("begin");try{return await fn();}finally{await db.exec("rollback");}}
 async function seed(){
  await db.query("insert into public.op_records(collection,id,document) values('profiles',$1,jsonb_build_object('display_name','Profissional','active',true,'published',true,'roles',jsonb_build_array('professional')))",[PROF]);
- await db.query("insert into public.op_records(collection,id,document) values('activity_offerings',$1::text,jsonb_build_object('title','Atendimento','active',true,'published',true,'professional_id',$2::text))",[OFFER,PROF]);
+ await db.query("insert into public.op_records(collection,id,document) values('activity_definitions','pay11-def',jsonb_build_object('id','pay11-def','kind','appointment','title','Atendimento'))");
+ await db.query("insert into public.op_records(collection,id,document) values('activity_offerings',$1::text,jsonb_build_object('title','Atendimento','definition_id','pay11-def','active',true,'published',true,'professional_id',$2::text))",[OFFER,PROF]);
  await db.query("insert into public.appointment_service_prices(offering_id,amount_cents,active) values($1,15000,true)",[OFFER]);
  const req=(await db.query("insert into public.appointment_requests(idempotency_key,service,modality,requester_name,contact_type,contact,preferred_date,preferred_period,requester_user_id,offering_id) values(gen_random_uuid(),'Atendimento','online','Cliente','email','x@y.test',current_date+3,'tarde',$1,$2) returning id",[U.CLIENT,OFFER])).rows[0].id;
  const slot=(await db.query("insert into public.appointment_slots(offering_id,professional_profile_id,starts_at,ends_at,status,held_by_request_id,created_by) values($1,$2,now()+interval '3 days',now()+interval '3 days 1 hour','held',$3,$4) returning id",[OFFER,PROF,req,U.OWNER])).rows[0].id;
@@ -65,7 +66,9 @@ test("desativar oferta bloqueia novas cobrancas e registra auditoria sem tocar p
  const {req}=await seed(); await as(U.OWNER,"select public.admin_set_pay_offering_policy($1,true,true)",[OFFER]);
  await db.exec("update public.pay_runtime_settings set charges_enabled=true");
  assert.equal((await as(U.CLIENT,"select public.pay_charge_allowed($1,$2) v",[U.CLIENT,req],"service_role")).rows[0].v,true);
+ await db.exec("select set_config('test.uid','"+U.OWNER+"',true)"); // ATEND-01: so o Owner desativa atendimento
  await db.query("update public.op_records set document=jsonb_set(document,'{active}','false') where collection='activity_offerings' and id=$1",[OFFER]);
+ await db.exec("select set_config('test.uid','',true)");
  assert.equal((await as(U.CLIENT,"select public.pay_charge_allowed($1,$2) v",[U.CLIENT,req],"service_role")).rows[0].v,false,"oferta inativa bloqueia pedido ja held");
  await as(U.OWNER,"select public.admin_set_pay_offering_policy($1,false,true)",[OFFER]);
  assert.equal((await db.query("select enabled from public.pay_offering_policies where offering_id=$1",[OFFER])).rows[0].enabled,false);

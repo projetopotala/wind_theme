@@ -61,12 +61,14 @@ const ligar = (v = true) => db.query("update public.pay_runtime_settings set cha
 async function semear({ habilitar = true, piloto = true } = {}) {
   const ids = {};
   if (habilitar) await ligar(true);
+  // MP-02: a cobranca so nasce com profissional autorizado; o cenario precisa de perfil, definicao e oferta legada validos.
+  await db.query("insert into public.op_records(collection,id,document) values ('profiles','prof-A',jsonb_build_object('id','prof-A','display_name','Profissional','active',true,'published',true,'roles',jsonb_build_array('professional'))),('activity_definitions','pay02-def',jsonb_build_object('id','pay02-def','kind','appointment','title','Atendimento')),('activity_offerings',$1::text,jsonb_build_object('id',$1::text,'definition_id','pay02-def','active',true,'published',true,'professional_id','prof-A'))", [OFERTA]);
   await db.query("insert into public.appointment_service_prices(offering_id, amount_cents, active) values ($1, 15000, true)", [OFERTA]);
   for (const k of ["A", "B"]) {
     const r = await db.query(`insert into public.appointment_requests(idempotency_key, service, modality, requester_name, contact_type, contact, preferred_date, preferred_period, requester_user_id, offering_id)
       values (gen_random_uuid(), 'Atendimento teste', 'online', $1, 'email', $2, current_date + 3, 'tarde', $3, $4) returning id`, [`Cliente ${k}`, `${k.toLowerCase()}@pay02.test`, U[k], OFERTA]);
     const s = await db.query(`insert into public.appointment_slots(offering_id, professional_profile_id, starts_at, ends_at, status, held_by_request_id, created_by)
-      values ($1, $2, now() + interval '3 days', now() + interval '3 days 1 hour', 'held', $3, $4) returning id`, [OFERTA, `prof-${k}`, r.rows[0].id, U.OWNER]);
+      values ($1, $2, now() + interval '3 days' + ('${k}' = 'B')::int * interval '2 hours', now() + interval '3 days 1 hour' + ('${k}' = 'B')::int * interval '2 hours', 'held', $3, $4) returning id`, [OFERTA, "prof-A", r.rows[0].id, U.OWNER]);
     await db.query("update public.appointment_requests set appointment_slot_id = $1 where id = $2", [s.rows[0].id, r.rows[0].id]);
     ids[k] = { req: r.rows[0].id, slot: s.rows[0].id };
   }
