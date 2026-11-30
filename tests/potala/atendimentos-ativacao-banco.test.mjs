@@ -84,9 +84,10 @@ async function alternar(uid, ativo) {
 const futuro = (dias, horas = 0) => new Date(Date.now() + dias * 864e5 + horas * 36e5).toISOString();
 const criarHorario = (uid, dias = 5) => as(uid, "select public.create_appointment_slot($1::jsonb) r", [JSON.stringify({ offering_id: OFFER, professional_profile_id: PROF, starts_at: futuro(dias), ends_at: futuro(dias, 1), room_id: null })]);
 
-test("a migration só cria duas guardas: sem dados, sem preço, sem Pix, sem cron", () => {
+test("a migration só cria guardas: sem dados, sem preço, sem Pix, sem cron", () => {
   const sql = readFileSync(MIGRACAO, "utf8").replace(/--.*$/gm, "");
-  assert.equal((sql.match(/create trigger/gi) || []).length, 2);
+  assert.equal((sql.match(/create trigger/gi) || []).length, 3);
+  assert.ok(!/security definer(?![^;]*set search_path = '')/i.test(sql.replace(/security definer set search_path = ''/gi, "")), "toda função privilegiada fixa o search_path");
   assert.ok(!/\b(insert\s+into|delete\s+from|update\s+public\.|alter\s+table|cron\.|pay_runtime_settings|appointment_service_prices|pay_offering_policies)\b/i.test(sql));
 });
 
@@ -207,11 +208,73 @@ test("a guarda vale só para atendimentos: oferta de curso continua editável pe
 
 test("rollback remove só as guardas e não toca dados; a migration não alterou nenhum dado existente", () => tx(async () => {
   await seed();
-  assert.equal(await n("select 1 from pg_trigger where tgname in ('appointment_offering_active_guard','appointment_payment_offering_active_guard') and not tgisinternal"), 2);
+  const GUARDAS = "'appointment_offering_active_guard','appointment_definition_guard','appointment_payment_offering_active_guard'";
+  assert.equal(await n(`select 1 from pg_trigger where tgname in (${GUARDAS}) and not tgisinternal`), 3);
   assert.equal((await alternar(U.ADMIN, false)).ok, false);
   await db.exec(readFileSync(ROLLBACK, "utf8"));
-  assert.equal(await n("select 1 from pg_trigger where tgname in ('appointment_offering_active_guard','appointment_payment_offering_active_guard') and not tgisinternal"), 0);
-  assert.equal(await n("select 1 from pg_proc where proname in ('appointment_offering_active_guard','appointment_payment_offering_active_guard')"), 0);
+  assert.equal(await n(`select 1 from pg_trigger where tgname in (${GUARDAS}) and not tgisinternal`), 0);
+  assert.equal(await n("select 1 from pg_proc where proname in ('appointment_offering_active_guard','appointment_definition_guard','appointment_payment_offering_active_guard','appointment_require_owner','appointment_offering_kind')"), 0);
   assert.equal((await alternar(U.ADMIN, false)).ok, true, "sem a guarda, volta ao comportamento anterior");
   assert.equal(await n("select 1 from public.appointment_service_prices"), 1);
+}));
+
+test("sem contorno em dois passos: admin não troca atividade, tipo nem apaga para esconder o atendimento", () => tx(async () => {
+  await seed();
+  await db.query("insert into public.op_records(collection,id,document) values('activity_definitions','def-curso',jsonb_build_object('id','def-curso','title','Curso','kind','course'))");
+  const rev = async () => (await um("select revision from public.op_meta where id=1")).revision;
+  const op = async (uid, tabela, id, depois) => as(uid, "select public.op_apply($1::bigint,$2,$3,'{\"id\":\"x\"}'::jsonb,'{}'::jsonb,$4::jsonb) r",
+    [await rev(), `k-${Math.random()}`, tabela === "activity_offerings" ? "offering.save" : "definition.save", JSON.stringify([{ table: tabela, id, after: depois }])]);
+  const def = (await um("select document from public.op_records where collection='activity_definitions' and id=$1", [DEF])).document;
+  const of = await oferta();
+  for (const [rotulo, r] of [
+    ["trocar a atividade da oferta e desativar", await op(U.ADMIN, "activity_offerings", OFFER, { ...of, definition_id: "def-curso", active: false })],
+    ["trocar só a atividade da oferta", await op(U.ADMIN, "activity_offerings", OFFER, { ...of, definition_id: "def-curso" })],
+    ["trocar o tipo da atividade", await op(U.ADMIN, "activity_definitions", DEF, { ...def, kind: "course" })],
+    ["apagar a atividade", await op(U.ADMIN, "activity_definitions", DEF, null)],
+    ["apagar a oferta", await op(U.ADMIN, "activity_offerings", OFFER, null)],
+  ]) { assert.equal(r.ok, false, rotulo); assert.equal(r.code, "42501", rotulo); }
+  assert.deepEqual(await oferta(), of, "nada mudou");
+  const renomear = await op(U.ADMIN, "activity_definitions", DEF, { ...def, title: "Meditação guiada", duration_minutes: 45 });
+  assert.equal(renomear.ok, true, "editar título e duração continua livre: " + renomear.message);
+  const cursoKind = await op(U.ADMIN, "activity_definitions", "def-curso", { id: "def-curso", title: "Curso", kind: "workshop" });
+  assert.equal(cursoKind.ok, true, "mudar o tipo de atividade que não é atendimento continua livre: " + cursoKind.message);
+  assert.equal((await op(U.OWNER, "activity_definitions", DEF, { ...def, kind: "course" })).ok, true, "o Owner pode");
+}));
+
+test("webhook e reconciliação continuam funcionando em cobrança existente de oferta desativada", () => tx(async () => {
+  await seed();
+  assert.equal((await as(U.OWNER, "select public.admin_set_pay_offering_policy($1,true,true)", [OFFER])).ok, true);
+  await db.exec("update public.pay_runtime_settings set charges_enabled=true");
+  const a = await pedidoReservado(U.CLIENT, 3);
+  const pay = (await as(U.CLIENT, "select public.pay_prepare_appointment_payment($1,$2,$3::uuid,30) r", [U.CLIENT, a.req, KEY], "service_role")).rows[0].r;
+  const prov = `pay_${pay.id.slice(0, 8)}`;
+  const reg = await as(U.CLIENT, "select public.pay_register_provider_charge($1::uuid,$2,'000201',now() + interval '1 day') v", [pay.id, prov], "service_role");
+  assert.equal(reg.ok, true, reg.message);
+  assert.equal((await alternar(U.OWNER, false)).ok, true);
+  const fila = await as(U.OWNER, "select * from public.pay_list_reconcilable(now() + interval '2 hours', 10)", [], "service_role");
+  assert.equal(fila.ok, true, fila.message);
+  assert.equal(fila.rows.length, 1, "a reconciliação ainda enxerga a cobrança");
+  const evento = await as(U.OWNER, "select public.pay_apply_webhook_event('evt_atend01','PAYMENT_RECEIVED','2026-11-25 10:00:00',$1,$2,15000,null,'X','PIX') v", [prov, pay.external_reference], "service_role");
+  assert.equal(evento.ok, true, evento.message);
+  assert.equal(evento.rows[0].v.resultado, "aplicado");
+  assert.notEqual((await um("select status from public.appointment_payments where id=$1", [pay.id])).status, "aguardando_pagamento", "o webhook atualizou a cobrança existente");
+  assert.equal(await n("select 1 from public.appointment_payments"), 1);
+}));
+
+test("reativar só devolve horário futuro ainda válido; charges_enabled=false segue obrigatório", () => tx(async () => {
+  await seed();
+  const vencido = (await criarHorario(U.OWNER, 5)).rows[0].r.id;
+  const valido = (await criarHorario(U.OWNER, 7)).rows[0].r.id;
+  assert.equal((await alternar(U.OWNER, false)).ok, true);
+  await db.query("update public.appointment_slots set starts_at=now() - interval '3 hours', ends_at=now() - interval '2 hours' where id=$1", [vencido]);
+  assert.equal((await alternar(U.OWNER, true)).ok, true);
+  const lista = (await as(U.CLIENT, "select public.list_available_appointment_slots() l")).rows[0].l;
+  assert.deepEqual(lista.map((x) => x.id), [valido], "o horário que venceu durante a desativação não volta");
+  assert.equal((await as(U.CLIENT, "select public.submit_appointment_slot_request(gen_random_uuid(), $1::uuid) r", [vencido])).ok, false);
+  assert.equal(await n("select 1 from public.pay_offering_policies"), 0, "reativar não habilita Pix");
+  const b = await pedidoReservado(U.OTHER, 4);
+  await db.query("insert into public.pay_pilot_authorizations(request_id,user_id,expires_at,enabled,created_by) values($1,$2,now()+interval '1 day',true,$3)", [b.req, U.OTHER, U.OWNER]);
+  const sem = await as(U.OTHER, "select public.pay_prepare_appointment_payment($1,$2,gen_random_uuid(),30) r", [U.OTHER, b.req], "service_role");
+  assert.equal(sem.ok, false); assert.equal(sem.code, "PT503"); assert.match(sem.message, /nao autorizadas/i, "a trava global continua mandando");
+  assert.equal(await n("select 1 from public.appointment_payments"), 0);
 }));
