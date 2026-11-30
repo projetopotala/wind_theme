@@ -150,6 +150,23 @@ export function montarPlanoServico(dados, s) {
   return passos;
 }
 
+/* MP-02: ofertas LEGADAS (profissional fixo) que este salvamento abre a varios profissionais. Cada uma e convertida por UMA
+   operacao atomica no banco (convert_appointment_offering_to_multi), ANTES do plano de passos. A lista enviada sempre inclui o
+   profissional fixo atual (o banco exige, para preserva-lo); se o Owner o tirou da selecao, o plano seguinte o retira
+   (vinculo desativado, historico preservado). Nada e convertido sem o Owner salvar. */
+export function conversoesPendentes(dados, s) {
+  if (dados.fixo) return [];
+  const escolhidos = [...new Set(dados.profissionais || [])];
+  if (!escolhidos.length || !dados.servicoId) return [];
+  const modos = dados.modalidade === "ambas" ? ["online", "presencial"] : [dados.modalidade];
+  const saida = [];
+  for (const o of ofertasDe(s, dados.servicoId)) {
+    if (!o.professional_id || !modos.includes(o.mode || "presencial")) continue;
+    saida.push({ ofertaId: o.id, modo: o.mode || "presencial", profissionais: [...new Set([o.professional_id, ...escolhidos])] });
+  }
+  return saida;
+}
+
 /* Ativar/desativar sem tocar no resto. Ativar exige pelo menos um profissional habilitado. */
 export function montarPlanoAlternar(s, servicoId, ativo) {
   const r = servicosDeAtendimento(s).find((x) => x.id === servicoId);
@@ -281,7 +298,7 @@ export function renderizarServicos(s, { aberto = false, formulario = null, erros
     </div></details>`;
 }
 
-export function createServicosAtendimento({ root, operations, onSalvo = () => {}, carregarPrecos = null, confirmar = (texto) => (typeof globalThis.confirm === "function" ? globalThis.confirm(texto) : true) } = {}) {
+export function createServicosAtendimento({ root, operations, onSalvo = () => {}, carregarPrecos = null, converterOferta = null, confirmar = (texto) => (typeof globalThis.confirm === "function" ? globalThis.confirm(texto) : true) } = {}) {
   if (!root || !operations) return null;
   const estado = { aberto: false, formulario: null, erros: [], mensagem: "", ocupado: false, precos: null };
   const s = () => operations.snapshot || {};
@@ -350,6 +367,19 @@ export function createServicosAtendimento({ root, operations, onSalvo = () => {}
       estado.formulario = dados;
       if (erros.length) { estado.erros = erros; estado.mensagem = ""; desenhar(); return; }
       const ativo = dados.status === "ativo";
+      const conversoes = typeof converterOferta === "function" ? conversoesPendentes(dados, s()) : [];
+      if (conversoes.length) {
+        estado.ocupado = true; estado.erros = []; estado.mensagem = "Convertendo a oferta para vários profissionais…"; desenhar();
+        try {
+          for (const c of conversoes) await converterOferta(c.ofertaId, c.profissionais);
+        } catch (causa) {
+          estado.ocupado = false;
+          falhar(`Não foi possível converter a oferta para vários profissionais: ${String(causa?.message || "falha de conexão")}. Nada foi alterado nessa oferta; confira e tente de novo.`);
+          return;
+        }
+        try { await operations.refresh?.(); } catch { /* o plano a seguir confere o estado atual */ }
+        estado.ocupado = false;
+      }
       await gravar(montarPlanoServico(dados, s()), `Serviço "${String(dados.nome).trim()}" salvo${ativo ? ": já aparece para o cliente." : " como inativo: o cliente não o vê."}`);
     }
   }

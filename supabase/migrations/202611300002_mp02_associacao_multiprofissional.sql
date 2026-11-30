@@ -334,8 +334,25 @@ AS $function$
     );
 $function$;
 
--- Pedido que ja "retem" o profissional: o horario dele esta segurando o pedido, ou ja existe cobranca registrada para o pedido.
--- So serve para o Owner concluir/recuperar uma obrigacao anterior a revogacao; nunca autoriza novo pedido, horario ou cobranca.
+-- Somente usuario autenticado que seja o Owner ATIVO (nao aceita manutencao privilegiada sem usuario).
+create function public.appointment_require_active_owner() returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if (select auth.uid()) is null or not public.course_payment_is_owner() then
+    raise exception 'Somente o Owner ativo pode concluir esta operacao.' using errcode = '42501';
+  end if;
+end;
+$$;
+revoke all on function public.appointment_require_active_owner() from public, anon, authenticated;
+
+-- Excecao de VINCULO para pedido anterior a revogacao. Separa quatro coisas, todas exigidas:
+--   1. autorizacao historica: o profissional e o do horario que este pedido segura (nao se troca o profissional);
+--   2. reserva/disponibilidade: o horario ainda e deste pedido (held/booked) e ainda nao comecou;
+--   3. situacao financeira: nenhuma cobranca em aberto/pendente; se existir cobranca, so passa quando o pagamento ja
+--      libera a confirmacao (pay_payment_allows_confirmation: recebido/confirmado e elegivel). Pendente, tardio, em revisao,
+--      estornado ou divergente NAO passam;
+--   4. permissao: quem usa a excecao e verificado fora daqui (Owner ativo).
+-- Nao cria cobranca, nao muda estado de pagamento e nao autoriza novo pedido, horario ou cobranca.
 create function public.appointment_request_professional_retained(p_request_id uuid, p_offering_id text, p_professional_id text)
 returns boolean language sql stable security definer set search_path = '' as $$
   select exists (
@@ -343,8 +360,12 @@ returns boolean language sql stable security definer set search_path = '' as $$
       join public.appointment_slots s on s.id = r.appointment_slot_id
      where r.id = p_request_id and r.offering_id = p_offering_id and s.offering_id = p_offering_id
        and s.professional_profile_id = p_professional_id
-       and (s.held_by_request_id = r.id
-            or exists (select 1 from public.appointment_payments pay where pay.request_id = r.id))
+       and (r.professional_profile_id is null or r.professional_profile_id = p_professional_id)
+       and s.held_by_request_id = r.id and s.status in ('held', 'booked') and s.starts_at > now()
+       and (not exists (select 1 from public.appointment_payments pay where pay.request_id = r.id
+                          and pay.status in ('criando', 'aguardando_pagamento', 'em_processamento', 'confirmado', 'recebido',
+                                             'vencido', 'em_contestacao', 'divergente'))
+            or public.pay_payment_allows_confirmation(r.id))
   )
 $$;
 revoke all on function public.appointment_request_professional_retained(uuid, text, text) from public, anon, authenticated;
@@ -481,7 +502,7 @@ begin
       end if;
       raise exception 'Profissional não vinculado à oferta.' using errcode = '22023';
     end if;
-    perform public.appointment_require_owner();
+    perform public.appointment_require_active_owner();
   end if;
 
   begin
@@ -622,6 +643,133 @@ begin
 end;
 $function$;
 
+-- Conversao legado -> multiprofissional em UMA transacao (uma chamada de RPC). Somente o Owner ativo.
+-- Contrato: convert_appointment_offering_to_multi(p_offering_id text, p_professionals text[]) returns jsonb
+--   * lista obrigatoria, sem vazio/duplicado/branco, todos com perfil ativo e papel "professional";
+--   * oferta legada: a lista PRECISA incluir o profissional fixo atual (preservado no conjunto autorizado); os vinculos ativos
+--     fora da lista (inertes enquanto a oferta era legada) sao DESATIVADOS para que o conjunto final seja exatamente a lista;
+--   * oferta ja multiprofissional: mesma lista (qualquer ordem) -> replayed=true sem gravar; lista diferente -> PT409
+--     (a manutencao de vinculos existente continua sendo o caminho para alterar o conjunto);
+--   * serializa por oferta (lock advisory) e pelo mesmo contador de revisao do op_apply; grava auditoria; nao toca em
+--     horarios, pedidos, consultas, precos nem pagamentos.
+create function public.convert_appointment_offering_to_multi(p_offering_id text, p_professionals text[])
+returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  actor uuid := (select auth.uid());
+  actor_name text;
+  v_rev bigint;
+  off public.op_records%rowtype;
+  v_legacy text;
+  v_n integer;
+  v_sorted text[];
+  v_active text[];
+  pid text;
+  lnk public.op_records%rowtype;
+  v_created text[] := '{}';
+  v_reactivated text[] := '{}';
+  v_deactivated text[] := '{}';
+  v_changes jsonb := '[]'::jsonb;
+  v_doc jsonb;
+  v_id text;
+  v_event jsonb;
+  v_now text := to_char(clock_timestamp() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+begin
+  if actor is null or not public.course_payment_is_owner() then
+    raise exception 'Somente o Owner converte ofertas de atendimento.' using errcode = '42501';
+  end if;
+  if nullif(btrim(coalesce(p_offering_id, '')), '') is null or p_professionals is null then
+    raise exception 'Dados da conversao invalidos.' using errcode = '22023';
+  end if;
+  v_n := coalesce(array_length(p_professionals, 1), 0);
+  if v_n = 0 then raise exception 'Informe ao menos um profissional.' using errcode = '22023'; end if;
+  if v_n > 50 then raise exception 'Lista de profissionais grande demais.' using errcode = '22023'; end if;
+  if exists (select 1 from unnest(p_professionals) as x where x is null or btrim(x) = '' or x <> btrim(x)) then
+    raise exception 'A lista tem profissional vazio ou invalido.' using errcode = '22023';
+  end if;
+  if (select count(distinct x) from unnest(p_professionals) as x) <> v_n then
+    raise exception 'A lista tem profissional repetido.' using errcode = '22023';
+  end if;
+  select array_agg(x order by x) into v_sorted from unnest(p_professionals) as x;
+
+  -- Serializa conversoes da mesma oferta e usa a mesma trava de revisao do op_apply.
+  perform pg_advisory_xact_lock(hashtextextended('appointment-offering-convert:' || p_offering_id, 0));
+  select revision into v_rev from public.op_meta where id = 1 for update;
+  if v_rev is null then raise exception 'Operacao do Instituto nao inicializada.' using errcode = '55000'; end if;
+
+  select * into off from public.op_records where collection = 'activity_offerings' and id = p_offering_id for update;
+  if not found or public.appointment_offering_kind(off.document ->> 'definition_id') is distinct from 'appointment' then
+    raise exception 'Oferta de atendimento inexistente.' using errcode = '22023';
+  end if;
+  v_legacy := off.document ->> 'professional_id';
+
+  foreach pid in array v_sorted loop
+    if not exists (select 1 from public.op_records p where p.collection = 'profiles' and p.id = pid
+                     and coalesce((p.document ->> 'active')::boolean, true)
+                     and coalesce(p.document -> 'roles', '[]'::jsonb) ? 'professional') then
+      raise exception 'Profissional invalido ou inativo na lista.' using errcode = '22023';
+    end if;
+  end loop;
+
+  select coalesce(array_agg(l.document ->> 'professional_id' order by l.document ->> 'professional_id'), '{}') into v_active
+    from public.op_records l
+   where l.collection = 'offering_professionals' and l.document ->> 'offering_id' = p_offering_id
+     and coalesce((l.document ->> 'active')::boolean, true);
+
+  if v_legacy is null then
+    if v_active = v_sorted then
+      return jsonb_build_object('offering_id', p_offering_id, 'replayed', true, 'professionals', to_jsonb(v_sorted), 'revision', v_rev);
+    end if;
+    raise exception 'A oferta ja e multiprofissional com outro conjunto de profissionais; use a manutencao de vinculos.' using errcode = 'PT409';
+  end if;
+  if not (v_legacy = any (v_sorted)) then
+    raise exception 'A lista precisa incluir o profissional atual da oferta.' using errcode = '22023';
+  end if;
+
+  foreach pid in array v_sorted loop
+    select * into lnk from public.op_records l
+     where l.collection = 'offering_professionals' and l.document ->> 'offering_id' = p_offering_id and l.document ->> 'professional_id' = pid
+     for update;
+    if not found then
+      v_id := gen_random_uuid()::text;
+      v_doc := jsonb_build_object('id', v_id, 'offering_id', p_offering_id, 'professional_id', pid, 'active', true);
+      insert into public.op_records (collection, id, document, updated_at) values ('offering_professionals', v_id, v_doc, clock_timestamp());
+      v_created := v_created || pid;
+      v_changes := v_changes || jsonb_build_object('collection', 'offering_professionals', 'id', v_id, 'before', null, 'after', v_doc);
+    elsif not coalesce((lnk.document ->> 'active')::boolean, true) then
+      v_doc := lnk.document || jsonb_build_object('active', true);
+      update public.op_records set document = v_doc, updated_at = clock_timestamp() where collection = 'offering_professionals' and id = lnk.id;
+      v_reactivated := v_reactivated || pid;
+      v_changes := v_changes || jsonb_build_object('collection', 'offering_professionals', 'id', lnk.id, 'before', lnk.document, 'after', v_doc);
+    end if;
+  end loop;
+  for lnk in select * from public.op_records l
+              where l.collection = 'offering_professionals' and l.document ->> 'offering_id' = p_offering_id
+                and coalesce((l.document ->> 'active')::boolean, true) and not (l.document ->> 'professional_id' = any (v_sorted)) loop
+    v_doc := lnk.document || jsonb_build_object('active', false);
+    update public.op_records set document = v_doc, updated_at = clock_timestamp() where collection = 'offering_professionals' and id = lnk.id;
+    v_deactivated := v_deactivated || (lnk.document ->> 'professional_id');
+    v_changes := v_changes || jsonb_build_object('collection', 'offering_professionals', 'id', lnk.id, 'before', lnk.document, 'after', v_doc);
+  end loop;
+
+  v_doc := off.document - 'professional_id';
+  update public.op_records set document = v_doc, updated_at = clock_timestamp() where collection = 'activity_offerings' and id = p_offering_id;
+  v_changes := v_changes || jsonb_build_object('collection', 'activity_offerings', 'id', p_offering_id, 'before', off.document, 'after', v_doc);
+
+  select coalesce(nullif(btrim(u.name), ''), u.email) into actor_name from public.users u where u.id = actor;
+  v_event := jsonb_build_object('id', gen_random_uuid()::text, 'actor', coalesce(actor_name, 'Owner'), 'at', v_now,
+    'action', 'appointment.convert_offering_to_multi', 'reason', '', 'changes', v_changes);
+  insert into public.op_records (collection, id, document, updated_at) values ('audit_events', v_event ->> 'id', v_event, clock_timestamp());
+  update public.op_meta set revision = v_rev + 1 where id = 1;
+
+  return jsonb_build_object('offering_id', p_offering_id, 'replayed', false, 'previous_professional_id', v_legacy,
+    'professionals', to_jsonb(v_sorted), 'links_created', to_jsonb(v_created), 'links_reactivated', to_jsonb(v_reactivated),
+    'links_deactivated', to_jsonb(v_deactivated), 'revision', v_rev + 1);
+end;
+$$;
+revoke all on function public.convert_appointment_offering_to_multi(text, text[]) from public, anon, authenticated;
+grant execute on function public.convert_appointment_offering_to_multi(text, text[]) to authenticated;
+
 -- Reserva confirmada a partir de pedido: criar ou trocar oferta/profissional exige autorizacao vigente (a confirmacao ja
 -- validava; isto fecha tambem a edicao posterior da consulta pela agenda). Nao se aplica a itens de outra origem.
 create function public.appointment_schedule_professional_guard() returns trigger
@@ -638,7 +786,7 @@ begin
     if new.document ->> 'appointment_request_id' ~ '^[0-9a-fA-F-]{36}$'
        and public.appointment_request_professional_retained((new.document ->> 'appointment_request_id')::uuid,
              new.document ->> 'offering_id', new.document ->> 'professional_id') then
-      perform public.appointment_require_owner();
+      perform public.appointment_require_active_owner();
       return new;
     end if;
     raise exception 'Profissional nao autorizado para a oferta desta consulta.' using errcode = '22023';

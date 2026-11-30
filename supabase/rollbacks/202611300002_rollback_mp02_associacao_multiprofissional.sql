@@ -483,7 +483,9 @@ begin
   return response;
 end;
 $function$;
+drop function if exists public.convert_appointment_offering_to_multi(text, text[]);
 drop function if exists public.appointment_request_professional_retained(uuid, text, text);
+drop function if exists public.appointment_require_active_owner();
 
 -- A regra so pode ser removida depois que nenhuma funcao a referencia (as funcoes acima ja foram restauradas).
 drop function if exists public.appointment_professional_authorized(text, text, boolean);

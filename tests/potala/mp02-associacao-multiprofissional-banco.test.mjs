@@ -404,7 +404,7 @@ test("pagamento tardio apos revogacao e hold expirado: cobranca preservada, esta
   assert.equal((await svc("select public.pay_payment_allows_confirmation($1) v", [pedido.req])).rows[0].v, false);
   const dono = await confirmar(U.OWNER, pedido.req, P(2), "o-multi");
   assert.equal(dono.ok, false);
-  assert.match(dono.message, /slot vinculado/i, "a recusa vem da regra de horario ja existente, nao da autorizacao do profissional");
+  assert.equal(dono.code, "22023"); assert.match(dono.message, /vinculad/i, "horario liberado: a excecao nao confirma horario expirado/liberado");
   assert.equal(await n("select 1 from public.appointment_payments where id=$1 and status='recebido'", [pedido.pay.id]), 1, "cobranca recebida preservada para decisao do Owner");
   assert.equal(await n("select 1 from public.appointment_payment_events where payment_id=$1", [pedido.pay.id]), 1);
 }));
@@ -447,7 +447,7 @@ test("conversao legado -> multi em passos (como a Central): nenhum passo deixa a
 test("conversao preserva pedidos e horarios anteriores; quem ficou de fora segue concluivel pelo Owner (so o que ja retem)", () => tx(async () => {
   await definicao(DEF); await perfil(P(1)); await perfil(P(2));
   await oferta("o-legada", { fixo: P(1) });
-  const antigo = await pedidoReservado("o-legada", P(1), { cobranca: true });
+  const antigo = await pedidoReservado("o-legada", P(1), { cobranca: false });
   const doc = (await um("select document from public.op_records where id='o-legada'")).document;
   const semFixo = { ...doc }; delete semFixo.professional_id;
   // Owner habilita SO o P2 e abre a oferta: P1 deixa de ser autorizado para o futuro.
@@ -456,17 +456,165 @@ test("conversao preserva pedidos e horarios anteriores; quem ficou de fora segue
   assert.equal(r.ok, true, r.message);
   assert.equal(await autorizado("o-legada", P(1)), false);
   assert.equal(await n("select 1 from public.appointment_slots where id=$1 and status='held'", [antigo.slot]), 1, "horario anterior intacto");
-  assert.equal(await n("select 1 from public.appointment_payments where id=$1", [antigo.pay.id]), 1, "cobranca anterior intacta");
   const novoP1 = await criarHorario(U.ADMIN, "o-legada", P(1), 9);
   assert.equal(novoP1.ok, false, "novo horario do profissional deixado de fora e barrado");
   const dono = await confirmar(U.OWNER, antigo.req, P(1), "o-legada");
   assert.equal(dono.ok, true, dono.message);
 }));
 
+/* ---------- Conversao atomica: convert_appointment_offering_to_multi ---------- */
+const CONV = (uid, off, lista, role = "authenticated") => as(uid, "select public.convert_appointment_offering_to_multi($1,$2::text[]) r", [off, lista], role);
+const estado = async (off) => ({
+  fixo: (await um("select document->>'professional_id' p from public.op_records where collection='activity_offerings' and id=$1", [off])).p,
+  vinculos: await n("select 1 from public.op_records where collection='offering_professionals' and document->>'offering_id'=$1", [off]),
+  ativos: (await db.query("select document->>'professional_id' p from public.op_records where collection='offering_professionals' and document->>'offering_id'=$1 and coalesce((document->>'active')::boolean,true) order by 1", [off])).rows.map((r) => r.p),
+  revisao: (await um("select revision from public.op_meta where id=1")).revision,
+  auditoria: await n("select 1 from public.op_records where collection='audit_events' and document->>'action'='appointment.convert_offering_to_multi'"),
+});
+
+test("conversao atomica: cinco profissionais, original preservado, precos/pedidos/horarios/pagamentos intactos, auditoria e resultado verificavel", () => tx(async () => {
+  await definicao(DEF); for (let i = 1; i <= 5; i++) await perfil(P(i));
+  await oferta("o-legada", { fixo: P(1) });
+  await db.query("update public.op_records set document = document || '{\"price_text\":\"R$ 150,00\",\"price_cents\":15000}'::jsonb where id='o-legada'");
+  const antes = (await um("select document from public.op_records where id='o-legada'")).document;
+  const pedido = await pedidoReservado("o-legada", P(1), { cobranca: true });
+  const reqs = await n("select 1 from public.appointment_requests"), slots = await n("select 1 from public.appointment_slots"), pays = await n("select 1 from public.appointment_payments");
+  const e0 = await estado("o-legada");
+  const r = await CONV(U.OWNER, "o-legada", [P(3), P(1), P(5), P(2), P(4)]);
+  assert.equal(r.ok, true, r.message);
+  const res = r.rows[0].r;
+  assert.equal(res.replayed, false); assert.equal(res.previous_professional_id, P(1));
+  assert.deepEqual(res.professionals, [P(1), P(2), P(3), P(4), P(5)]); assert.equal(res.links_created.length, 5);
+  assert.equal(res.revision, Number(e0.revisao) + 1);
+  const e1 = await estado("o-legada");
+  assert.equal(e1.fixo, null, "fixo removido");
+  assert.deepEqual(e1.ativos, [P(1), P(2), P(3), P(4), P(5)]); assert.equal(e1.auditoria, 1); assert.equal(Number(e1.revisao), Number(e0.revisao) + 1);
+  for (let i = 1; i <= 5; i++) assert.equal(await autorizado("o-legada", P(i)), true);
+  const depois = (await um("select document from public.op_records where id='o-legada'")).document;
+  const antesSem = { ...antes }; delete antesSem.professional_id;
+  assert.deepEqual(depois, antesSem, "so o profissional fixo muda; preco e demais campos intactos");
+  assert.equal(await n("select 1 from public.appointment_requests"), reqs); assert.equal(await n("select 1 from public.appointment_slots"), slots);
+  assert.equal(await n("select 1 from public.appointment_payments"), pays);
+  assert.equal(await n("select 1 from public.appointment_payments where id=$1 and status in ('aguardando_pagamento','criando')", [pedido.pay.id]), 1);
+}));
+
+test("conversao atomica: Owner ativo apenas; entradas invalidas nao deixam estado parcial", () => tx(async () => {
+  await definicao(DEF); await perfil(P(1)); await perfil(P(2)); await perfil("mp-off", { active: false }); await perfil("mp-cli", { roles: ["client"] });
+  await oferta("o-legada", { fixo: P(1) });
+  const base = await estado("o-legada");
+  const recusa = async (quem, lista, cod, off = "o-legada") => {
+    const r = await CONV(quem, off, lista);
+    assert.equal(r.ok, false, JSON.stringify(lista)); assert.equal(r.code, cod, r.message);
+    assert.deepEqual(await estado("o-legada"), base, "nada mudou");
+  };
+  await recusa(U.ADMIN, [P(1), P(2)], "42501");
+  await recusa(U.CLIENT, [P(1), P(2)], "42501");
+  assert.equal((await as(null, "select public.convert_appointment_offering_to_multi('o-legada',array['mp-prof-1','mp-prof-2']) r", [], "service_role")).code, "42501", "sem usuario nao converte");
+  assert.equal((await as(null, "select public.convert_appointment_offering_to_multi('o-legada',array['mp-prof-1']) r", [], "anon")).ok, false, "anon sem execute");
+  await recusa(U.OWNER, [], "22023"); await recusa(U.OWNER, [P(1), P(1)], "22023"); await recusa(U.OWNER, [P(1), ""], "22023");
+  await recusa(U.OWNER, [P(1), " " + P(2)], "22023"); await recusa(U.OWNER, [P(1), "mp-inexistente"], "22023");
+  await recusa(U.OWNER, [P(1), "mp-off"], "22023", "o-legada"); await recusa(U.OWNER, [P(1), "mp-cli"], "22023");
+  await recusa(U.OWNER, [P(2)], "22023"); // lista sem o profissional atual
+  await recusa(U.OWNER, [P(1), P(2)], "22023", "o-inexistente");
+  assert.equal((await as(U.OWNER, "select public.convert_appointment_offering_to_multi(null,array['a']) r")).code, "22023");
+  assert.equal((await as(U.OWNER, "select public.convert_appointment_offering_to_multi('o-legada',null) r")).code, "22023");
+  await definicao(DEFC, "course"); await oferta("o-curso", { def: DEFC });
+  assert.equal((await CONV(U.OWNER, "o-curso", [P(1)])).code, "22023", "so ofertas de atendimento");
+}));
+
+test("conversao atomica: falha no meio desfaz TUDO (vinculos, fixo, auditoria e revisao)", () => tx(async () => {
+  await definicao(DEF); await perfil(P(1)); await perfil(P(2)); await perfil(P(3));
+  await oferta("o-legada", { fixo: P(1) });
+  const base = await estado("o-legada");
+  // Falha injetada no ultimo passo (auditoria), depois de vinculos e da oferta terem sido gravados dentro da RPC.
+  await db.exec(`create function public.mp02_falha_teste() returns trigger language plpgsql as $$ begin raise exception 'falha injetada' using errcode = 'P0001'; end $$;
+    create trigger mp02_falha_teste before insert on public.op_records for each row when (new.collection = 'audit_events' and new.document->>'action' = 'appointment.convert_offering_to_multi') execute function public.mp02_falha_teste()`);
+  const r = await CONV(U.OWNER, "o-legada", [P(1), P(2), P(3)]);
+  assert.equal(r.ok, false); assert.equal(r.code, "P0001");
+  assert.deepEqual(await estado("o-legada"), base, "nenhuma conversao parcial");
+  assert.equal(await autorizado("o-legada", P(2)), false); assert.equal(await autorizado("o-legada", P(1)), true);
+  await db.exec("drop trigger mp02_falha_teste on public.op_records; drop function public.mp02_falha_teste()");
+  const ok = await CONV(U.OWNER, "o-legada", [P(1), P(2), P(3)]);
+  assert.equal(ok.ok, true, ok.message);
+}));
+
+test("conversao atomica: repeticao e segunda conversao da mesma oferta sao seguras (serializadas) e compativeis com oferta ja multiprofissional", () => tx(async () => {
+  await definicao(DEF); await perfil(P(1)); await perfil(P(2)); await perfil(P(3));
+  await oferta("o-legada", { fixo: P(1) });
+  const a = await CONV(U.OWNER, "o-legada", [P(1), P(2)]);
+  assert.equal(a.ok, true, a.message);
+  const e1 = await estado("o-legada");
+  const b = await CONV(U.OWNER, "o-legada", [P(2), P(1)]); // segunda tentativa (ex.: outra aba) com a mesma lista
+  assert.equal(b.ok, true, b.message); assert.equal(b.rows[0].r.replayed, true);
+  assert.deepEqual(await estado("o-legada"), e1, "repeticao nao grava, nao audita e nao muda a revisao");
+  const c = await CONV(U.OWNER, "o-legada", [P(1), P(2), P(3)]); // outra lista concorrente depois da primeira
+  assert.equal(c.ok, false); assert.equal(c.code, "PT409");
+  assert.deepEqual(await estado("o-legada"), e1);
+  // oferta ja multiprofissional desde o inicio (sem fixo): mesma lista = replay.
+  await oferta("o-multi"); await vinculo("o-multi", P(1)); await vinculo("o-multi", P(2));
+  const d = await CONV(U.OWNER, "o-multi", [P(1), P(2)]);
+  assert.equal(d.ok, true); assert.equal(d.rows[0].r.replayed, true);
+  assert.equal((await CONV(U.OWNER, "o-multi", [P(1)])).code, "PT409");
+}));
+
+test("conversao atomica: vinculos ja existentes sao reaproveitados e os fora da lista sao desativados (conjunto final = lista)", () => tx(async () => {
+  await definicao(DEF); await perfil(P(1)); await perfil(P(2)); await perfil(P(3));
+  await oferta("o-legada", { fixo: P(1) });
+  await vinculo("o-legada", P(2), false); await vinculo("o-legada", P(3), true); // inertes na oferta legada
+  const r = await CONV(U.OWNER, "o-legada", [P(1), P(2)]);
+  assert.equal(r.ok, true, r.message);
+  const res = r.rows[0].r;
+  assert.deepEqual(res.links_created, [P(1)]); assert.deepEqual(res.links_reactivated, [P(2)]); assert.deepEqual(res.links_deactivated, [P(3)]);
+  assert.deepEqual((await estado("o-legada")).ativos, [P(1), P(2)]);
+  assert.equal(await n("select 1 from public.op_records where collection='offering_professionals' and document->>'offering_id'='o-legada'"), 3, "historico de vinculos preservado (nada apagado)");
+}));
+
+test("excecao do pedido anterior: cobranca registrada e ainda nao paga NAO permite concluir; cobranca nova segue barrada; nenhum estado de pagamento muda", () => tx(async () => {
+  await definicao(DEF); await perfil(P(1)); await perfil(P(2));
+  await oferta("o-multi"); await vinculo("o-multi", P(1)); await vinculo("o-multi", P(2));
+  const pedido = await pedidoReservado("o-multi", P(2), { cobranca: true });
+  assert.equal((await revogarVinculo("o-multi", P(2))).ok, true);
+  const antes = await um("select status, reservation_outcome from public.appointment_payments where id=$1", [pedido.pay.id]);
+  const tentativa = await confirmar(U.OWNER, pedido.req, P(2), "o-multi");
+  assert.equal(tentativa.ok, false); assert.equal(tentativa.code, "22023", tentativa.message);
+  assert.deepEqual(await um("select status, reservation_outcome from public.appointment_payments where id=$1", [pedido.pay.id]), antes, "pagamento pendente nao vira recebido");
+  assert.equal(await n("select 1 from public.op_records where collection='schedule_items'"), 0, "nada agendado");
+  // pagamento confirmado apos a revogacao e horario ainda retido: Owner conclui; outro profissional nao e trocado em silencio.
+  assert.equal(await evento(pedido.pay, "PAYMENT_RECEIVED"), "aplicado");
+  await perfil(P(3)); // profissional valido, mas sem vinculo e sem reter este pedido: a excecao nao troca o profissional
+  const troca = await confirmar(U.OWNER, pedido.req, P(3), "o-multi", "troca");
+  assert.equal(troca.ok, false, "a excecao nao serve a outro profissional sem vinculo"); assert.equal(troca.code, "22023");
+  const admin = await confirmar(U.ADMIN, pedido.req, P(2), "o-multi", "adm");
+  assert.equal(admin.ok, false); assert.equal(admin.code, "42501");
+  const ok = await confirmar(U.OWNER, pedido.req, P(2), "o-multi", "ok");
+  assert.equal(ok.ok, true, ok.message);
+  // horario ja iniciado nao e retido (disponibilidade): cobrir via horario no passado em outro pedido.
+  const velho = await pedidoReservado("o-multi", P(2), { chave: 6 });
+  await db.exec("alter table public.appointment_slots disable trigger user");
+  await db.query("update public.appointment_slots set starts_at=now()-interval '2 hours', ends_at=now()-interval '1 hour' where id=$1", [velho.slot]);
+  await db.exec("alter table public.appointment_slots enable trigger user");
+  const passado = await confirmar(U.OWNER, velho.req, P(2), "o-multi", "velho");
+  assert.equal(passado.ok, false); assert.equal(passado.code, "22023");
+}));
+
+test("seguranca da RPC de conversao e do auxiliar de Owner: search_path vazio, grants minimos, trava, sem user_metadata", () => {
+  const mig = readFileSync(MIGRACAO, "utf8");
+  const i = mig.indexOf("create function public.convert_appointment_offering_to_multi");
+  const corpo = mig.slice(i, mig.indexOf("-- Reserva confirmada a partir de pedido:", i));
+  assert.match(corpo, /security definer set search_path = ''/);
+  assert.match(corpo, /course_payment_is_owner\(\)/); assert.match(corpo, /pg_advisory_xact_lock/); assert.match(corpo, /from public\.op_meta where id = 1 for update/);
+  assert.match(corpo, /revoke all on function public\.convert_appointment_offering_to_multi\(text, text\[\]\) from public, anon, authenticated;/);
+  assert.match(corpo, /grant execute on function public\.convert_appointment_offering_to_multi\(text, text\[\]\) to authenticated;/);
+  assert.ok(!/user_metadata|raw_user_meta_data|app_metadata/i.test(mig.replace(/--.*$/gm, "")));
+  assert.match(mig, /revoke all on function public\.appointment_require_active_owner\(\) from public, anon, authenticated;/);
+});
+
 test("rollback restaura o core de confirmacao e remove o auxiliar; guardas de ofertas continuam so do Owner", () => {
   const roll = readFileSync(ROLLBACK, "utf8").replace(/--.*$/gm, "");
   assert.match(roll, /confirm_appointment_request_reservation_core/);
   assert.match(roll, /drop function if exists public\.appointment_request_professional_retained/);
+  assert.match(roll, /drop function if exists public\.convert_appointment_offering_to_multi\(text, text\[\]\)/);
+  assert.match(roll, /drop function if exists public\.appointment_require_active_owner\(\)/);
   const mig = readFileSync(MIGRACAO, "utf8");
   assert.ok(!/[─-╿�]/.test(mig + readFileSync(ROLLBACK, "utf8")), "sem caracteres corrompidos (mojibake) nas mensagens");
   assert.ok(!/delete\s+from|truncate/i.test(mig.replace(/--.*$/gm, "")));

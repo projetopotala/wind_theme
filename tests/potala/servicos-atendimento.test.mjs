@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { centavosDoTexto, createServicosAtendimento, formatarReais, montarPlanoAlternar, montarPlanoServico, novoFormulario, precosDoServico, renderizarServicos, servicosDeAtendimento, validarServico } from "../../outputs/js/admin/servicos-atendimento.js";
+import { centavosDoTexto, conversoesPendentes, createServicosAtendimento, formatarReais, montarPlanoAlternar, montarPlanoServico, novoFormulario, precosDoServico, renderizarServicos, servicosDeAtendimento, validarServico } from "../../outputs/js/admin/servicos-atendimento.js";
 import { applyScheduleCommand } from "../../outputs/js/admin/operations/schedule.js";
 
 const estado = () => ({
@@ -234,4 +234,66 @@ test("MP-02: abrir oferta legada a varios profissionais grava os vinculos ANTES 
   const fixo = montarPlanoServico({ ...form({ servicoId: "d", nomeOriginal: "Acolhimento", profissionais: ["p1"], fixo: true }) }, s);
   assert.equal(fixo.find((p) => p.chave === "oferta:online").payload.professional_id, "p1", "oferta que segue legada nao muda");
   assert.ok(!fixo.some((p) => p.tipo === "offering_professional.save" && p.payload.professional_id === "p1" && false));
+});
+
+/* MP-02: conversao atomica pela Central (RPC) antes do plano de passos. */
+function montarSalvar({ converter, comando } = {}) {
+  const ouvintes = {};
+  const root = { innerHTML: "", addEventListener: (t, f) => { ouvintes[t] = f; }, removeEventListener() {}, querySelector: () => formEl };
+  const snap = estado();
+  snap.activity_definitions.push({ id: "d", title: "Acolhimento", kind: "appointment", duration_minutes: 50 });
+  snap.activity_offerings.push({ id: "ol", title: "Acolhimento", definition_id: "d", mode: "online", professional_id: "p1", active: true, capacity: 1 });
+  const ordem = [];
+  const operations = {
+    snapshot: snap,
+    command: async (...a) => { ordem.push(`cmd:${a[0]}`); return comando ? comando(...a) : {}; },
+    refresh: async () => { ordem.push("refresh"); },
+  };
+  const marcados = ["p1", "p2"];
+  const formEl = {
+    elements: { nome: { value: "Acolhimento" }, descricao: { value: "" }, modalidade: { value: "online" }, duracao: { value: "50" }, status: { value: "ativo" }, fixo: { checked: false } },
+    querySelectorAll: () => marcados.map((value) => ({ value })),
+  };
+  const chamadas = [];
+  const c = createServicosAtendimento({ root, operations, converterOferta: converter ? async (...a) => { ordem.push("rpc"); chamadas.push(a); return converter(...a); } : undefined });
+  const editar = () => ouvintes.click({ target: { closest: (sel) => (sel.includes("data-serv-editar") ? { dataset: { servEditar: "d" } } : null) } });
+  const salvar = () => ouvintes.click({ target: { closest: (sel) => (sel.includes("data-serv-salvar") ? {} : sel.includes("data-serv-form") ? formEl : null) } });
+  return { c, root, ordem, chamadas, editar, salvar, marcados, snap };
+}
+
+test("MP-02: conversoesPendentes lista so ofertas legadas abertas a varios e sempre inclui o profissional atual", () => {
+  const s = estado();
+  s.activity_definitions.push({ id: "d", title: "A", kind: "appointment" });
+  s.activity_offerings.push({ id: "ol", definition_id: "d", mode: "online", professional_id: "p1" }, { id: "om", definition_id: "d", mode: "presencial" });
+  const base = { servicoId: "d", modalidade: "ambas", profissionais: ["p2"], fixo: false };
+  assert.deepEqual(conversoesPendentes(base, s), [{ ofertaId: "ol", modo: "online", profissionais: ["p1", "p2"] }], "p1 (atual) entra na lista; oferta ja multi nao entra");
+  assert.deepEqual(conversoesPendentes({ ...base, fixo: true }, s), [], "oferta que segue legada nao converte");
+  assert.deepEqual(conversoesPendentes({ ...base, profissionais: [] }, s), []);
+  assert.deepEqual(conversoesPendentes({ ...base, modalidade: "presencial" }, s), [], "so as modalidades salvas");
+  assert.deepEqual(conversoesPendentes({ ...base, servicoId: "" }, s), [], "servico novo nao tem o que converter");
+});
+
+test("MP-02: salvar abre a oferta legada por UMA chamada atomica ANTES do plano e recarrega o estado entre os dois", async () => {
+  const t = montarSalvar({ converter: async () => ({ replayed: false }) });
+  await t.editar(); await t.salvar();
+  assert.deepEqual(t.chamadas, [["ol", ["p1", "p2"]]]);
+  assert.equal(t.ordem[0], "rpc"); assert.equal(t.ordem[1], "refresh", "o plano parte do estado ja convertido");
+  assert.ok(t.ordem.slice(2).every((x) => x === "refresh" || x.startsWith("cmd:")));
+  t.c.destroy();
+});
+
+test("MP-02: falha da conversao atomica nao executa nenhum passo e mostra o motivo", async () => {
+  const t = montarSalvar({ converter: async () => { throw new Error("Somente o Owner converte ofertas de atendimento."); } });
+  await t.editar(); await t.salvar();
+  assert.deepEqual(t.ordem, ["rpc"], "nenhum comando nem refresh apos a falha");
+  assert.match(t.root.innerHTML, /Somente o Owner converte ofertas/);
+  assert.match(t.root.innerHTML, /Nada foi alterado nessa oferta/);
+  t.c.destroy();
+});
+
+test("MP-02: sem a dependencia (ou sem oferta legada) a Central segue so com o plano; a Central liga a RPC e o plano de passos continua como contingencia", () => {
+  const entry = readFileSync(new URL("../../outputs/js/admin/admin-entry.js", import.meta.url), "utf8");
+  assert.match(entry, /client\.rpc\("convert_appointment_offering_to_multi", \{ p_offering_id: ofertaId, p_professionals: profissionais \}\)/);
+  const fonte = readFileSync(new URL("../../outputs/js/admin/servicos-atendimento.js", import.meta.url), "utf8");
+  assert.match(fonte, /typeof converterOferta === "function" \? conversoesPendentes/);
 });
