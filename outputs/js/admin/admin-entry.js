@@ -127,6 +127,8 @@ async function abrirOperacao(client, access) {
     root: panel.querySelector("[data-servicos-atendimento]"),
     operations,
     onSalvo() { operationsController?.render(); void atendimentosPanel?.reload(); },
+    /* Preço financeiro como referência (leitura; só o Owner consegue — para os demais a lista segue sem valores). */
+    async carregarPrecos() { const { data, error } = await client.rpc("admin_list_appointment_service_prices"); if (error) throw error; return data; },
   });
   /* PAY-06: pagamentos por Pix, somente leitura, dentro de Financeiro. So o Owner ativo (area oculta para os demais; o banco recusa de qualquer forma). */
   pagamentosPix = createPagamentosPixAdmin({ root: panel.querySelector("[data-pagamentos-pix-admin]"), client });

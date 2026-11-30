@@ -152,14 +152,55 @@ export function montarPlanoAlternar(s, servicoId, ativo) {
   return { erro: "", passos };
 }
 
+/* Valor de referência: converte o texto livre da oferta em centavos só para COMPARAR com o preço financeiro. Nunca grava nada. */
+export function centavosDoTexto(texto) {
+  const t = String(texto ?? "").replace(/\s/g, "").replace(/R\$/gi, "");
+  if (!/^\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?$|^\d+(?:[.,]\d{1,2})?$/.test(t)) return null;
+  const n = Number(t.includes(",") ? t.replaceAll(".", "").replace(",", ".") : t);
+  return Number.isFinite(n) ? Math.round(n * 100) : null;
+}
+export const formatarReais = (centavos) => `R$ ${(Number(centavos) / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`.replace(/\u00a0/g, " ");
+
+/*
+ * Preço financeiro (Central Financeira) é a referência prioritária; `price_text` da oferta é só texto informativo.
+ * `precos` vem de admin_list_appointment_service_prices (somente Owner). Sem a lista, nada é exibido.
+ * Nada é corrigido automaticamente: a divergência só é apontada.
+ */
+export function precosDoServico(r, precos) {
+  if (!Array.isArray(precos)) return [];
+  return r.ofertas.map((o) => {
+    const p = precos.find((x) => x.offering_id === o.id);
+    const centavos = p && p.price_active ? Number(p.amount_cents) : null;
+    const texto = String(o.price_text || "").trim();
+    const textoCentavos = texto ? centavosDoTexto(texto) : null;
+    return { modo: o.mode || "presencial", ativa: o.active !== false, centavos, texto, divergente: centavos != null && textoCentavos != null && textoCentavos !== centavos };
+  });
+}
+
 const rotuloModalidades = (r) => (r.modalidades.length ? r.modalidades.map((m) => MODOS[m] || m).join(" e ") : "—");
 
-function renderizarLinha(r, s, ocupado) {
+function renderizarPrecos(r, precos) {
+  const itens = precosDoServico(r, precos).filter((p) => p.ativa || p.centavos != null || p.texto);
+  if (!itens.length) return "";
+  const linha = (p) => {
+    const preco = p.centavos != null
+      ? `<strong>${e(formatarReais(p.centavos))}</strong> <span class="op-muted">Central Financeira; é o valor usado nas cobranças</span>`
+      : `<strong>não definido</strong> <span class="op-muted">defina em Financeiro antes de qualquer cobrança</span>`;
+    const texto = p.texto
+      ? `<li class="${p.divergente ? "serv-aviso" : "op-muted"}" role="note"${p.divergente ? " data-serv-divergencia" : ""}>Texto de valor da oferta: "${e(p.texto)}". ${p.divergente ? "Difere do preço financeiro. O texto é só informativo e não gera cobrança; nada foi alterado automaticamente." : "Só informativo; não gera cobrança."}</li>`
+      : "";
+    return `<li data-serv-preco>Preço financeiro (${e(MODOS[p.modo] || p.modo)}): ${preco}</li>${texto}`;
+  };
+  return `<ul class="serv-precos">${itens.map(linha).join("")}</ul>`;
+}
+
+function renderizarLinha(r, s, ocupado, precos) {
   const nomes = r.profissionais.map((id) => (s?.profiles || []).find((p) => p.id === id)?.display_name).filter(Boolean);
   return `<article class="serv-item" data-serv-id="${e(r.id)}" data-serv-ativo="${r.ativo}">
     <div class="serv-item-topo"><strong>${e(r.nome)}</strong> <span class="op-badge is-${r.ativo ? "available" : "unavailable"}">${r.ativo ? "Ativo" : "Inativo"}</span></div>
     <p class="op-muted">${e(rotuloModalidades(r))}${r.duracao ? ` · ${r.duracao} min` : ""} · ${nomes.length ? `Profissionais: ${e(nomes.join(", "))}` : "Nenhum profissional habilitado"}</p>
     ${r.descricao ? `<p>${e(r.descricao)}</p>` : ""}
+    ${renderizarPrecos(r, precos)}
     <div class="op-actions">
       <button type="button" class="op-button" data-serv-editar="${e(r.id)}" ${ocupado ? "disabled" : ""}>Editar</button>
       <button type="button" class="op-button" data-serv-alternar="${e(r.id)}" data-ativo="${r.ativo ? "false" : "true"}" ${ocupado ? "disabled" : ""}>${r.ativo ? "Desativar" : "Ativar"}</button>
@@ -185,7 +226,7 @@ function renderizarFormulario(d, s, erros, ocupado) {
   </form>`;
 }
 
-export function renderizarServicos(s, { aberto = false, formulario = null, erros = [], mensagem = "", ocupado = false } = {}) {
+export function renderizarServicos(s, { aberto = false, formulario = null, erros = [], mensagem = "", ocupado = false, precos = null } = {}) {
   const lista = servicosDeAtendimento(s);
   return `<details class="atend-secao" id="atend-servicos" data-servicos-secao${aberto || formulario ? " open" : ""}>
     <summary><span class="atend-secao-titulo">Serviços de atendimento</span><span class="atend-secao-conta">${lista.length}</span></summary>
@@ -194,15 +235,23 @@ export function renderizarServicos(s, { aberto = false, formulario = null, erros
       <div class="op-actions"><button type="button" class="op-button is-primary" data-serv-novo ${ocupado ? "disabled" : ""}>Novo serviço</button></div>
       <p class="serv-mensagem" data-serv-mensagem role="status" aria-live="polite" tabindex="-1">${e(mensagem)}</p>
       ${formulario ? renderizarFormulario(formulario, s, erros, ocupado) : ""}
-      <div class="serv-lista">${lista.length ? lista.map((r) => renderizarLinha(r, s, ocupado)).join("") : `<p class="op-muted">Nenhum serviço de atendimento cadastrado ainda.</p>`}</div>
+      <div class="serv-lista">${lista.length ? lista.map((r) => renderizarLinha(r, s, ocupado, precos)).join("") : `<p class="op-muted">Nenhum serviço de atendimento cadastrado ainda.</p>`}</div>
     </div></details>`;
 }
 
-export function createServicosAtendimento({ root, operations, onSalvo = () => {} } = {}) {
+export function createServicosAtendimento({ root, operations, onSalvo = () => {}, carregarPrecos = null, confirmar = (texto) => (typeof globalThis.confirm === "function" ? globalThis.confirm(texto) : true) } = {}) {
   if (!root || !operations) return null;
-  const estado = { aberto: false, formulario: null, erros: [], mensagem: "", ocupado: false };
+  const estado = { aberto: false, formulario: null, erros: [], mensagem: "", ocupado: false, precos: null };
   const s = () => operations.snapshot || {};
   const desenhar = () => { root.innerHTML = renderizarServicos(s(), estado); };
+  /* Preço financeiro é só leitura e opcional: se a leitura falhar (ex.: conta que não é Owner), a lista segue sem os valores. */
+  async function atualizarPrecos() {
+    if (typeof carregarPrecos !== "function") return;
+    try { const dados = await carregarPrecos(); estado.precos = Array.isArray(dados) ? dados : null; } catch { estado.precos = null; }
+    if (!estado.formulario) desenhar();
+  }
+  /* Falha de uma ativação/desativação (sem formulário aberto) também precisa aparecer para o Owner. */
+  const falhar = (texto) => { if (estado.formulario) { estado.erros = [texto]; estado.mensagem = ""; } else { estado.erros = []; estado.mensagem = texto; } desenhar(); };
 
   function ler(form) {
     const f = form.elements;
@@ -215,14 +264,15 @@ export function createServicosAtendimento({ root, operations, onSalvo = () => {}
 
   async function gravar(passos, sucesso) {
     const sim = simularPlano(s(), passos);
-    if (!sim.ok) { estado.erros = [sim.erro]; estado.mensagem = ""; desenhar(); return false; }
+    if (!sim.ok) { falhar(sim.erro); return false; }
     estado.ocupado = true; estado.erros = []; estado.mensagem = "Salvando…"; desenhar();
     let r;
     try { r = await executarPlano({ operations, passos }); } catch (causa) { r = { ok: false, falha: { motivo: String(causa?.message || "falha de conexão") } }; }
     estado.ocupado = false;
     if (!r.ok) {
-      estado.erros = [`Não foi possível salvar: ${r.falha?.motivo || "falha de conexão"}. O que já foi gravado fica inativo (não aparece para o cliente); confira a lista e tente de novo.`];
-      estado.mensagem = ""; desenhar(); return false;
+      const motivo = r.falha?.motivo || "falha de conexão";
+      falhar(/Owner/.test(motivo) ? motivo : `Não foi possível salvar: ${motivo}. O que já foi gravado fica inativo (não aparece para o cliente); confira a lista e tente de novo.`);
+      return false;
     }
     try { await operations.refresh?.(); } catch { /* o estado local já reflete os comandos gravados */ }
     estado.formulario = null; estado.erros = []; estado.mensagem = sucesso;
@@ -243,6 +293,10 @@ export function createServicosAtendimento({ root, operations, onSalvo = () => {}
       const plano = montarPlanoAlternar(s(), alternar.dataset.servAlternar, ativo);
       if (plano.erro) { estado.mensagem = plano.erro; desenhar(); return; }
       const nome = servicosDeAtendimento(s()).find((x) => x.id === alternar.dataset.servAlternar)?.nome || "Serviço";
+      const aviso = ativo
+        ? `Ativar "${nome}"? Ele volta a aparecer para o cliente. Isso não habilita o Pix.`
+        : `Desativar "${nome}"? Novos horários e novos pedidos ficam bloqueados e nenhuma nova cobrança será criada. Horários futuros ainda livres ficam ocultos e voltam se você reativar. Consultas confirmadas, pedidos já feitos, pagamentos e histórico são preservados.`;
+      if (!confirmar(aviso)) return;
       await gravar(plano.passos, ativo ? `"${nome}" ativado: já aparece para o cliente.` : `"${nome}" desativado: não aparece mais para o cliente. Consultas e histórico foram preservados.`);
       return;
     }
@@ -261,5 +315,6 @@ export function createServicosAtendimento({ root, operations, onSalvo = () => {}
   root.addEventListener("click", click);
   root.addEventListener("toggle", alternarAberto, true);
   desenhar();
+  void atualizarPrecos();
   return { render: desenhar, abrirNovo() { estado.formulario = novoFormulario(); estado.aberto = true; desenhar(); }, destroy() { root.removeEventListener("click", click); root.removeEventListener("toggle", alternarAberto, true); } };
 }

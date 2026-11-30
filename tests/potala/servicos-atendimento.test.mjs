@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { createServicosAtendimento, montarPlanoAlternar, montarPlanoServico, novoFormulario, renderizarServicos, validarServico } from "../../outputs/js/admin/servicos-atendimento.js";
+import { centavosDoTexto, createServicosAtendimento, formatarReais, montarPlanoAlternar, montarPlanoServico, novoFormulario, precosDoServico, renderizarServicos, servicosDeAtendimento, validarServico } from "../../outputs/js/admin/servicos-atendimento.js";
 import { applyScheduleCommand } from "../../outputs/js/admin/operations/schedule.js";
 
 const estado = () => ({
@@ -94,4 +94,111 @@ test("integração: a seção está montada em Atendimentos e usa só o motor ex
   assert.ok(html.indexOf("data-servicos-atendimento") > html.indexOf('data-admin-workspace="atendimentos"'));
   const entry = readFileSync(new URL("../../outputs/js/admin/admin-entry.js", import.meta.url), "utf8");
   assert.match(entry, /createServicosAtendimento\(/);
+});
+
+/* ATEND-01: preço financeiro como referência, divergência apontada (sem corrigir) e ativação com confirmação. */
+const comServico = (extra = {}) => {
+  const s = estado();
+  s.activity_definitions.push({ id: "d", title: "Meditação", kind: "appointment", duration_minutes: 60 });
+  s.activity_offerings.push({ id: "o1", title: "Meditação", definition_id: "d", mode: "online", price_text: "100R$", ...extra });
+  s.offering_professionals.push({ id: "l", offering_id: "o1", professional_id: "p1", active: true });
+  return s;
+};
+const PRECOS = [{ offering_id: "o1", amount_cents: 15000, price_active: true }];
+
+test("centavosDoTexto e formatarReais: só comparam, não alteram nada", () => {
+  assert.equal(centavosDoTexto("100R$"), 10000);
+  assert.equal(centavosDoTexto("R$ 150,00"), 15000);
+  assert.equal(centavosDoTexto("1.500,50"), 150050);
+  assert.equal(centavosDoTexto("150"), 15000);
+  assert.equal(centavosDoTexto("Sob consulta"), null);
+  assert.equal(centavosDoTexto(""), null);
+  assert.equal(formatarReais(15000), "R$ 150,00");
+});
+
+test("preço financeiro aparece como referência e o texto divergente é apontado sem ser corrigido", () => {
+  const s = comServico();
+  const html = renderizarServicos(s, { precos: PRECOS });
+  assert.match(html, /data-serv-preco[^>]*>Preço financeiro \(Online\): <strong>R\$ 150,00<\/strong>/);
+  assert.match(html, /data-serv-divergencia/);
+  assert.match(html, /100R\$/, "o texto original é preservado na tela");
+  assert.match(html, /nada foi alterado automaticamente/);
+  assert.equal(s.activity_offerings[0].price_text, "100R$", "o dado da oferta continua igual");
+  assert.deepEqual(precosDoServico(servicosDeAtendimento(s)[0], PRECOS).map((p) => p.divergente), [true]);
+});
+
+test("sem divergência quando o texto confere, quando não é número e quando a leitura de preços não existe", () => {
+  assert.ok(!/data-serv-divergencia/.test(renderizarServicos(comServico({ price_text: "R$ 150,00" }), { precos: PRECOS })));
+  const livre = renderizarServicos(comServico({ price_text: "Sob consulta" }), { precos: PRECOS });
+  assert.ok(!/data-serv-divergencia/.test(livre));
+  assert.match(livre, /Só informativo/);
+  const semLista = renderizarServicos(comServico());
+  assert.ok(!/data-serv-preco/.test(semLista) && !/Preço financeiro/.test(semLista), "sem leitura de preços (não Owner) nada é mostrado");
+  assert.match(renderizarServicos(comServico({ price_text: "" }), { precos: [] }), /não definido/);
+  assert.ok(!/data-serv-divergencia/.test(renderizarServicos(comServico(), { precos: [{ offering_id: "o1", amount_cents: 15000, price_active: false }] })), "preço inativo não é referência");
+});
+
+function montarControle({ confirmar, comando, precos } = {}) {
+  const ouvintes = {};
+  const root = { innerHTML: "", addEventListener: (t, f) => { ouvintes[t] = f; }, removeEventListener() {}, querySelector: () => null };
+  const chamadas = [];
+  const operations = { snapshot: comServico({ active: true }), command: async (...a) => { chamadas.push(a); return comando ? comando(...a) : {}; }, refresh: async () => {} };
+  const c = createServicosAtendimento({ root, operations, confirmar, carregarPrecos: precos });
+  const alternar = (ativo) => ouvintes.click({ target: { closest: (sel) => (sel.includes("data-serv-alternar") ? { dataset: { servAlternar: "d", ativo: String(ativo) } } : null) } });
+  return { root, chamadas, c, alternar };
+}
+
+test("desativar pede confirmação explicando o que é preservado; recusar não grava nada", async () => {
+  const textos = [];
+  const { chamadas, alternar, c } = montarControle({ confirmar: (t) => { textos.push(t); return false; } });
+  await alternar(false);
+  assert.equal(chamadas.length, 0);
+  assert.match(textos[0], /Desativar "Meditação"/);
+  assert.match(textos[0], /nenhuma nova cobrança/);
+  assert.match(textos[0], /Consultas confirmadas, pedidos já feitos, pagamentos e histórico são preservados/);
+  c.destroy();
+});
+
+test("ativar pede confirmação e deixa claro que não habilita o Pix", async () => {
+  const textos = [];
+  const { chamadas, alternar, c } = montarControle({ confirmar: (t) => { textos.push(t); return false; } });
+  await alternar(true);
+  assert.equal(chamadas.length, 0);
+  assert.match(textos[0], /não habilita o Pix/);
+  c.destroy();
+});
+
+test("recusa do banco (conta que não é Owner) aparece na tela mesmo sem formulário aberto", async () => {
+  const { root, alternar, c } = montarControle({ confirmar: () => true, comando: () => { throw new Error("Somente o Owner ativa ou desativa atendimentos."); } });
+  await alternar(false);
+  assert.match(root.innerHTML, /data-serv-mensagem[^>]*>Somente o Owner ativa ou desativa atendimentos</);
+  c.destroy();
+});
+
+test("leitura de preços é opcional: falha não derruba a lista e sucesso mostra a referência", async () => {
+  const falha = montarControle({ precos: async () => { throw new Error("42501"); } });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.match(falha.root.innerHTML, /Meditação/);
+  assert.ok(!/Preço financeiro/.test(falha.root.innerHTML));
+  falha.c.destroy();
+  const ok = montarControle({ precos: async () => PRECOS });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.match(ok.root.innerHTML, /R\$ 150,00/);
+  assert.match(ok.root.innerHTML, /data-serv-divergencia/);
+  ok.c.destroy();
+});
+
+test("salvar a oferta pelo formulário avançado (sem o campo active) não reativa uma oferta desativada", () => {
+  const s = comServico({ active: false });
+  const ctx = { id: () => "x", now: "2026-11-30T00:00:00.000Z" };
+  applyScheduleCommand(s, { type: "offering.save", payload: { id: "o1", title: "Meditação", definition_id: "d", professional_id: null, mode: "online", capacity: 1, published: false, summary: "", price_text: "100R$", image: "" } }, ctx);
+  assert.equal(s.activity_offerings[0].active, false);
+  assert.equal(s.activity_offerings[0].price_text, "100R$");
+});
+
+test("integração: a Central liga a leitura do preço financeiro e rotula o texto de valor do atendimento", () => {
+  const entry = readFileSync(new URL("../../outputs/js/admin/admin-entry.js", import.meta.url), "utf8");
+  assert.match(entry, /carregarPrecos\(\)[\s\S]*?admin_list_appointment_service_prices/);
+  const controller = readFileSync(new URL("../../outputs/js/admin/operations/controller.js", import.meta.url), "utf8");
+  assert.match(controller, /só informativo; a cobrança usa o preço da Central Financeira/);
 });
