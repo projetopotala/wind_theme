@@ -321,7 +321,7 @@ export function createServicosAtendimento({ root, operations, onSalvo = () => {}
     };
   }
 
-  async function gravar(passos, sucesso) {
+  async function gravar(passos, sucesso, convertidas = []) {
     const sim = simularPlano(s(), passos);
     if (!sim.ok) { falhar(sim.erro); return false; }
     estado.ocupado = true; estado.erros = []; estado.mensagem = "Salvando…"; desenhar();
@@ -330,7 +330,10 @@ export function createServicosAtendimento({ root, operations, onSalvo = () => {}
     estado.ocupado = false;
     if (!r.ok) {
       const motivo = r.falha?.motivo || "falha de conexão";
-      falhar(/Owner/.test(motivo) ? motivo : `Não foi possível salvar: ${motivo}. O que já foi gravado fica inativo (não aparece para o cliente); confira a lista e tente de novo.`);
+      /* Mostra o que REALMENTE ficou no banco (inclusive a conversao ja concluida), nao o estado local otimista. */
+      try { await operations.refresh?.(); } catch { /* a mensagem abaixo orienta a recarregar */ }
+      const salvas = convertidas.length ? `A conversão para vários profissionais JÁ FOI SALVA (operação única e completa: ${convertidas.join(", ")}). Os demais ajustes deste salvamento NÃO foram concluídos. ` : "";
+      falhar(/Owner/.test(motivo) && !convertidas.length ? motivo : `${salvas}Não foi possível salvar: ${motivo}. O que já foi gravado fica inativo (não aparece para o cliente); confira a lista, que já mostra o estado real, e salve de novo — repetir não duplica nada.`);
       return false;
     }
     try { await operations.refresh?.(); } catch { /* o estado local já reflete os comandos gravados */ }
@@ -367,20 +370,29 @@ export function createServicosAtendimento({ root, operations, onSalvo = () => {}
       estado.formulario = dados;
       if (erros.length) { estado.erros = erros; estado.mensagem = ""; desenhar(); return; }
       const ativo = dados.status === "ativo";
-      const conversoes = typeof converterOferta === "function" ? conversoesPendentes(dados, s()) : [];
+      const conversoes = conversoesPendentes(dados, s());
+      const convertidas = [];
       if (conversoes.length) {
+        /* Sem a operacao atomica nao ha conversao em passos separados: a Central recusa em vez de converter parcialmente. */
+        if (typeof converterOferta !== "function") { falhar("A conversão para vários profissionais não está disponível nesta tela. Nada foi alterado."); return; }
         estado.ocupado = true; estado.erros = []; estado.mensagem = "Convertendo a oferta para vários profissionais…"; desenhar();
         try {
-          for (const c of conversoes) await converterOferta(c.ofertaId, c.profissionais);
+          for (const c of conversoes) { await converterOferta(c.ofertaId, c.profissionais); convertidas.push(`${MODOS[c.modo].toLowerCase()}`); }
         } catch (causa) {
           estado.ocupado = false;
-          falhar(`Não foi possível converter a oferta para vários profissionais: ${String(causa?.message || "falha de conexão")}. Nada foi alterado nessa oferta; confira e tente de novo.`);
+          try { await operations.refresh?.(); } catch { /* o estado exibido pode estar desatualizado; a mensagem orienta */ }
+          const feitas = convertidas.length ? ` A conversão da oferta ${convertidas.join(", ")} já foi concluída.` : "";
+          falhar(`Não foi possível converter a oferta para vários profissionais: ${String(causa?.message || "falha de conexão")}.${feitas} Cada conversão é uma operação única: ou fica completa, ou nada muda nessa oferta. Nenhum outro ajuste foi feito; confira e tente de novo.`);
           return;
         }
-        try { await operations.refresh?.(); } catch { /* o plano a seguir confere o estado atual */ }
+        try { await operations.refresh?.(); } catch (causa) {
+          estado.ocupado = false;
+          falhar(`A conversão foi salva, mas a Central não conseguiu recarregar o estado (${String(causa?.message || "falha de conexão")}). Recarregue a página antes de salvar de novo; os demais ajustes NÃO foram feitos.`);
+          return;
+        }
         estado.ocupado = false;
       }
-      await gravar(montarPlanoServico(dados, s()), `Serviço "${String(dados.nome).trim()}" salvo${ativo ? ": já aparece para o cliente." : " como inativo: o cliente não o vê."}`);
+      await gravar(montarPlanoServico(dados, s()), `Serviço "${String(dados.nome).trim()}" salvo${ativo ? ": já aparece para o cliente." : " como inativo: o cliente não o vê."}`, convertidas);
     }
   }
   const alternarAberto = (evento) => { if (evento.target?.matches?.("[data-servicos-secao]")) estado.aberto = evento.target.open === true; };

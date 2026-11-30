@@ -609,6 +609,44 @@ test("seguranca da RPC de conversao e do auxiliar de Owner: search_path vazio, g
   assert.match(mig, /revoke all on function public\.appointment_require_active_owner\(\) from public, anon, authenticated;/);
 });
 
+test("GATE grants efetivos da RPC: PUBLIC e anon sem EXECUTE, authenticated com EXECUTE; controle interno recusa nao-Owner e Owner inativo", () => tx(async () => {
+  const fn = "public.convert_appointment_offering_to_multi(text,text[])";
+  const reg = (await um(`select '${fn}'::regprocedure::oid o`)).o;
+  const priv = async (papel) => (await um("select has_function_privilege($1, $2::oid, 'execute') p", [papel, reg])).p;
+  assert.equal(await priv("anon"), false); assert.equal(await priv("authenticated"), true);
+  const acl = (await um("select proacl::text a, prosecdef sd, proconfig cfg from pg_proc where oid = $1::oid", [reg]));
+  assert.equal(acl.sd, true); assert.deepEqual(acl.cfg, ["search_path=\"\""]);
+  assert.ok(!/(^|[{,])=X/.test(acl.a), "PUBLIC (grantee vazio) sem EXECUTE: " + acl.a);
+  assert.ok(!/(^|[{,])anon=/.test(acl.a), "anon fora do ACL: " + acl.a);
+  assert.match(acl.a, /(^|[{,])authenticated=X\//);
+  // anon: barrado pelo privilegio (antes de qualquer logica); sem usuario no authenticated: barrado pela funcao.
+  const anon = await as(null, "select public.convert_appointment_offering_to_multi('o-x',array['a']) r", [], "anon");
+  assert.equal(anon.ok, false); assert.match(anon.message, /permission denied/i);
+  await definicao(DEF); await perfil(P(1)); await perfil(P(2)); await oferta("o-legada", { fixo: P(1) });
+  const base = await estado("o-legada");
+  const semUsuario = await CONV(null, "o-legada", [P(1), P(2)]);
+  assert.equal(semUsuario.ok, false); assert.equal(semUsuario.code, "42501"); assert.doesNotMatch(semUsuario.message, /permission denied/i);
+  // authenticated nao-Owner (admin, cliente, profissional): invoca (tem EXECUTE) e e recusado pelo controle interno.
+  for (const u of [U.ADMIN, U.CLIENT, U.PROFU]) { const r = await CONV(u, "o-legada", [P(1), P(2)]); assert.equal(r.ok, false); assert.equal(r.code, "42501"); assert.match(r.message, /Somente o Owner/); }
+  // Owner INATIVO: recusado; reativado: autorizado.
+  await db.query("update public.users set active=false where id=$1", [U.OWNER]);
+  const inativo = await CONV(U.OWNER, "o-legada", [P(1), P(2)]);
+  assert.equal(inativo.ok, false); assert.equal(inativo.code, "42501");
+  assert.deepEqual(await estado("o-legada"), base, "nada mudou nas recusas");
+  await db.query("update public.users set active=true where id=$1", [U.OWNER]);
+  // Identidade so por auth.uid(): claims/metadados do cliente nao concedem nada.
+  await db.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ role: "owner", user_metadata: { role: "owner" }, app_metadata: { role: "owner" } })]);
+  const forjado = await CONV(U.ADMIN, "o-legada", [P(1), P(2)]);
+  assert.equal(forjado.ok, false); assert.equal(forjado.code, "42501");
+  await db.query("select set_config('request.jwt.claims', '', true)");
+  const ok = await CONV(U.OWNER, "o-legada", [P(1), P(2)]);
+  assert.equal(ok.ok, true, ok.message);
+  // Nenhuma funcao intermediaria chama a RPC (sem caminho alternativo que a contorne com outros privilegios).
+  assert.equal(await n("select 1 from pg_proc p join pg_namespace s on s.oid=p.pronamespace where s.nspname='public' and p.oid <> $1::oid and p.prosrc ilike '%convert_appointment_offering_to_multi%'", [reg]), 0);
+  const corpo = (await um("select prosrc from pg_proc where oid=$1::oid", [reg])).prosrc;
+  assert.ok(!/current_setting|jwt|user_metadata|app_metadata/i.test(corpo), "identidade vem so de auth.uid()");
+}));
+
 test("rollback restaura o core de confirmacao e remove o auxiliar; guardas de ofertas continuam so do Owner", () => {
   const roll = readFileSync(ROLLBACK, "utf8").replace(/--.*$/gm, "");
   assert.match(roll, /confirm_appointment_request_reservation_core/);
