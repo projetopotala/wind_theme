@@ -3,7 +3,9 @@
 -- Nao altera precos, politicas, PAY-01..PAY-11, charges_enabled, cron nem segredos.
 -- 1) Mudar `active`, trocar a atividade ou apagar uma oferta do tipo "appointment" exige o Owner ativo (e o mesmo vale
 --    para trocar o tipo ou apagar a atividade "appointment", para nao haver contorno em dois passos).
---    Contextos sem usuario autenticado (migracao, manutencao) seguem permitidos.
+--    Sem usuario autenticado (auth.uid() nulo) so passa a manutencao explicitamente privilegiada: service_role,
+--    postgres/supabase_admin (migracao, cron, SQL de manutencao). Qualquer outro papel (anon, authenticated, ...) e
+--    recusado: a ausencia de auth.uid() nao e autorizacao para papeis comuns.
 --    Criar a oferta (insert) e editar outros campos nao sao afetados.
 -- 2) Desativar e reversivel e nao cancela nada: horarios disponiveis ficam ocultos (as RPCs ja exigem oferta ativa),
 --    consultas confirmadas, pedidos, pagamentos e auditoria permanecem.
@@ -18,13 +20,23 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function public.appointment_offering_kind(text) from public, anon, authenticated;
 
--- Usuario autenticado que nao seja o Owner ativo e recusado. Sem usuario (migracao/manutencao) segue livre.
+-- Usuario autenticado que nao seja o Owner ativo e recusado. Sem usuario so passa manutencao privilegiada identificada
+-- pelo papel da sessao (`role`, definido pelo SET ROLE do PostgREST) e, quando nao ha SET ROLE, pelo login da sessao.
 create function public.appointment_require_owner() returns void
 language plpgsql security definer set search_path = '' as $$
+declare v_role text := coalesce(nullif(current_setting('role', true), ''), 'none');
 begin
-  if (select auth.uid()) is not null and not public.course_payment_is_owner() then
-    raise exception 'Somente o Owner ativa ou desativa atendimentos.' using errcode = '42501';
+  if (select auth.uid()) is not null then
+    if not public.course_payment_is_owner() then
+      raise exception 'Somente o Owner ativa ou desativa atendimentos.' using errcode = '42501';
+    end if;
+    return;
   end if;
+  if v_role in ('service_role', 'postgres', 'supabase_admin')
+     or (v_role = 'none' and session_user in ('postgres', 'supabase_admin')) then
+    return;
+  end if;
+  raise exception 'Somente o Owner ativa ou desativa atendimentos.' using errcode = '42501';
 end;
 $$;
 revoke all on function public.appointment_require_owner() from public, anon, authenticated;
