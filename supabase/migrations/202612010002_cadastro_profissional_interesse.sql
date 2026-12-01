@@ -3,30 +3,29 @@
 
 begin;
 
-do $$
-declare
-  nome text;
-begin
-  select c.conname into nome
-  from pg_constraint c
-  join pg_class t on t.oid = c.conrelid
-  join pg_namespace n on n.oid = t.relnamespace
-  where n.nspname = 'public'
-    and t.relname = 'site_interests'
-    and c.contype = 'c'
-    and pg_get_constraintdef(c.oid) ilike '%kind%in%';
-  if nome is not null then
-    execute format('alter table public.site_interests drop constraint %I', nome);
-  end if;
-end $$;
+alter table public.site_interests
+  drop constraint if exists site_interests_kind_check;
 
 alter table public.site_interests
   add constraint site_interests_kind_check
   check (kind in ('curso', 'experiencia-cultural', 'retorno-recepcao', 'cadastro-profissional'));
 
+alter table public.site_interests
+  add constraint site_interests_cadastro_profissional_plan_check
+  check (
+    kind <> 'cadastro-profissional'
+    or coalesce(details ->> 'plano_id', '') in ('base', 'vitrine', 'destaque')
+  );
+
 drop policy if exists "visitante envia interesse" on public.site_interests;
 create policy "visitante envia interesse" on public.site_interests
   for insert to anon, authenticated
-  with check (kind in ('curso', 'experiencia-cultural', 'retorno-recepcao', 'cadastro-profissional'));
+  with check (
+    kind in ('curso', 'experiencia-cultural', 'retorno-recepcao')
+    or (
+      kind = 'cadastro-profissional'
+      and coalesce(details ->> 'plano_id', '') in ('base', 'vitrine', 'destaque')
+    )
+  );
 
 commit;
