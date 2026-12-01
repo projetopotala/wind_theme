@@ -93,7 +93,7 @@ test("o pedido leva só os dados do plano escolhido", () => {
 
 test("o banco e a Central reconhecem o novo tipo de interesse", () => {
   assert.ok(TIPOS_DE_INTERESSE.includes("cadastro-profissional"));
-  const sql = readFileSync(new URL("../../supabase/migrations/202612010001_cadastro_profissional_interesse.sql", import.meta.url), "utf8");
+  const sql = readFileSync(new URL("../../supabase/migrations/202612010002_cadastro_profissional_interesse.sql", import.meta.url), "utf8");
   assert.match(sql, /'cadastro-profissional'/);
   assert.match(ler("js/admin/operations/views.js"), /'cadastro-profissional':'Cadastro de profissional'/);
 });
