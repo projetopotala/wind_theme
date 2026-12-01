@@ -14,6 +14,7 @@ import { fracaoDoProgresso, quandoLegivel, textoDoProgresso } from "../../leitur
 import { STATUS_DE_INSCRICAO } from "../../modelos.js";
 import { barraDeProgresso, capa, e, leituraFalhou, secao, vazioOuFalha } from "./comum.js";
 import { aulasDoProfessor as secaoAulasDoProfessor, avisoDeSala } from "./aulas-do-professor.js";
+import { imagemQrDoCopiaECola } from "../../pagamentos/painel-pix.js";
 
 /*
  * Entrada na aula online. O botao so existe quando o backend entregou um link https valido para
@@ -67,12 +68,18 @@ export function pedidosDeInscricao(pedidos = []) {
     corpo: `<ul class="mp-lista-cartoes">${lista.map((p) => {
       const [rotulo, nota] = SITUACAO_DO_PEDIDO[p.status];
       const pode = ["solicitada", "aguardando_pagamento"].includes(p.status);
+      const pix = p.pix && typeof p.pix === "object" ? p.pix : null;
+      const copia = typeof pix?.pix_copy_paste === "string" ? pix.pix_copy_paste : "";
+      const qr = copia ? imagemQrDoCopiaECola(copia) : null;
+      const podePagar = p.status === "aguardando_pagamento" && p.pix_enabled === true && !["recebido", "estornado", "divergente"].includes(pix?.status);
       return `<li class="mp-cartao mp-cartao-curso" data-inscricao-curso="${esc(p.id)}">
         <div class="mp-cartao-corpo">
           <p class="mp-status" data-status="${esc(p.status)}">${esc(rotulo)}</p>
           <h3 class="mp-cartao-titulo">${esc(p.course_title || "Curso")}</h3>
           <p class="mp-cartao-detalhe">${esc([p.mode === "online" ? "Online" : "Presencial", reais(p.price_cents)].filter(Boolean).join(" · "))}</p>
           ${nota ? `<p class="mp-cartao-detalhe">${esc(nota)}</p>` : ""}
+          ${pix ? `<section class="mp-pagamento" aria-label="Pagamento Pix do curso"><p class="mp-cartao-detalhe"><strong>Situação do Pix:</strong> ${esc(pix.status || "aguardando")}</p>${qr ? `<img class="mp-pix-qr" src="${esc(qr)}" alt="QR Code Pix da inscrição em ${esc(p.course_title || "curso")}" width="200" height="200">` : ""}${copia ? `<label>Pix Copia e Cola<textarea class="mp-pix-codigo" readonly rows="4" data-pix-codigo>${esc(copia)}</textarea></label><button class="mp-botao mp-botao-pequeno" type="button" data-acao="copiar-pix">Copiar código Pix</button>` : ""}</section>` : ""}
+          ${podePagar && !copia ? `<form class="mp-form" data-form="pagar-pix-curso" data-pedido="${esc(p.id)}"><p class="mp-nota">O nome e o documento são enviados diretamente ao Asaas e não ficam guardados no Portal.</p><label>Nome completo<input name="nome" autocomplete="name" maxlength="120" required></label><label>CPF ou CNPJ<input name="documento" inputmode="numeric" autocomplete="off" maxlength="18" required></label><p class="mp-form-status" data-form-status role="status"></p><button class="mp-botao mp-botao-pequeno" type="submit">Pagar com Pix</button></form>` : ""}
           ${pode ? `<form class="mp-form" data-form="cancelar-inscricao-curso" data-inscricao="${esc(p.id)}"><p class="mp-form-status" data-form-status role="alert"></p><button class="mp-botao mp-botao-pequeno mp-botao-secundario" type="submit">Cancelar inscrição</button></form>` : ""}
         </div>
       </li>`;

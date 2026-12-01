@@ -360,6 +360,18 @@ export function criarDadosSupabase({ client } = {}) {
       return data;
     },
 
+    async criarPagamentoCurso({ pedidoId, idempotencia, nome, documento }) {
+      const { data, error } = await client.functions.invoke("create-course-payment", {
+        body: corpoDoPedidoDePagamento({ pedidoId, idempotencia, nome, documento }),
+      });
+      if (!error) return resultadoDaResposta(200, data);
+      const resposta = error.context;
+      if (!resposta || typeof resposta.status !== "number") throw falhouDados(error);
+      let corpo = null;
+      try { corpo = await resposta.json(); } catch { corpo = null; }
+      return resultadoDaResposta(resposta.status, corpo);
+    },
+
     async opcoesAtendimento() {
       const { data, error } = await client.rpc("list_appointment_offerings");
       if (error) throw falhouDados(error);

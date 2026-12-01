@@ -85,7 +85,7 @@ export function criarWebhookHandler(deps: WebhookDeps) {
     if (registro.error || !registro.data) return Response.json({ received: false }, { status: 503, headers: { ...corpo, "Retry-After": "30" } });
     // Referencia NOSSA sem cobranca no banco = possivel orfa (a conta e compartilhada; o resto e de outros usos e fica quieto).
     // So ids no log, nunca o corpo; o reconciliador abre a revisao.
-    if (registro.data.resultado === "sem_correspondencia" && evento.referenciaExterna?.startsWith("appointment:")) {
+    if (registro.data.resultado === "sem_correspondencia" && /^(appointment|course):/.test(evento.referenciaExterna ?? "")) {
       deps.log?.({ evento: "webhook_possivel_orfa", tipo: evento.evento, eventId: evento.eventId, pagamentoId: evento.pagamentoId });
     }
     return Response.json({ received: true, resultado: registro.data.resultado }, { status: 200, headers: corpo });

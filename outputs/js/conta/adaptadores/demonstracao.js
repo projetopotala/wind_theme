@@ -226,6 +226,7 @@ export function criarDadosDemonstracao({
 
     async inscricoesCursos() { return []; },
     async cancelarInscricaoCurso() { return null; },
+    async criarPagamentoCurso() { return { mensagem: "O pagamento não está disponível na demonstração." }; },
 
     async opcoesAtendimento() {
       return [
