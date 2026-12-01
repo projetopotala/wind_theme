@@ -38,6 +38,7 @@ import { APPOINTMENT_REQUESTS_ENABLED } from "../../appointments/config.js";
 import { PAGAMENTOS_PIX_ATIVO, PAGAMENTOS_PIX_INFORMATIVO, SUPORTE_PILOTO_PIX } from "../pagamentos/config.js";
 import { erroDaUrl } from "../confirmar-conta.js";
 import { lerArtigosPublicados } from "../../blog/artigos-publicados.js";
+import { abrirPixDemonstrativo, fecharPixDemonstrativo } from "../pagamentos/pix-demonstracao.js";
 
 /*
  * LINK DE ACESSO QUE NÃO VALEU.
@@ -138,6 +139,9 @@ export async function montarMeuPotala({ documento = document, janela = window } 
     leituras.push(sessao.inscricoesCursos()
       .then((lista) => ({ nome: "inscricoesCursos", lista }))
       .catch((erro) => ({ nome: "inscricoesCursos", lista: [], erro })));
+    leituras.push(sessao.cursosPublicos()
+      .then((lista) => ({ nome: "cursosPublicos", lista }))
+      .catch((erro) => ({ nome: "cursosPublicos", lista: [], erro })));
     /* "Para você" só recomenda texto do Blog confirmado no ar; sem confirmação, nenhum. */
     leituras.push(lerArtigosPublicados().then((lista) => ({ nome: "textosDoBlog", lista: lista || [] })));
     const promessa = Promise.all(leituras)
@@ -146,6 +150,7 @@ export async function montarMeuPotala({ documento = document, janela = window } 
         dados = Object.fromEntries(respostas.map(({ nome, lista }) => [nome, lista]));
         dados.atendimentos ||= [];
         dados.inscricoesCursos ||= [];
+        dados.cursosPublicos ||= [];
         dados.opcoesAtendimento ||= [];
         dados.horariosAtendimento ||= [];
         if (!Array.isArray(dados.selecaoAtendimento)) dados.selecaoAtendimento = null;
@@ -368,6 +373,8 @@ export async function montarMeuPotala({ documento = document, janela = window } 
   }
 
   const ACOES = {
+    "abrir-pix-demo": (botao) => abrirPixDemonstrativo(palco, botao),
+    "fechar-pix-demo": (botao) => fecharPixDemonstrativo(palco, botao),
     "menu-mais": (botao) => alternarMenu(botao),
     "remover-salvo": (botao, id) => {
       const item = acharEm("salvos", id);

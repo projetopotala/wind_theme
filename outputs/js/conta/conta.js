@@ -165,6 +165,7 @@ function dadosPreguicosos(fabricar) {
     limpar: delegar("limpar"),
     marcarLida: delegar("marcarLida"),
     inscricoesCursos: delegar("inscricoesCursos"),
+    cursosPublicos: delegar("cursosPublicos"),
     cancelarInscricaoCurso: delegar("cancelarInscricaoCurso"),
     opcoesAtendimento: delegar("opcoesAtendimento"),
     horariosAtendimento: delegar("horariosAtendimento"),

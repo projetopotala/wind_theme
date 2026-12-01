@@ -105,7 +105,9 @@ test("tela: passos Atendimento -> Profissional -> Horario -> Resumo, com os cinc
   assert.match(html, /name="profissionalId" value="p-dora" disabled/, "profissional sem horario nao e selecionavel");
   assert.match(html, /name="horarioId"/, "o envio continua pelo horarioId de sempre");
   assert.match(html, /Nenhuma cobrança é criada ao solicitar/);
-  assert.doesNotMatch(html, /Pagar|Pix/);
+  assert.doesNotMatch(html, /Pagar agora|Confirmar pagamento|Já paguei|data-form="pagar-pix"/);
+  assert.match(html, /Visualizar pagamento Pix/);
+  assert.match(html, /DEMONSTRAÇÃO — Este QR Code não realiza pagamentos/);
 });
 
 test("tela: nao inventa foto, biografia, especialidade ou certificacao", () => {

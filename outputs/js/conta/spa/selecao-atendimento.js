@@ -235,6 +235,16 @@ export function aplicarSelecaoNoFormulario(form) {
       const valor = resumo ? resumo[linha.dataset.resumo] : "";
       linha.textContent = typeof valor === "string" ? valor : "";
     }
+    const demonstrar = caixa.querySelector?.("[data-demo-selecao]");
+    if (demonstrar) {
+      demonstrar.hidden = !resumo?.comPreco;
+      demonstrar.disabled = !resumo?.comPreco;
+      demonstrar.dataset.demoItem = resumo?.servico || "";
+      demonstrar.dataset.demoProfissional = resumo?.profissional || "";
+      demonstrar.dataset.demoModalidade = resumo?.modalidade || "";
+      demonstrar.dataset.demoHorario = resumo?.quando || "";
+      demonstrar.dataset.demoPreco = resumo?.comPreco ? resumo.preco : "";
+    }
   }
   return estado;
 }
