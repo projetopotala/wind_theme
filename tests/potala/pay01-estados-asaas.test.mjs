@@ -197,7 +197,7 @@ function criar(over = {}) {
   const calls = [];
   const deps = {
     env: env(), calls,
-    fetch: async (url, init) => { calls.push(["fetch", url, init]); return url.includes("/customers?") ? Response.json({ data: [] }) : url.endsWith("/customers") ? Response.json({ id: "cus_1" }) : url.endsWith("/pixQrCode") ? Response.json({ encodedImage: "aW1n", payload: "000201", expirationDate: "2026-12-01 10:00:00" }) : Response.json({ id: "pay_1", status: "PENDING", value: 150, externalReference: PREPARADO.external_reference, dueDate: "2026-11-25" }); },
+    fetch: async (url, init) => { calls.push(["fetch", url, init]); return url.includes("/customers?") ? Response.json({ data: [] }) : url.endsWith("/customers") ? Response.json({ id: "cus_1" }) : url.endsWith("/pixQrCode") ? Response.json({ encodedImage: "aW1n", payload: "000201", expirationDate: "2099-12-01 10:00:00" }) : Response.json({ id: "pay_1", status: "PENDING", value: 150, externalReference: PREPARADO.external_reference, dueDate: "2026-11-25" }); },
     usuarioDoJwt: async (jwt) => (jwt === "jwt-valido" ? { id: "user-a" } : null),
     preparar: async (...a) => { calls.push(["preparar", ...a]); return { data: PREPARADO }; },
     dadosCliente: async () => ({ nome: "Cliente Teste", email: "c@example.com", cpfCnpj: "52998224725", asaasClienteId: null }),
@@ -281,7 +281,7 @@ test("criar | falha temporaria do Asaas: inconclusiva NAO cancela nem recria; 4x
  * Tudo aqui usa fetch/dependencias simulados: prova a LOGICA do handler, nao o contrato real do Asaas (pendente no Sandbox).
  * A "queda do processo" nao e simulavel em teste: o que se prova e o comportamento diante do estado que ela deixa no banco. */
 const cobrancaOk = () => Response.json({ id: "pay_1", status: "PENDING", value: 150, externalReference: PREPARADO.external_reference, dueDate: "2026-11-25" });
-const qrOk = () => Response.json({ encodedImage: "aW1n", payload: "000201", expirationDate: "2026-12-01 10:00:00" });
+const qrOk = () => Response.json({ encodedImage: "aW1n", payload: "000201", expirationDate: "2099-12-01 10:00:00" });
 const asaasComQr = (qr) => async (url) => (url.endsWith("/customers") ? Response.json({ id: "cus_1" }) : url.endsWith("/pixQrCode") ? qr() : cobrancaOk());
 const KEY2 = "44444444-4444-4444-8444-444444444444";
 const EXISTENTE = (extra = {}) => ({ ...PREPARADO, status: "aguardando_pagamento", provider_payment_id: "pay_1", pix_ready: false, replayed: true, ...extra });

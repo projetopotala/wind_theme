@@ -251,6 +251,13 @@ test("ofertaParaPreco acha a oferta ativa pelo servico existente ou, para servic
   assert.equal(ofertaParaPreco(s, dadosForm(), "online"), null, "oferta inativa nao recebe preco");
 });
 
+test("css mobile: item de servico em coluna sem quebra em colunas (aviso nao sai do quadro em 320px)", () => {
+  const css = readFileSync(new URL("../../outputs/css/conta.css", import.meta.url), "utf8");
+  const bloco = (css.match(/@media \(max-width: 520px\) \{ \.mp-servico-valor[^\n]*\}/) || [""])[0];
+  assert.match(bloco, /flex-direction: column; flex-wrap: nowrap/);
+  assert.match(bloco, /\.mp-servico-aviso \{ flex-basis: auto; \}/);
+});
+
 /* ---------- protecoes financeiras intactas ---------- */
 test("protecoes: so o RPC existente do Owner, sem Pix, sem cobranca", () => {
   const entry = readFileSync(new URL("../../outputs/js/admin/admin-entry.js", import.meta.url), "utf8");

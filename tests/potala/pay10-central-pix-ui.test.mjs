@@ -8,7 +8,7 @@ const OFFER = "oferta-real";
 const PRICE = { offering_id: OFFER, title: "Atendimento de meditação", published: true, professional_name: "Profissional Potala",
   professional_eligible: true, test_or_demo: false, amount_cents: null, currency: "BRL", price_active: false, updated_at: null };
 const CANDIDATE = { request_id: ID, client_name: "Cliente autorizado", offering_title: "Atendimento de meditação", request_status: "recebida",
-  slot_starts_at: "2026-12-10T15:00:00Z", payment_status: null, authorization_state: "none", authorization_expires_at: null, eligible: true, ineligible_reason: null };
+  slot_starts_at: "2099-12-10T15:00:00Z", payment_status: null, authorization_state: "none", authorization_expires_at: null, eligible: true, ineligible_reason: null };
 
 test("campo monetario converte reais para centavos sem ponto flutuante", () => {
   assert.equal(centavosDoCampo("150,00"), 15000);
@@ -33,7 +33,7 @@ test("piloto explica trava, elegibilidade e estados da autorizacao", () => {
   assert.doesNotMatch(html, /user_id|00000000-/);
   const ruim = renderizarPiloto([{ ...CANDIDATE, eligible: false, ineligible_reason: "Oferta sem preço ativo." }]);
   assert.match(ruim, /Oferta sem preço ativo/); assert.match(ruim, /disabled/);
-  const ativo = renderizarPiloto([{ ...CANDIDATE, authorization_state: "active", authorization_expires_at: "2026-12-09T15:00:00Z" }]);
+  const ativo = renderizarPiloto([{ ...CANDIDATE, authorization_state: "active", authorization_expires_at: "2099-12-09T15:00:00Z" }]);
   assert.match(ativo, /Revogar autorização/); assert.doesNotMatch(ativo, /data-pg-pilot-authorize/);
 });
 

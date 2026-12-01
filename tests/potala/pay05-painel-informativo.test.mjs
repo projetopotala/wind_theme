@@ -7,7 +7,7 @@ import atendimentos from "../../outputs/js/conta/spa/vistas/atendimentos.js";
 /* PAY-05 | Painel Pix somente informativo: nunca desenha acao de pagar, QR Code nem Copia e Cola. Sem rede, sem banco. */
 const ID = "11111111-1111-4111-8111-111111111111";
 const PEDIDO = { id: ID, servico: "Atendimento teste" };
-const LINHA = { request_id: ID, status: "aguardando_pagamento", amount_cents: 15000, pix_copy_paste: "00020126580014br.gov.bcb.pix0136TESTE", pix_expires_at: "2026-12-01T13:00:00Z" };
+const LINHA = { request_id: ID, status: "aguardando_pagamento", amount_cents: 15000, pix_copy_paste: "00020126580014br.gov.bcb.pix0136TESTE", pix_expires_at: "2099-12-01T13:00:00Z" };
 const PROIBIDOS = ["<form", "<button", "<img", "<textarea", "<input", "data-pix", "pagar-pix", "copiar-pix", "00020126", "Pagar com Pix", "base64"];
 
 test("chaves: pagamento e exibicao informativa DESLIGADAS por padrao", () => {

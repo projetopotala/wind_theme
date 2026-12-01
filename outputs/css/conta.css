@@ -1725,4 +1725,4 @@
 .mp-servico-valor[data-servico-disponivel="0"] { opacity: .85; }
 .mp-servico-preco { font-weight: 700; }
 .mp-servico-aviso { flex-basis: 100%; }
-@media (max-width: 520px) { .mp-servico-valor { flex-direction: column; } }
+@media (max-width: 520px) { .mp-servico-valor { flex-direction: column; flex-wrap: nowrap; } .mp-servico-aviso { flex-basis: auto; } }
