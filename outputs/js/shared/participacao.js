@@ -9,6 +9,7 @@
  * resolver: confirmação só depois que o banco aceitou.
  */
 import { classificarOrigem } from "../supabase/ambiente.js";
+import { CADASTRO_PROFISSIONAL_ATIVO } from "./cadastro-profissional-ativo.js";
 
 export const TIPOS_DE_INTERESSE = Object.freeze(["curso", "experiencia-cultural", "retorno-recepcao", "cadastro-profissional"]);
 
@@ -26,6 +27,8 @@ export function montarInteresse({ kind, subject = "", details = {}, page = "" } 
 
 export async function enviarInteresse(interesse, { rest } = {}) {
   const linha = montarInteresse(interesse);
+  // Cadastro de profissional desativado: nenhuma requisicao sai enquanto o interruptor estiver desligado.
+  if (linha.kind === "cadastro-profissional" && !CADASTRO_PROFISSIONAL_ATIVO) throw new Error("O cadastro de profissionais ainda não está disponível.");
   if (!rest && classificarOrigem(globalThis.location?.origin || "") === "desconhecido") throw new Error("Envio indisponível nesta Preview.");
   restPadrao ||= rest ? null : (await import("../supabase/rest.js")).criarRestPublico();
   await (rest || restPadrao).inserir("site_interests", linha);
