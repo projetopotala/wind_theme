@@ -1630,3 +1630,8 @@ button {
 .serv-item { padding: 12px; border: 1px solid var(--admin-line); border-radius: 10px; }
 .serv-item-topo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .serv-form input:not([type="checkbox"]), .serv-form select, .serv-form textarea { background: #12100e; color: inherit; border: 1px solid var(--admin-line); border-radius: 8px; padding: 10px; font: inherit; width: 100%; box-sizing: border-box; }
+/* HOTFIX FIN-UX-01: varias ofertas na mesma modalidade; rotulos longos (profissionais, codigo) quebram dentro do quadro em 320px. */
+.serv-precos-form { overflow-wrap: anywhere; min-width: 0; }
+.serv-precos-form .serv-preco-campo { min-width: 0; }
+.serv-precos-form .serv-aviso { display: block; padding: 8px 10px; border-radius: 8px; background: rgba(214, 160, 60, .14); }
+.serv-precos, .serv-vinculos { overflow-wrap: anywhere; }
