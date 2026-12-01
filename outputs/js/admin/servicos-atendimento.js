@@ -74,9 +74,12 @@ export function validarServico(dados, s) {
   if (escolhidos.some((id) => !habilitados.has(id))) erros.push("Só profissionais ativos podem ser habilitados.");
   if (dados.status === "ativo" && !escolhidos.length) erros.push("Para deixar o serviço ativo, habilite pelo menos um profissional. Sem profissional, o cliente pediria um serviço que ninguém pode atender.");
   if (dados.fixo && escolhidos.length !== 1) erros.push("Serviço com profissional fixo precisa de exatamente um profissional escolhido.");
-  for (const [modo, digitado] of Object.entries(dados.precos || {})) {
+  /* A chave do preco e o offering_id (ou a modalidade, quando ainda nao ha oferta): o erro diz de QUAL oferta se trata. */
+  for (const [chave, digitado] of Object.entries(dados.precos || {})) {
     const r = validarPrecoDigitado(digitado);
-    if (r.erro) erros.push(`Preço ${MODOS[modo] ? MODOS[modo].toLowerCase() : modo}: ${r.erro}`);
+    if (!r.erro) continue;
+    const oferta = ofertasDe(s, dados.servicoId).find((o) => o.id === chave);
+    erros.push(`Preço ${oferta ? identificarOferta(s, oferta).texto : (MODOS[chave] ? MODOS[chave].toLowerCase() : chave)}: ${r.erro}`);
   }
   return erros;
 }
@@ -199,14 +202,14 @@ export const formatarReais = (centavos) => `R$ ${(Number(centavos) / 100).toLoca
  * `precos` vem de admin_list_appointment_service_prices (somente Owner). Sem a lista, nada é exibido.
  * Nada é corrigido automaticamente: a divergência só é apontada.
  */
-export function precosDoServico(r, precos) {
+export function precosDoServico(r, precos, s = null) {
   if (!Array.isArray(precos)) return [];
   return r.ofertas.map((o) => {
     const p = precos.find((x) => x.offering_id === o.id);
     const centavos = p && p.price_active ? Number(p.amount_cents) : null;
     const texto = String(o.price_text || "").trim();
     const textoCentavos = texto ? centavosDoTexto(texto) : null;
-    return { modo: o.mode || "presencial", ativa: o.active !== false, centavos, texto, divergente: centavos != null && textoCentavos != null && textoCentavos !== centavos };
+    return { ofertaId: o.id, rotulo: s ? identificarOferta(s, o).texto : "", modo: o.mode || "presencial", ativa: o.active !== false, centavos, texto, divergente: centavos != null && textoCentavos != null && textoCentavos !== centavos };
   });
 }
 
@@ -231,27 +234,68 @@ export function validarPrecoDigitado(texto) {
   return { vazio: false, centavos: c, erro: "" };
 }
 
+/*
+ * HOTFIX FIN-UX-01: um servico pode ter VARIAS ofertas ativas na mesma modalidade (ex.: duas ofertas legadas Online).
+ * O preco e por OFERTA, entao ha UM campo por oferta ativa, identificado por modalidade, profissional(is) e codigo da
+ * oferta; a chave do campo e o proprio offering_id (nunca a modalidade nem a posicao na tela). So uma modalidade SEM oferta
+ * ativa (servico novo ou modalidade acrescentada agora) usa a modalidade como chave: a oferta so existe depois de gravar
+ * e, se ainda assim houver mais de uma, o preco NAO e gravado (ver resolverOfertaDoPreco).
+ */
+export const codigoDaOferta = (id) => String(id || "").slice(0, 8);
+export function identificarOferta(s, oferta) {
+  const v = vinculosDaOferta(s, oferta);
+  const quem = v.autorizados.length ? v.autorizados.join(", ") : "sem profissional autorizado";
+  return { quem, codigo: codigoDaOferta(oferta.id), texto: `${MODOS[v.modo] || v.modo} · ${quem} · oferta #${codigoDaOferta(oferta.id)}` };
+}
+
 export function camposDePreco(dados, s, precos, podeSalvar = true) {
   const modos = dados.modalidade === "ambas" ? ["online", "presencial"] : (MODOS[dados.modalidade] ? [dados.modalidade] : []);
   const ofertas = dados.servicoId ? ofertasDe(s, dados.servicoId) : [];
-  return modos.map((modo) => {
-    const oferta = ofertas.find((o) => (o.mode || "presencial") === modo && o.active !== false) || null;
-    const linha = oferta && Array.isArray(precos) ? precos.find((p) => p.offering_id === oferta.id) : null;
-    const centavos = linha && linha.price_active && Number(linha.amount_cents) > 0 ? Number(linha.amount_cents) : null;
-    const texto = String(oferta?.price_text || "").trim();
-    const textoCentavos = texto ? centavosDoTexto(texto) : null;
-    let bloqueio = "";
-    if (!podeSalvar || !Array.isArray(precos)) bloqueio = "O preço oficial só pode ser lido e salvo pelo Owner. Nada é alterado aqui.";
-    else if (dados.status !== "ativo") bloqueio = "Ative o serviço para definir o preço: o servidor só aceita preço em oferta ativa.";
-    return { modo, ofertaId: oferta?.id || "", centavos, texto, divergente: centavos != null && textoCentavos != null && textoCentavos !== centavos, bloqueio };
-  });
+  const campos = [];
+  for (const modo of modos) {
+    const ativas = ofertas.filter((o) => (o.mode || "presencial") === modo && o.active !== false);
+    for (const oferta of (ativas.length ? ativas : [null])) {
+      const linha = oferta && Array.isArray(precos) ? precos.find((p) => p.offering_id === oferta.id) : null;
+      const centavos = linha && linha.price_active && Number(linha.amount_cents) > 0 ? Number(linha.amount_cents) : null;
+      const texto = String(oferta?.price_text || "").trim();
+      const textoCentavos = texto ? centavosDoTexto(texto) : null;
+      let bloqueio = "";
+      if (!podeSalvar || !Array.isArray(precos)) bloqueio = "O preço oficial só pode ser lido e salvo pelo Owner. Nada é alterado aqui.";
+      else if (dados.status !== "ativo") bloqueio = "Ative o serviço para definir o preço: o servidor só aceita preço em oferta ativa.";
+      const id = oferta ? identificarOferta(s, oferta) : null;
+      campos.push({
+        chave: oferta ? oferta.id : modo, modo, ofertaId: oferta?.id || "", quem: id?.quem || "", codigo: id?.codigo || "", rotulo: id?.texto || "",
+        multiplas: ativas.length > 1, totalNaModalidade: ativas.length, centavos, texto,
+        divergente: centavos != null && textoCentavos != null && textoCentavos !== centavos, bloqueio,
+      });
+    }
+  }
+  return campos;
 }
 
-/* Apos o servico salvo: acha a oferta ativa de cada modalidade (ids novos so existem depois de gravar). */
-export function ofertaParaPreco(s, dados, modo) {
+/*
+ * Apos o servico salvo, descobre QUAL oferta recebe cada preco digitado. Chave = offering_id: a oferta precisa ainda
+ * pertencer a este servico e estar ativa (senao nada e gravado). Chave = modalidade (modalidade sem oferta no formulario):
+ * so serve se existir exatamente UMA oferta ativa; zero ou mais de uma NAO grava, para nunca adivinhar a oferta.
+ */
+export function resolverOfertaDoPreco(s, dados, chave) {
   const id = dados.servicoId || definicoesDeAtendimento(s).find((d) => normalizarNome(d.title) === normalizarNome(dados.nome))?.id || "";
-  if (!id) return null;
-  return ofertasDe(s, id).find((o) => (o.mode || "presencial") === modo && o.active !== false) || null;
+  if (!id) return { oferta: null, erro: "serviço não encontrado" };
+  const doServico = ofertasDe(s, id);
+  if (Object.hasOwn(MODOS, chave)) {
+    const ativas = doServico.filter((o) => (o.mode || "presencial") === chave && o.active !== false);
+    if (ativas.length === 1) return { oferta: ativas[0], erro: "" };
+    return { oferta: null, erro: ativas.length ? "há mais de uma oferta ativa nesta modalidade; abra o serviço de novo e escolha a oferta pelo código" : "oferta ativa não encontrada" };
+  }
+  const oferta = doServico.find((o) => o.id === chave) || null;
+  if (!oferta) return { oferta: null, erro: "a oferta não pertence mais a este serviço" };
+  if (oferta.active === false) return { oferta: null, erro: "a oferta está inativa" };
+  return { oferta, erro: "" };
+}
+
+/* Mantida por compatibilidade: so devolve a oferta quando ela e unica (nunca a "primeira" de varias). */
+export function ofertaParaPreco(s, dados, modo) {
+  return resolverOfertaDoPreco(s, dados, modo).oferta;
 }
 
 function renderizarCamposDePreco(d, s, precos, podeSalvar) {
@@ -260,20 +304,31 @@ function renderizarCamposDePreco(d, s, precos, podeSalvar) {
   const linha = (c) => {
     const atual = c.centavos != null ? `Preço financeiro atual: <strong>${e(formatarReais(c.centavos))}</strong>` : "Preço financeiro: <strong>não definido</strong> (o cliente verá \"Valor ainda não definido\"; isso não significa gratuito)";
     const texto = c.texto ? `<small class="${c.divergente ? "serv-aviso" : "op-muted"}" role="note"${c.divergente ? " data-serv-divergencia" : ""}>Texto antigo da oferta: "${e(c.texto)}". ${c.divergente ? "Difere do preço financeiro; o texto é só informativo e não é alterado." : "Só informativo."}</small>` : "";
-    if (c.bloqueio) return `<div class="serv-preco-campo" data-serv-preco-bloqueado="${e(c.modo)}"><span>Preço oficial (${e(MODOS[c.modo])}) — ${atual}</span><small class="op-muted">${e(c.bloqueio)}</small>${texto}</div>`;
-    return `<label class="serv-preco-campo" data-serv-preco-campo-rotulo="${e(c.modo)}">Preço oficial (${e(MODOS[c.modo])}) em R$
-      <input name="preco:${e(c.modo)}" data-serv-preco-campo="${e(c.modo)}" inputmode="decimal" autocomplete="off" placeholder="${c.centavos != null ? "" : "ex.: 150,00"}" value="${c.centavos != null ? e((c.centavos / 100).toFixed(2).replace(".", ",")) : ""}">
+    /* Com varias ofertas na modalidade (ou oferta ja existente) o rotulo diz QUAL oferta recebe o valor: profissional(is) e codigo. */
+    const titulo = c.ofertaId ? `Preço oficial — ${e(c.rotulo)}` : `Preço oficial (${e(MODOS[c.modo])})`;
+    if (c.bloqueio) return `<div class="serv-preco-campo" data-serv-preco-bloqueado="${e(c.modo)}"><span>${titulo} — ${atual}</span><small class="op-muted">${e(c.bloqueio)}</small>${texto}</div>`;
+    return `<label class="serv-preco-campo" data-serv-preco-campo-rotulo="${e(c.modo)}"${c.ofertaId ? ` data-serv-preco-oferta="${e(c.ofertaId)}"` : ""}>${titulo} em R$
+      <input name="preco:${e(c.chave)}" data-serv-preco-campo="${e(c.chave)}" inputmode="decimal" autocomplete="off" placeholder="${c.centavos != null ? "" : "ex.: 150,00"}" value="${c.centavos != null ? e((c.centavos / 100).toFixed(2).replace(".", ",")) : ""}">
       <small class="op-muted">${atual}. Em branco não altera. Não existe preço zero. Para retirar o valor, use Financeiro &gt; Preço do atendimento.</small>${texto}</label>`;
   };
-  return `<fieldset class="serv-precos-form" data-serv-precos-form><legend>Preço oficial</legend>${campos.map(linha).join("")}
+  /* O aviso so faz sentido quando ha campo editavel (servico inativo ou sem Owner: so leitura, ja identificada). */
+  const editaveis = campos.filter((c) => c.multiplas && !c.bloqueio);
+  const multiplas = [...new Set(editaveis.map((c) => c.modo))];
+  const aviso = multiplas.map((m) => {
+    const n = editaveis.find((c) => c.modo === m).totalNaModalidade;
+    return `<small class="serv-aviso" role="note" data-serv-ofertas-multiplas="${e(m)}">Este serviço tem ${n} ofertas ativas em ${e(MODOS[m])}. Cada uma tem preço próprio: confira o profissional e o código da oferta antes de digitar. Nada é unificado ou desativado automaticamente.</small>`;
+  }).join("");
+  return `<fieldset class="serv-precos-form" data-serv-precos-form><legend>Preço oficial</legend>${aviso}${campos.map(linha).join("")}
     <small class="op-muted">Salvar o preço não habilita Pix nem cria cobrança.</small></fieldset>`;
 }
 
 const rotuloModalidades = (r) => (r.modalidades.length ? r.modalidades.map((m) => MODOS[m] || m).join(" e ") : "—");
 
-function renderizarPrecos(r, precos) {
-  const itens = precosDoServico(r, precos).filter((p) => p.ativa || p.centavos != null || p.texto);
+function renderizarPrecos(r, precos, s = null) {
+  const itens = precosDoServico(r, precos, s).filter((p) => p.ativa || p.centavos != null || p.texto);
   if (!itens.length) return "";
+  /* Varias ofertas na mesma modalidade: cada linha diz de qual oferta e o valor (profissional e codigo). */
+  const repetidas = new Set(itens.filter((p, _, todos) => todos.filter((x) => x.modo === p.modo).length > 1).map((p) => p.modo));
   const linha = (p) => {
     const preco = p.centavos != null
       ? `<strong>${e(formatarReais(p.centavos))}</strong> <span class="op-muted">Central Financeira; é o valor usado nas cobranças</span>`
@@ -281,7 +336,8 @@ function renderizarPrecos(r, precos) {
     const texto = p.texto
       ? `<li class="${p.divergente ? "serv-aviso" : "op-muted"}" role="note"${p.divergente ? " data-serv-divergencia" : ""}>Texto de valor da oferta: "${e(p.texto)}". ${p.divergente ? "Difere do preço financeiro. O texto é só informativo e não gera cobrança; nada foi alterado automaticamente." : "Só informativo; não gera cobrança."}</li>`
       : "";
-    return `<li data-serv-preco>Preço financeiro (${e(MODOS[p.modo] || p.modo)}): ${preco}</li>${texto}`;
+    const quem = repetidas.has(p.modo) && p.rotulo ? e(p.rotulo) : e(MODOS[p.modo] || p.modo);
+    return `<li data-serv-preco${p.ofertaId ? ` data-serv-preco-oferta="${e(p.ofertaId)}"` : ""}>Preço financeiro (${quem}): ${preco}</li>${texto}`;
   };
   return `<ul class="serv-precos">${itens.map(linha).join("")}</ul>`;
 }
@@ -322,7 +378,7 @@ function renderizarLinha(r, s, ocupado, precos) {
     <p class="op-muted">${e(rotuloModalidades(r))}${r.duracao ? ` · ${r.duracao} min` : ""} · ${nomes.length ? `Profissionais: ${e(nomes.join(", "))}` : "Nenhum profissional habilitado"}</p>
     ${r.descricao ? `<p>${e(r.descricao)}</p>` : ""}
     ${renderizarVinculos(r, s)}
-    ${renderizarPrecos(r, precos)}
+    ${renderizarPrecos(r, precos, s)}
     <div class="op-actions">
       <button type="button" class="op-button" data-serv-editar="${e(r.id)}" ${ocupado ? "disabled" : ""}>Editar</button>
       <button type="button" class="op-button" data-serv-alternar="${e(r.id)}" data-ativo="${r.ativo ? "false" : "true"}" ${ocupado ? "disabled" : ""}>${r.ativo ? "Desativar" : "Ativar"}</button>
@@ -394,22 +450,26 @@ export function createServicosAtendimento({ root, operations, onSalvo = () => {}
    */
   async function aplicarPrecos(dados, sucesso) {
     const pendentes = [];
-    for (const [modo, digitado] of Object.entries(dados.precos || {})) {
+    for (const [chave, digitado] of Object.entries(dados.precos || {})) {
       const r = validarPrecoDigitado(digitado);
       if (r.vazio || r.erro || r.centavos == null) continue;
-      pendentes.push({ modo, centavos: r.centavos });
+      pendentes.push({ chave, centavos: r.centavos });
     }
     if (!pendentes.length || typeof salvarPreco !== "function") return;
     const salvos = []; const falhas = []; const iguais = [];
     for (const p of pendentes) {
-      const oferta = ofertaParaPreco(s(), dados, p.modo);
-      const rotulo = (MODOS[p.modo] || p.modo).toLowerCase();
-      if (!oferta) { falhas.push(`${rotulo}: oferta ativa não encontrada`); continue; }
+      /* A chave e o offering_id mostrado no formulario; a oferta e revalidada no estado atual antes de qualquer gravacao. */
+      const { oferta, erro } = resolverOfertaDoPreco(s(), dados, p.chave);
+      const modoDaChave = Object.hasOwn(MODOS, p.chave) ? p.chave : (oferta?.mode || "presencial");
+      const rotulo = oferta ? identificarOferta(s(), oferta).texto : (MODOS[modoDaChave] || modoDaChave);
+      if (!oferta) { falhas.push(`${rotulo}: ${erro}`); continue; }
       const atual = (Array.isArray(estado.precos) ? estado.precos : []).find((x) => x.offering_id === oferta.id);
       if (atual && atual.price_active && Number(atual.amount_cents) === p.centavos) { iguais.push(rotulo); continue; }
       try { await salvarPreco(oferta.id, p.centavos); salvos.push(`${rotulo} ${formatarReais(p.centavos)}`); }
       catch (causa) { falhas.push(`${rotulo}: ${String(causa?.message || "falha de conexão")}`); }
     }
+    /* Falha parcial: mostra o que REALMENTE ficou no banco (ofertas e precos), nao o que o formulario esperava. */
+    if (falhas.length) { try { await operations.refresh?.(); } catch { /* a mensagem orienta a conferir a lista */ } }
     await atualizarPrecos();
     const partes = [sucesso];
     if (salvos.length) partes.push(`Preço oficial salvo (${salvos.join("; ")}).`);
