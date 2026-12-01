@@ -3,6 +3,7 @@ import { e, falhaDeCarregamento, leituraFalhou, papelProfissional, secao, vazio 
 import { aulasDoProfessor as secaoAulasDoProfessor } from "./aulas-do-professor.js";
 import { atributosPixDemonstrativo, painelPixDemonstrativo } from "../../pagamentos/pix-demonstracao.js";
 import { caminhoDaSala } from "../../../sala/estado-sala.js";
+import { jornadaDeAtendimento, renderizarJornada } from "../jornada-pedido.js";
 import { painelPix, painelPixInformativo } from "../../pagamentos/painel-pix.js";
 import { SEM_NOME, TEXTO_SERVICO_INDISPONIVEL, catalogoDeServicos, duracaoLegivel, estadoDaSelecao, horarioInicialDaOferta, montarSelecao, ofertasParaPedidoSemHorario, precoLegivel, quandoLegivel } from "../selecao-atendimento.js";
 
@@ -72,6 +73,15 @@ function painelDoPedido(pedido, tipo, pix) {
   });
 }
 
+/* PAG-UX-01 PR 1: linha do tempo so de apresentacao, com os dados que a tela ja tem (sem consulta nova). Pedidos cancelados e anteriores ficam sem ela. */
+function jornadaDoPedido(pedido, tipo, pix) {
+  if (tipo !== "pedido" && tipo !== "confirmada") return "";
+  const opcao = pix?.opcoes?.[pedido.id] ?? null;
+  const pagamento = pix?.porPedido?.[pedido.id] ?? null;
+  const pagamentoVisivel = pix?.ativo === true || pix?.informativo === true || Boolean(pix?.pedidosAutorizados?.includes(pedido.id)) || Boolean(pagamento) || Boolean(opcao);
+  return renderizarJornada(jornadaDeAtendimento({ pedido, pagamento, opcao, pagamentoVisivel }));
+}
+
 function listaDePedidos(atendimentos, vazioTexto = "Você ainda não fez uma solicitação de atendimento.", tipo = "pedido", agora = new Date(), pix = null) {
   if (!atendimentos.length) return vazio({ texto: vazioTexto });
   return `<ol class="mp-atendimentos-lista">${atendimentos.map((pedido) => `<li class="mp-atendimento">
@@ -92,6 +102,7 @@ function listaDePedidos(atendimentos, vazioTexto = "Você ainda não fez uma sol
         : pedido.status === "encerrada"
           ? "Este pedido foi encerrado. Consulte sua Agenda para compromissos confirmados."
           : "Este pedido foi cancelado."}</p>
+    ${jornadaDoPedido(pedido, tipo, pix)}
     ${painelDoPedido(pedido, tipo, pix)}
   </li>`).join("")}</ol>`;
 }

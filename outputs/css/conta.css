@@ -1760,3 +1760,29 @@
   .mp-pix-demo, .mp-pix-demo-figura, .mp-pix-demo-aviso { border: 2px solid CanvasText; }
   .mp-pix-demo-figura > strong { border-color: CanvasText; color: CanvasText; }
 }
+
+/* PAG-UX-01 PR 1 | Linha do tempo do pedido (apenas apresentacao). Mobile primeiro: vertical; horizontal a partir de 768px. */
+.mp-atendimento > .mp-jornada { grid-column: 1 / -1; min-width: 0; padding-top: 14px; border-top: 1px solid var(--conta-linha); }
+.mp-jornada-passos { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.mp-jornada-passo { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; min-width: 0; font: .86rem/1.35 var(--conta-sans); color: var(--conta-tinta-suave); }
+.mp-jornada-marca { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--conta-linha); background: transparent; }
+.mp-jornada-nome { font-weight: 700; overflow-wrap: anywhere; }
+.mp-jornada-estado { font-size: .78rem; text-align: right; }
+.mp-jornada-passo[data-estado="feito"] { color: var(--conta-tinta); }
+.mp-jornada-passo[data-estado="feito"] .mp-jornada-marca { background: var(--conta-musgo); box-shadow: none; }
+.mp-jornada-passo[data-estado="atual"] { color: var(--conta-tinta); }
+.mp-jornada-passo[data-estado="atual"] .mp-jornada-marca { background: var(--conta-ouro); box-shadow: 0 0 0 3px rgba(184, 138, 79, .25); }
+.mp-jornada-passo[data-estado="falhou"] { color: var(--conta-erro); }
+.mp-jornada-passo[data-estado="falhou"] .mp-jornada-marca { background: var(--conta-erro); box-shadow: none; }
+.mp-jornada-passo[data-estado="bloqueado"] .mp-jornada-marca, .mp-jornada-passo[data-estado="nao_se_aplica"] .mp-jornada-marca { box-shadow: inset 0 0 0 2px var(--conta-tinta-suave); opacity: .6; }
+.mp-jornada-resumo { margin: 10px 0 0; color: var(--conta-marrom); font: .86rem/1.5 var(--conta-sans); overflow-wrap: anywhere; }
+@media (min-width: 768px) {
+  .mp-jornada-passos { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; }
+  .mp-jornada-passo { grid-template-columns: 14px minmax(0, 1fr); grid-template-rows: auto auto; }
+  .mp-jornada-marca { grid-row: 1 / span 2; align-self: start; margin-top: 3px; }
+  .mp-jornada-estado { grid-column: 2; text-align: left; }
+}
+@media (forced-colors: active) {
+  .mp-jornada-marca { border: 2px solid CanvasText; background: Canvas; box-shadow: none; }
+  .mp-jornada-passo[data-estado="feito"] .mp-jornada-marca, .mp-jornada-passo[data-estado="atual"] .mp-jornada-marca { background: Highlight; }
+}
