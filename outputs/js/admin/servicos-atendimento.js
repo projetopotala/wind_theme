@@ -214,8 +214,9 @@ export function precosDoServico(r, precos) {
  * FIN-UX-01: preco oficial editavel no proprio formulario do servico. Contrato do servidor (admin_set_appointment_service_price):
  *   - so Owner (42501); valor inteiro em centavos, > 0 e <= 99.999.999. NAO existe preco zero: atendimento sem valor definido
  *     nunca significa gratuito (o cliente ve "Valor ainda nao definido");
- *   - um preco por OFERTA (uma por modalidade); a oferta precisa estar ATIVA e ter profissional fixo ativo e publicado
- *     (oferta com varios profissionais e recusada pelo servidor: aqui o campo fica bloqueado, com explicacao);
+ *   - um preco por OFERTA (uma por modalidade); a oferta precisa estar ATIVA e ter ao menos um profissional elegivel
+ *     (MP-02: o fixo, na oferta legada; algum vinculado, na multiprofissional). Migration 202612010001 estende a RPC a
+ *     ofertas multiprofissionais; antes dela ser aplicada o servidor recusa e a mensagem de falha parcial aparece;
  *   - cada chamada e atomica e auditada, mas o salvamento do servico e o do preco sao operacoes separadas: se o preco falhar,
  *     o servico JA ficou salvo e a mensagem diz isso. Campo em branco nao altera nada.
  */
@@ -242,7 +243,6 @@ export function camposDePreco(dados, s, precos, podeSalvar = true) {
     let bloqueio = "";
     if (!podeSalvar || !Array.isArray(precos)) bloqueio = "O preço oficial só pode ser lido e salvo pelo Owner. Nada é alterado aqui.";
     else if (dados.status !== "ativo") bloqueio = "Ative o serviço para definir o preço: o servidor só aceita preço em oferta ativa.";
-    else if (!dados.fixo) bloqueio = "O servidor só aceita preço em serviço com profissional fixo. Com vários profissionais, o cliente verá \"Valor ainda não definido\" até esse suporte existir.";
     return { modo, ofertaId: oferta?.id || "", centavos, texto, divergente: centavos != null && textoCentavos != null && textoCentavos !== centavos, bloqueio };
   });
 }
@@ -405,7 +405,6 @@ export function createServicosAtendimento({ root, operations, onSalvo = () => {}
       const oferta = ofertaParaPreco(s(), dados, p.modo);
       const rotulo = (MODOS[p.modo] || p.modo).toLowerCase();
       if (!oferta) { falhas.push(`${rotulo}: oferta ativa não encontrada`); continue; }
-      if (!oferta.professional_id) { falhas.push(`${rotulo}: o servidor só aceita preço em serviço com profissional fixo`); continue; }
       const atual = (Array.isArray(estado.precos) ? estado.precos : []).find((x) => x.offering_id === oferta.id);
       if (atual && atual.price_active && Number(atual.amount_cents) === p.centavos) { iguais.push(rotulo); continue; }
       try { await salvarPreco(oferta.id, p.centavos); salvos.push(`${rotulo} ${formatarReais(p.centavos)}`); }
