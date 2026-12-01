@@ -320,7 +320,8 @@ export function criarDadosSupabase({ client } = {}) {
       if (error) {
         /* 23514 = check_violation: o servidor recusou telefone/CPF invalido. Sem repetir o valor. */
         if (String(error.code) === "23514") throw new ErroDeConta("PERFIL_DADOS_INVALIDOS");
-        throw falhouDados(error);
+        /* So codigo e mensagem: `details` de um erro do banco pode trazer a linha inteira (com o CPF). */
+        throw falhouDados({ code: error.code, message: error.message });
       }
       return perfil;
     },

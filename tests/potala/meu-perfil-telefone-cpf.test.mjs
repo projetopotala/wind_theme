@@ -14,6 +14,7 @@ import { criarPerfil, criarUsuario } from "../../outputs/js/conta/modelos.js";
 import { criarSessao } from "../../outputs/js/conta/sessao.js";
 import { criarDadosSupabase } from "../../outputs/js/conta/adaptadores/supabase.js";
 import { mensagemDoCodigo, mensagemDoErro } from "../../outputs/js/conta/mensagens.js";
+import { criarDadosDemonstracao } from "../../outputs/js/conta/adaptadores/demonstracao.js";
 import perfilView from "../../outputs/js/conta/spa/vistas/perfil.js";
 
 /*
@@ -328,4 +329,60 @@ test("o CPF nao aparece em nenhuma pagina HTML publica nem em script de leitura 
     const html = readFileSync(new URL(nome, dir), "utf8");
     assert.doesNotMatch(html, /name="cpf"|data-perfil-form/i, `${nome}`);
   }
+});
+
+/* ------------------------------------------------------------------ CPF: modo demonstracao, logs e erros */
+
+function armazenamentoFalso() {
+  const itens = new Map();
+  return { itens, getItem: (k) => (itens.has(k) ? itens.get(k) : null), setItem: (k, v) => itens.set(k, String(v)), removeItem: (k) => itens.delete(k) };
+}
+
+test("demonstracao: o CPF nunca vai para o localStorage (nem mascarado); o telefone e o resto persistem", async () => {
+  const armazenamento = armazenamentoFalso();
+  const dados = criarDadosDemonstracao({ armazenamento });
+  await dados.perfil({ id: "demo-1", nome: "Ana" });
+  const salvo = await dados.salvarPerfil(criarPerfil({ usuarioId: "demo-1", nome: "Ana", cidade: "Recife", telefone: "11987654321", cpf: CPF_OK }));
+  assert.equal(salvo.cpf, CPF_OK, "a sessao em curso ainda mostra o que foi digitado");
+  const tudo = [...armazenamento.itens.values()].join("\n");
+  assert.doesNotMatch(tudo, /52998224725|529\.982\.247-25/, "nenhum valor guardado contem o CPF");
+  assert.match(tudo, /11987654321/, "o telefone (demonstracao) continua guardado");
+  // outra visita: o CPF nao volta; o restante sim
+  const outra = criarDadosDemonstracao({ armazenamento });
+  const lido = await outra.perfil({ id: "demo-1", nome: "Ana" });
+  assert.equal(lido.cpf, "");
+  assert.equal(lido.telefone, "11987654321");
+  assert.equal(lido.cidade, "Recife");
+});
+
+test("demonstracao: perfil guardado antes da mudanca (com cpf indevido) nao devolve o CPF", async () => {
+  const armazenamento = armazenamentoFalso();
+  armazenamento.setItem("potala.conta.demo.demo-2.perfil", JSON.stringify({ usuarioId: "demo-2", nome: "Bia", cpf: CPF_OK, interesses: [] }));
+  const lido = await criarDadosDemonstracao({ armazenamento }).perfil({ id: "demo-2", nome: "Bia" });
+  assert.equal(lido.cpf, "");
+});
+
+test("erros do banco sobre o perfil nao carregam a linha (details) nem o CPF", async () => {
+  const detalhe = "Failing row contains (u1, Ana, 52998224725)";
+  const client = clienteFalso({ linha: LINHA, falhaNoUpsert: { code: "42501", message: "permission denied for table profiles", details: detalhe, hint: detalhe } });
+  const dados = criarDadosSupabase({ client });
+  await dados.perfil(USUARIO);
+  await assert.rejects(() => dados.salvarPerfil(criarPerfil({ usuarioId: "u1", nome: "Ana", cpf: CPF_OK })), (erro) => {
+    const tudo = JSON.stringify(erro) + erro.message + JSON.stringify(erro.causa ?? null) + mensagemDoErro(erro);
+    assert.doesNotMatch(tudo, /5299822|Failing row/);
+    return true;
+  });
+});
+
+test("os arquivos de telefone/CPF nao escrevem em console nem em armazenamento do navegador", () => {
+  for (const arq of ["outputs/js/conta/documentos-pessoais.js", "outputs/js/conta/spa/vistas/perfil.js"]) {
+    const src = readFileSync(new URL(`../../${arq}`, import.meta.url), "utf8");
+    assert.doesNotMatch(src, /console\.|localStorage|sessionStorage|document\.cookie/, arq);
+  }
+});
+
+test("o CPF nao viaja por URL, atributo data-* nem mensagem de anuncio na tela", () => {
+  const src = readFileSync(new URL("../../outputs/js/conta/spa/vistas/perfil.js", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /data-cpf|location\.(search|hash)|history\.(push|replace)State/);
+  assert.doesNotMatch(src, /anunciar\([^)]*cpf/i);
 });
