@@ -3,7 +3,7 @@ import { e, falhaDeCarregamento, leituraFalhou, papelProfissional, secao, vazio 
 import { aulasDoProfessor as secaoAulasDoProfessor } from "./aulas-do-professor.js";
 import { caminhoDaSala } from "../../../sala/estado-sala.js";
 import { painelPix, painelPixInformativo } from "../../pagamentos/painel-pix.js";
-import { SEM_NOME, duracaoLegivel, estadoDaSelecao, horarioInicialDaOferta, montarSelecao, ofertasParaPedidoSemHorario, quandoLegivel } from "../selecao-atendimento.js";
+import { SEM_NOME, TEXTO_SERVICO_INDISPONIVEL, catalogoDeServicos, duracaoLegivel, estadoDaSelecao, horarioInicialDaOferta, montarSelecao, ofertasParaPedidoSemHorario, precoLegivel, quandoLegivel } from "../selecao-atendimento.js";
 
 /*
  * O link existe só para consulta online confirmada e futura. Ele não prova
@@ -214,7 +214,7 @@ function formularioHorario(opcoes, horarios, ofertaEscolhida = null, selecao = n
       <legend><span class="mp-passo-numero">1</span> Atendimento</legend>
       <select name="ofertaId" data-selecao-campo="oferta" aria-label="Atendimento" required>
         <option value=""${inicial.oferta ? "" : " selected"}>Escolha o atendimento</option>
-        ${ofertas.map((oferta) => `<option value="${e(oferta.id)}"${inicial.oferta?.id === oferta.id ? " selected" : ""}>${e(oferta.servico)} · ${oferta.modalidade === "online" ? "Online" : "Presencial"}</option>`).join("")}
+        ${ofertas.map((oferta) => `<option value="${e(oferta.id)}"${inicial.oferta?.id === oferta.id ? " selected" : ""}>${e(oferta.servico)} · ${oferta.modalidade === "online" ? "Online" : "Presencial"}${oferta.preco ? ` · ${e(precoLegivel(oferta.preco.centavos))}` : ""}</option>`).join("")}
       </select>
     </fieldset>
     <fieldset class="mp-passo" data-passo="profissional"${inicial.oferta ? "" : " hidden"}>
@@ -261,7 +261,8 @@ export function amanhaISO(agora = new Date()) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(d);
 }
 
-function formularioSemHorario(opcoes, temHorarios, ofertaEscolhida, agora, semProfissionais = false) {
+function formularioSemHorario(opcoes, temHorarios, ofertaEscolhida, agora, semProfissionais = false, catalogo = []) {
+  const valorDe = (id) => catalogo.find((c) => c.id === id)?.valor || "";
   if (!opcoes.length && semProfissionais) return `<p class="mp-aviso" role="status" data-sem-profissionais>No momento nenhum atendimento tem profissional habilitado. Novos pedidos ficam indisponíveis até a equipe habilitar um profissional.</p>`;
   if (!opcoes.length) return `<p class="mp-aviso" role="status">Ainda não há serviços de atendimento publicados pelo Instituto.</p>`;
   const minimo = hojeISO(agora);
@@ -277,7 +278,7 @@ function formularioSemHorario(opcoes, temHorarios, ofertaEscolhida, agora, semPr
     <label>Serviço
       <select name="ofertaId" required>
         <option value="">Escolha o serviço</option>
-        ${opcoes.map((item) => `<option value="${e(item.id)}" data-modalidade="${item.modality === "online" ? "online" : "presencial"}"${item.id === ofertaEscolhida ? " selected" : ""}>${e(item.service)} · ${item.modality === "online" ? "Online" : "Presencial"}</option>`).join("")}
+        ${opcoes.map((item) => `<option value="${e(item.id)}" data-modalidade="${item.modality === "online" ? "online" : "presencial"}"${item.id === ofertaEscolhida ? " selected" : ""}>${e(item.service)} · ${item.modality === "online" ? "Online" : "Presencial"}${valorDe(item.id) ? ` · ${e(valorDe(item.id))}` : ""}</option>`).join("")}
       </select>
     </label>
     <label>Dia de preferência
@@ -305,7 +306,27 @@ function formulario(opcoes, horarios, ofertaEscolhida = null, agora = new Date()
   if (selecaoFalhou) return `<div data-selecao-indisponivel>${falhaDeCarregamento({ texto: TEXTO_SELECAO_INDISPONIVEL })}</div>`;
   const comHorario = formularioHorario(opcoes, horarios, ofertaEscolhida, selecao);
   const pedidosLivres = ofertasParaPedidoSemHorario(opcoes, selecao);
-  return `${comHorario}${formularioSemHorario(pedidosLivres, Boolean(comHorario), ofertaEscolhida, agora, opcoes.length > 0 && !pedidosLivres.length)}`;
+  const catalogo = catalogoDeServicos(opcoes, selecao);
+  return `${quadroDeServicos(catalogo, ofertaEscolhida)}${comHorario}${formularioSemHorario(pedidosLivres, Boolean(comHorario), ofertaEscolhida, agora, opcoes.length > 0 && !pedidosLivres.length, catalogo)}`;
+}
+
+/*
+ * FIN-UX-01: servicos e valores oficiais, visiveis mesmo sem horarios abertos. So leitura do servidor.
+ * Servico sem profissional elegivel aparece como indisponivel (sem campo, sem botao e fora dos selects de pedido).
+ * "Valor ainda nao definido" nunca significa gratuito.
+ */
+function quadroDeServicos(catalogo, ofertaEscolhida = null) {
+  if (!catalogo.length) return "";
+  const itens = catalogo.map((item) => `<li class="mp-servico-valor" data-servico-id="${e(item.id)}" data-servico-disponivel="${item.disponivel ? "1" : "0"}" data-servico-valor="${item.valor ? "definido" : "indefinido"}"${item.id === ofertaEscolhida ? ' aria-current="true"' : ""}>
+      <span><strong>${e(item.servico)}</strong> · ${item.modalidade === "online" ? "Online" : "Presencial"}</span>
+      <span class="mp-servico-preco">${e(item.valorTexto)}</span>
+      ${item.disponivel ? "" : `<small class="mp-servico-aviso" data-servico-indisponivel>${e(TEXTO_SERVICO_INDISPONIVEL)}</small>`}
+    </li>`).join("");
+  return `<section class="mp-servicos-valores" data-servicos-valores aria-label="Serviços e valores">
+    <p class="mp-kicker">Serviços e valores</p>
+    <ul class="mp-lista-servicos">${itens}</ul>
+    <p class="mp-nota">O valor é o oficial do Instituto. Nenhuma cobrança é criada ao solicitar um atendimento.</p>
+  </section>`;
 }
 
 export { papelProfissional };

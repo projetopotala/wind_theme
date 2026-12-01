@@ -156,6 +156,41 @@ export function ofertasParaPedidoSemHorario(opcoes, selecao) {
 }
 
 /*
+ * FIN-UX-01: valor oficial e disponibilidade de cada servico, visiveis MESMO sem horarios abertos.
+ * Tudo vem da leitura do servidor (list_appointment_selection); nada e inventado aqui.
+ *   - valor definido  -> mostra o valor oficial;
+ *   - sem valor       -> "Valor ainda nao definido": NUNCA significa gratuito (atendimento nao tem preco zero);
+ *   - sem profissional elegivel -> servico listado como indisponivel e fora de qualquer lista de pedido.
+ * Com a leitura ausente (modo legado, funcao nao publicada) nao ha catalogo: nada de valor e mostrado.
+ */
+export const TEXTO_VALOR_NAO_DEFINIDO = "Valor ainda não definido";
+export const TEXTO_SERVICO_INDISPONIVEL = "Indisponível no momento: ainda não há profissional habilitado para este serviço. Novos pedidos ficam bloqueados até a equipe habilitar um profissional.";
+
+export function catalogoDeServicos(opcoes, selecao) {
+  if (!Array.isArray(selecao)) return [];
+  const dados = new Map();
+  for (const item of selecao) if (item && typeof item.offering_id === "string") dados.set(item.offering_id, item);
+  const vistas = new Set();
+  const saida = [];
+  for (const opcao of Array.isArray(opcoes) ? opcoes : []) {
+    if (!opcao || typeof opcao.id !== "string" || vistas.has(opcao.id) || !dados.has(opcao.id)) continue;
+    vistas.add(opcao.id);
+    const item = dados.get(opcao.id);
+    const valor = Number.isInteger(item.price_cents) && item.price_cents > 0 ? precoLegivel(item.price_cents) : "";
+    const profissionais = Array.isArray(item.professionals) ? item.professionals.filter((p) => p && typeof p.id === "string" && p.id) : [];
+    saida.push({
+      id: opcao.id,
+      servico: texto(opcao.service) || "Atendimento",
+      modalidade: opcao.modality === "online" ? "online" : "presencial",
+      valor,
+      valorTexto: valor || TEXTO_VALOR_NAO_DEFINIDO,
+      disponivel: profissionais.length > 0,
+    });
+  }
+  return saida;
+}
+
+/*
  * Aplica o estado ao formulario (so apresentacao): mostra a lista de profissionais da oferta escolhida, mostra so os
  * horarios do profissional escolhido e escreve o resumo. Campos escondidos ficam desabilitados e nao seguem no envio.
  */

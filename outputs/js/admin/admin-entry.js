@@ -134,6 +134,12 @@ async function abrirOperacao(client, access) {
     },
     /* Preço financeiro como referência (leitura; só o Owner consegue — para os demais a lista segue sem valores). */
     async carregarPrecos() { const { data, error } = await client.rpc("admin_list_appointment_service_prices"); if (error) throw error; return data; },
+    /* FIN-UX-01: preco oficial no formulario do servico. Mesmo RPC da Central Financeira (so Owner, atomico, auditado; recusa 0).
+       Nao habilita Pix nem cria cobranca. */
+    async salvarPreco(ofertaId, centavos) {
+      const { error } = await client.rpc("admin_set_appointment_service_price", { p_offering_id: ofertaId, p_amount_cents: centavos, p_active: true });
+      if (error) throw new Error(error.message || "falha ao salvar o preço");
+    },
   });
   /* PAY-06: pagamentos por Pix, somente leitura, dentro de Financeiro. So o Owner ativo (area oculta para os demais; o banco recusa de qualquer forma). */
   pagamentosPix = createPagamentosPixAdmin({ root: panel.querySelector("[data-pagamentos-pix-admin]"), client });
