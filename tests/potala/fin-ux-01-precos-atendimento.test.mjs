@@ -134,7 +134,7 @@ test("campos de preco: editavel so para oferta ativa com profissional fixo e Own
   const s = estadoAdmin();
   const [ok] = camposDePreco(dadosForm(), s, PRECOS);
   assert.equal(ok.bloqueio, ""); assert.equal(ok.centavos, 15000); assert.equal(ok.divergente, true, "100R$ difere de R$ 150,00");
-  assert.match(camposDePreco(dadosForm({ fixo: false }), s, PRECOS)[0].bloqueio, /profissional fixo/);
+  assert.equal(camposDePreco(dadosForm({ fixo: false }), s, PRECOS)[0].bloqueio, "", "multiprofissional: campo editavel (MP-02 no servidor)");
   assert.match(camposDePreco(dadosForm({ status: "inativo" }), s, PRECOS)[0].bloqueio, /Ative o serviço/);
   assert.match(camposDePreco(dadosForm(), s, null)[0].bloqueio, /Owner/);
   assert.match(camposDePreco(dadosForm(), s, PRECOS, false)[0].bloqueio, /Owner/);
@@ -150,8 +150,8 @@ test("formulario: campo de preco por modalidade, preco atual e aviso de divergen
   assert.match(html, /Não existe preço zero/);
   assert.match(html, /não habilita Pix nem cria cobrança/i);
   const multi = renderizarServicos(s, { formulario: dadosForm({ fixo: false }), precos: PRECOS, podeSalvarPreco: true });
-  assert.doesNotMatch(multi, /name="preco:/);
-  assert.match(multi, /data-serv-preco-bloqueado="online"/);
+  assert.match(multi, /name="preco:online"/);
+  assert.doesNotMatch(multi, /data-serv-preco-bloqueado/);
   const semOwner = renderizarServicos(s, { formulario: dadosForm(), precos: null, podeSalvarPreco: false });
   assert.doesNotMatch(semOwner, /name="preco:/);
   const semPreco = renderizarServicos(estadoAdmin(), { formulario: dadosForm(), precos: [], podeSalvarPreco: true });
@@ -252,7 +252,7 @@ test("ofertaParaPreco acha a oferta ativa pelo servico existente ou, para servic
 });
 
 /* ---------- protecoes financeiras intactas ---------- */
-test("protecoes: so o RPC existente do Owner, sem Pix, sem cobranca, sem migration nova", () => {
+test("protecoes: so o RPC existente do Owner, sem Pix, sem cobranca", () => {
   const entry = readFileSync(new URL("../../outputs/js/admin/admin-entry.js", import.meta.url), "utf8");
   assert.match(entry, /client\.rpc\("admin_set_appointment_service_price", \{ p_offering_id: ofertaId, p_amount_cents: centavos, p_active: true \}\)/);
   const serv = readFileSync(new URL("../../outputs/js/admin/servicos-atendimento.js", import.meta.url), "utf8");
