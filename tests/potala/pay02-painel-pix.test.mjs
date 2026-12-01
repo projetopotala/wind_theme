@@ -10,8 +10,8 @@ import atendimentos from "../../outputs/js/conta/spa/vistas/atendimentos.js";
 /* PAY-02 | Interface Pix do Meu Potala: pura, escapada, desligada por padrao e sem cobranca automatica. Sem rede. */
 const ID = "11111111-1111-4111-8111-111111111111";
 const PEDIDO = { id: ID, servico: "Atendimento teste", horario: "quarta-feira, 26 de novembro de 2026 às 10:00" };
-const PIX = { copia_e_cola: "00020126580014br.gov.bcb.pix0136TESTE", imagem_base64: "aW1hZ2Vt", expira_em: "2026-12-01 10:00:00" };
-const PAGO = { request_id: ID, status: "aguardando_pagamento", amount_cents: 15000, pix_copy_paste: "00020126580014br.gov.bcb.pix0136TESTE", pix_expires_at: "2026-12-01T13:00:00Z" };
+const PIX = { copia_e_cola: "00020126580014br.gov.bcb.pix0136TESTE", imagem_base64: "aW1hZ2Vt", expira_em: "2099-12-01 10:00:00" };
+const PAGO = { request_id: ID, status: "aguardando_pagamento", amount_cents: 15000, pix_copy_paste: "00020126580014br.gov.bcb.pix0136TESTE", pix_expires_at: "2099-12-01T13:00:00Z" };
 
 test("chave de exibicao: DESLIGADA por padrao e a pagina nao a ativa sozinha", () => {
   assert.equal(PAGAMENTOS_PIX_ATIVO, false);
