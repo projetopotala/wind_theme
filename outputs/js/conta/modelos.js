@@ -13,6 +13,8 @@
  * podem carregar "javascript:".
  */
 
+import { somenteDigitos } from "./documentos-pessoais.js";
+
 export const TIPOS_DE_ITEM = Object.freeze({
   artigo: "Artigo",
   blog: "Caderno de Travessia",
@@ -211,6 +213,11 @@ export function criarPerfil(dados = {}) {
     avatarUrl: hrefOpcional(dados.avatarUrl),
     cidade: texto(dados.cidade, 80),
     bio: texto(dados.bio, 400),
+    /* So digitos, sem mascara. A validade (DDD, digitos verificadores) e conferida na sessao e, de novo, no banco. */
+    telefone: somenteDigitos(dados.telefone),
+    cpf: somenteDigitos(dados.cpf),
+    /* Verdadeiro quando o banco ainda nao tem as colunas: a tela mostra os campos desativados. */
+    contatoIndisponivel: dados.contatoIndisponivel === true,
     interesses: Object.freeze(interesses),
     atualizadoEm: paraData(dados.atualizadoEm),
   });

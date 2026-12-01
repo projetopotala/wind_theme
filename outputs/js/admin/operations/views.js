@@ -23,14 +23,14 @@ function dashboard(s,o){
  `<div data-appointment-admin></div>`;
 }
 const DIA=86400000;
-const TIPO_RECEBIDO={curso:'Interesse em curso','experiencia-cultural':'Interesse cultural','retorno-recepcao':'Retorno da Recepção'};
+const TIPO_RECEBIDO={curso:'Interesse em curso','experiencia-cultural':'Interesse cultural','retorno-recepcao':'Retorno da Recepção','cadastro-profissional':'Cadastro de profissional'};
 function novosDoSite(o){return (o.recebidos?.interesses||[]).filter(row=>Date.now()-Date.parse(row.created_at)<7*DIA).length;}
 /* O que visitantes enviaram pelas seções. Vem de public.site_interests, carregado à parte da operação. */
 function recebidosDoSite(o){
  const r=o.recebidos;
  if(!r)return '';
  if(r.erro)return `<section class="op-card"><h3>Recebido pelo site</h3><p class="op-muted">${esc(r.erro)}</p></section>`;
- const detalhe=row=>{const d=row.details||{};if(row.kind==='curso')return [d.modality,(d.availability||[]).join(', '),d.goal,d.contact?`Contato: ${d.contact}`:''].filter(Boolean).join(' · ');return '';};
+ const detalhe=row=>{const d=row.details||{};if(row.kind==='curso')return [d.modality,(d.availability||[]).join(', '),d.goal,d.contact?`Contato: ${d.contact}`:''].filter(Boolean).join(' · ');if(row.kind==='cadastro-profissional')return [d.email,d.tecnica,d.modalidade,d.cidade].filter(Boolean).join(' · ');return '';};
  return `<section class="op-card"><h3>Recebido pelo site</h3><p class="op-muted">${esc(r.inscritos)} ${r.inscritos===1?'pessoa inscrita':'pessoas inscritas'} nas inspirações do Blog. Comentários são moderados na <a href="/blog">mesa do Blog</a>.</p>${table(['Quando','Tipo','Assunto','Detalhes'],(r.interesses||[]).map(row=>cell(esc(new Date(row.created_at).toLocaleString('pt-BR')),esc(TIPO_RECEBIDO[row.kind]||row.kind),`<strong>${esc(row.subject)}</strong>`,esc(detalhe(row)))))}</section>`;
 }
 function rooms(s,o){

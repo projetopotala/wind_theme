@@ -185,12 +185,17 @@ export function criarDadosDemonstracao({
   return {
     async perfil(usuario) {
       garantirSemente(usuario.id);
-      return criarPerfil(ler(chave(usuario.id, "perfil")) || { usuarioId: usuario.id, nome: usuario.nome });
+      const guardado = ler(chave(usuario.id, "perfil"));
+      return criarPerfil(guardado ? { ...guardado, cpf: "" } : { usuarioId: usuario.id, nome: usuario.nome });
     },
 
     async salvarPerfil(perfil) {
       const modelo = criarPerfil(perfil);
-      escrever(chave(modelo.usuarioId, "perfil"), { ...modelo, interesses: [...modelo.interesses] });
+      /*
+       * O CPF NUNCA vai para o armazenamento do navegador (nem em demonstracao): a copia guardada vai sem ele.
+       * Na sessao em curso a tela continua mostrando o que foi digitado; ao recarregar, o campo volta vazio.
+       */
+      escrever(chave(modelo.usuarioId, "perfil"), { ...modelo, cpf: "", interesses: [...modelo.interesses] });
       return modelo;
     },
 
@@ -225,6 +230,7 @@ export function criarDadosDemonstracao({
     },
 
     async inscricoesCursos() { return []; },
+    async cursosPublicos() { return []; },
     async cancelarInscricaoCurso() { return null; },
 
     async opcoesAtendimento() {

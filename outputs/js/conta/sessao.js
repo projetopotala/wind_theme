@@ -14,6 +14,7 @@
 
 import { ErroDeConta } from "./mensagens.js";
 import { FABRICAS, criarPerfil, paraData } from "./modelos.js";
+import { normalizarCpf, normalizarTelefone } from "./documentos-pessoais.js";
 
 export const COLECOES = Object.freeze(Object.keys(FABRICAS));
 
@@ -208,6 +209,13 @@ export function criarSessao({ autenticacao, dados = null, agora = () => new Date
 
     async atualizarPerfil(parcial = {}) {
       const usuarioId = exigirConta();
+      /* Telefone e CPF sao opcionais, mas, se vierem, tem de ser validos (o banco confere de novo). */
+      for (const [campo, normalizar] of [["telefone", normalizarTelefone], ["cpf", normalizarCpf]]) {
+        if (!(campo in parcial)) continue;
+        const { valor, erro } = normalizar(parcial[campo]);
+        if (erro) throw new ErroDeConta(erro);
+        parcial = { ...parcial, [campo]: valor };
+      }
       const perfil = criarPerfil({
         ...(estado.perfil || { nome: estado.usuario.nome }),
         ...parcial,
@@ -233,6 +241,11 @@ export function criarSessao({ autenticacao, dados = null, agora = () => new Date
     async inscricoesCursos() {
       exigirConta();
       return aposUsarDados(await dados.inscricoesCursos());
+    },
+
+    async cursosPublicos() {
+      exigirConta();
+      return aposUsarDados(await dados.cursosPublicos());
     },
 
     async cancelarInscricaoCurso(id) {
