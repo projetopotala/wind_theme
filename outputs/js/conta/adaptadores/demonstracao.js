@@ -225,6 +225,7 @@ export function criarDadosDemonstracao({
     },
 
     async inscricoesCursos() { return []; },
+    async cursosPublicos() { return []; },
     async cancelarInscricaoCurso() { return null; },
 
     async opcoesAtendimento() {

@@ -1,6 +1,7 @@
 import { STATUS_DE_ATENDIMENTO } from "../../modelos.js";
 import { e, falhaDeCarregamento, leituraFalhou, papelProfissional, secao, vazio } from "./comum.js";
 import { aulasDoProfessor as secaoAulasDoProfessor } from "./aulas-do-professor.js";
+import { atributosPixDemonstrativo, painelPixDemonstrativo } from "../../pagamentos/pix-demonstracao.js";
 import { caminhoDaSala } from "../../../sala/estado-sala.js";
 import { painelPix, painelPixInformativo } from "../../pagamentos/painel-pix.js";
 import { SEM_NOME, TEXTO_SERVICO_INDISPONIVEL, catalogoDeServicos, duracaoLegivel, estadoDaSelecao, horarioInicialDaOferta, montarSelecao, ofertasParaPedidoSemHorario, precoLegivel, quandoLegivel } from "../selecao-atendimento.js";
@@ -231,6 +232,7 @@ function formularioHorario(opcoes, horarios, ofertaEscolhida = null, selecao = n
     <div class="mp-resumo-selecao" data-selecao-resumo aria-live="polite"${resumo ? "" : " hidden"}>
       <p class="mp-kicker">Resumo do pedido</p>
       <dl>${linha("Atendimento", "servico")}${linha("Profissional", "profissional")}${linha("Quando", "quando")}${linha("Duração", "duracao")}${linha("Modalidade", "modalidade")}${linha("Valor", "preco")}</dl>
+      <button class="mp-botao mp-botao-secundario" type="button" data-demo-selecao ${atributosPixDemonstrativo({ tipo: "atendimento", item: resumo?.servico, profissional: resumo?.profissional, modalidade: resumo?.modalidade, horario: resumo?.quando, preco: resumo?.comPreco ? resumo.preco : "" })}${resumo?.comPreco ? "" : " hidden disabled"}>Visualizar pagamento Pix</button>
     </div>
     <p class="mp-nota">O horário fica reservado para análise. A consulta só entra na Agenda depois da confirmação da equipe. Nenhuma cobrança é criada ao solicitar.</p>
     <p class="mp-form-status" data-form-status role="alert"></p>
@@ -320,6 +322,7 @@ function quadroDeServicos(catalogo, ofertaEscolhida = null) {
   const itens = catalogo.map((item) => `<li class="mp-servico-valor" data-servico-id="${e(item.id)}" data-servico-disponivel="${item.disponivel ? "1" : "0"}" data-servico-valor="${item.valor ? "definido" : "indefinido"}"${item.id === ofertaEscolhida ? ' aria-current="true"' : ""}>
       <span><strong>${e(item.servico)}</strong> · ${item.modalidade === "online" ? "Online" : "Presencial"}</span>
       <span class="mp-servico-preco">${e(item.valorTexto)}</span>
+      ${item.valor ? `<button class="mp-link-botao" type="button" ${atributosPixDemonstrativo({ tipo: "atendimento", item: item.servico, modalidade: item.modalidade === "online" ? "Online" : "Presencial", preco: item.valor })}>Visualizar pagamento Pix</button>` : ""}
       ${item.disponivel ? "" : `<small class="mp-servico-aviso" data-servico-indisponivel>${e(TEXTO_SERVICO_INDISPONIVEL)}</small>`}
     </li>`).join("");
   return `<section class="mp-servicos-valores" data-servicos-valores aria-label="Serviços e valores">
@@ -430,10 +433,10 @@ const vista = {
     const atalho = temAlgoVivo
       ? "<p class=\"mp-atalho\"><a class=\"mp-botao\" href=\"#mp-atendimentos-novo\">Solicitar outro atendimento</a></p>"
       : "";
-    if (semHistorico) return `${boasVindas(true)}${novo}`;
+    if (semHistorico) return `${boasVindas(true)}${novo}${painelPixDemonstrativo("atendimento")}`;
     return temAlgoVivo
-      ? `${resumo}${atalho}${vivos}${novo}${historico}`
-      : `${resumo}${novo}${vivos}${historico}`;
+      ? `${resumo}${atalho}${vivos}${novo}${painelPixDemonstrativo("atendimento")}${historico}`
+      : `${resumo}${novo}${vivos}${painelPixDemonstrativo("atendimento")}${historico}`;
   },
 };
 

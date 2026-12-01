@@ -354,6 +354,13 @@ export function criarDadosSupabase({ client } = {}) {
       return Array.isArray(data) ? data : [];
     },
 
+    /* Catálogo público, somente leitura. Não solicita inscrição nem cria pagamento. */
+    async cursosPublicos() {
+      const { data, error } = await client.rpc("list_public_courses");
+      if (error) throw falhouDados(error);
+      return Array.isArray(data) ? data : [];
+    },
+
     async cancelarInscricaoCurso(id) {
       const { data, error } = await client.rpc("cancel_my_course_enrollment_request", { p_id: id });
       if (error) throw falhouDados(error);

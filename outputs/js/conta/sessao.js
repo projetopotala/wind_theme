@@ -235,6 +235,11 @@ export function criarSessao({ autenticacao, dados = null, agora = () => new Date
       return aposUsarDados(await dados.inscricoesCursos());
     },
 
+    async cursosPublicos() {
+      exigirConta();
+      return aposUsarDados(await dados.cursosPublicos());
+    },
+
     async cancelarInscricaoCurso(id) {
       exigirConta();
       return aposUsarDados(await dados.cancelarInscricaoCurso(id));

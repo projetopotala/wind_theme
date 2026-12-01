@@ -14,6 +14,7 @@ import { fracaoDoProgresso, quandoLegivel, textoDoProgresso } from "../../leitur
 import { STATUS_DE_INSCRICAO } from "../../modelos.js";
 import { barraDeProgresso, capa, e, leituraFalhou, secao, vazioOuFalha } from "./comum.js";
 import { aulasDoProfessor as secaoAulasDoProfessor, avisoDeSala } from "./aulas-do-professor.js";
+import { atributosPixDemonstrativo, painelPixDemonstrativo, valorOficial } from "../../pagamentos/pix-demonstracao.js";
 
 /*
  * Entrada na aula online. O botao so existe quando o backend entregou um link https valido para
@@ -57,6 +58,39 @@ export const SITUACAO_DO_PEDIDO = Object.freeze({
 const reais = (c) => (Number.isInteger(c) ? (c === 0 ? "Gratuito" : new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(c / 100)) : "");
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 
+export function cursosParaDemonstracao(cursos = []) {
+  return (Array.isArray(cursos) ? cursos : []).filter((curso) => curso && typeof curso.id === "string" && String(curso.title || "").trim()).map((curso) => {
+    const preco = Number.isInteger(curso.price_cents) && curso.price_cents >= 0 ? curso.price_cents : null;
+    return {
+      id: curso.id,
+      titulo: String(curso.title).trim(),
+      modalidade: curso.mode === "online" ? "Online" : "Presencial",
+      profissional: String(curso.teacher_name || "").trim(),
+      preco,
+      valor: preco === 0 ? "Gratuito" : valorOficial(preco),
+    };
+  });
+}
+
+export function catalogoDemonstrativoDeCursos(cursos = []) {
+  const lista = cursosParaDemonstracao(cursos);
+  if (!lista.length) return "";
+  return secao({
+    id: "mp-cursos-demonstracao",
+    kicker: "Conheça a experiência",
+    titulo: "Prévia de pagamento dos cursos",
+    corpo: `<p class="mp-nota">A prévia abaixo não solicita inscrição, não ocupa vaga e não realiza pagamentos.</p>
+      <ul class="mp-lista-cartoes">${lista.map((curso) => `<li class="mp-cartao mp-cartao-curso" data-curso-demo="${esc(curso.id)}">
+        <div class="mp-cartao-corpo">
+          <h3 class="mp-cartao-titulo">${esc(curso.titulo)}</h3>
+          <p class="mp-cartao-detalhe">${esc([curso.modalidade, curso.profissional].filter(Boolean).join(" · "))}</p>
+          <p class="mp-cartao-detalhe"><strong>${esc(curso.valor || "Valor ainda não definido")}</strong></p>
+          ${curso.preco > 0 ? `<button class="mp-botao mp-botao-pequeno mp-botao-secundario" type="button" ${atributosPixDemonstrativo({ tipo: "curso", item: curso.titulo, profissional: curso.profissional, modalidade: curso.modalidade, preco: curso.valor })}>Visualizar pagamento Pix</button>` : curso.preco === 0 ? '<p class="mp-nota">Curso explicitamente gratuito: não há cobrança Pix.</p>' : '<p class="mp-nota">A prévia de pagamento fica indisponível até o Instituto definir o valor oficial.</p>'}
+        </div>
+      </li>`).join("")}</ul>`,
+  });
+}
+
 export function pedidosDeInscricao(pedidos = []) {
   const lista = (Array.isArray(pedidos) ? pedidos : []).filter((p) => p && SITUACAO_DO_PEDIDO[p.status]);
   if (!lista.length) return "";
@@ -81,9 +115,11 @@ export function pedidosDeInscricao(pedidos = []) {
 }
 
 export default {
-  renderizar({ inscricoes, progressos, agora, inscricoesCursos = [], aulasDoProfessor = [], falhas = [] }) {
+  renderizar({ inscricoes, progressos, agora, inscricoesCursos = [], cursosPublicos = [], aulasDoProfessor = [], falhas = [] }) {
     /* Turmas que a pessoa ministra vêm primeiro; não dependem de inscrição nem de pagamento. */
-    const pedidos = `${secaoAulasDoProfessor(aulasDoProfessor, agora)}${pedidosDeInscricao(inscricoesCursos)}`;
+    const catalogoDemonstrativo = catalogoDemonstrativoDeCursos(cursosPublicos);
+    const demonstracao = catalogoDemonstrativo ? `${catalogoDemonstrativo}${painelPixDemonstrativo("curso")}` : "";
+    const pedidos = `${secaoAulasDoProfessor(aulasDoProfessor, agora)}${pedidosDeInscricao(inscricoesCursos)}${demonstracao}`;
     /* Com alguma leitura falha, o que chegou aparece, mas a lista não é dada como vazia. */
     const algumaFalha = leituraFalhou(falhas, "inscricoes", "inscricoesCursos", "aulasDoProfessor");
     if (!inscricoes.length && pedidos && !algumaFalha) return pedidos;
