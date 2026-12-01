@@ -1034,6 +1034,11 @@
 .mp-campo label small,
 .mp-campo legend small { font-weight: 400; letter-spacing: 0; text-transform: none; }
 .mp-campo > small { color: var(--conta-tinta-suave); font: .74rem/1.3 var(--conta-sans); }
+/* Telefone e CPF do perfil: o erro aparece sob o campo e o campo fica marcado. */
+.mp-campo > .mp-campo-erro { color: #8f2d2d; overflow-wrap: anywhere; }
+.mp-campo > .mp-campo-erro:empty { display: none; }
+.mp-campo :is(input, textarea)[aria-invalid="true"] { border-color: #8f2d2d; }
+.mp-campo :is(input, textarea):disabled { opacity: .65; cursor: not-allowed; }
 
 .mp-campo :is(input, textarea) {
   width: 100%;

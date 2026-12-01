@@ -260,28 +260,49 @@ export function criarAutenticacaoSupabase({
 export function criarDadosSupabase({ client } = {}) {
   if (!client?.from) throw new TypeError("Um cliente Supabase é obrigatório.");
 
+  /*
+   * Telefone e CPF vivem em colunas proprias de public.profiles (so a propria
+   * pessoa le e grava, por RLS). Enquanto o banco nao tiver as colunas (42703),
+   * o perfil continua funcionando como antes e os dois campos aparecem
+   * desativados: nada e perdido e nada quebra.
+   */
+  let colunasDeContato = null;
+  const COLUNAS_BASE = "id, display_name, avatar_url, city, bio, interests, updated_at";
+  const COLUNA_AUSENTE = "42703";
+
   return {
     async perfil(usuario) {
-      const { data, error } = await client
+      let consulta = await client
         .from("profiles")
-        .select("id, display_name, avatar_url, city, bio, interests, updated_at")
+        .select(`${COLUNAS_BASE}, phone, cpf`)
         .eq("id", usuario.id)
         .maybeSingle();
+      if (consulta.error && String(consulta.error.code) === COLUNA_AUSENTE) {
+        colunasDeContato = false;
+        consulta = await client.from("profiles").select(COLUNAS_BASE).eq("id", usuario.id).maybeSingle();
+      } else if (!consulta.error) {
+        colunasDeContato = true;
+      }
+      const { data, error } = consulta;
       if (error) throw falhouDados(error);
-      if (!data) return criarPerfil({ usuarioId: usuario.id, nome: usuario.nome });
+      const contatoIndisponivel = colunasDeContato === false;
+      if (!data) return criarPerfil({ usuarioId: usuario.id, nome: usuario.nome, contatoIndisponivel });
       return criarPerfil({
         usuarioId: data.id,
         nome: data.display_name || usuario.nome,
         avatarUrl: data.avatar_url,
         cidade: data.city,
         bio: data.bio,
+        telefone: data.phone,
+        cpf: data.cpf,
+        contatoIndisponivel,
         interesses: data.interests,
         atualizadoEm: data.updated_at,
       });
     },
 
     async salvarPerfil(perfil) {
-      const { error } = await client.from("profiles").upsert({
+      const linha = {
         id: perfil.usuarioId,
         display_name: perfil.nome,
         avatar_url: perfil.avatarUrl,
@@ -289,8 +310,18 @@ export function criarDadosSupabase({ client } = {}) {
         bio: perfil.bio,
         interests: perfil.interesses,
         updated_at: perfil.atualizadoEm,
-      });
-      if (error) throw falhouDados(error);
+      };
+      /* Vazio vira NULL: o banco nao guarda "" como se fosse um numero. */
+      if (colunasDeContato !== false) {
+        linha.phone = perfil.telefone || null;
+        linha.cpf = perfil.cpf || null;
+      }
+      const { error } = await client.from("profiles").upsert(linha);
+      if (error) {
+        /* 23514 = check_violation: o servidor recusou telefone/CPF invalido. Sem repetir o valor. */
+        if (String(error.code) === "23514") throw new ErroDeConta("PERFIL_DADOS_INVALIDOS");
+        throw falhouDados(error);
+      }
       return perfil;
     },
 
