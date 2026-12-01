@@ -107,6 +107,12 @@ test("migration idempotente; rollback remove so o que foi criado e preserva o re
   const { db, como } = await montar();
   await db.exec(SQL("migrations/202612010003_meu_perfil_telefone_cpf.sql"));
   await como("authenticated", U.ana, "update public.profiles set phone = $1, cpf = $2, city = 'Recife' where id = $3", ["11987654321", CPF_OK, U.ana]);
+  // protegido: com dados guardados o rollback recusa e nada e apagado
+  await assert.rejects(() => db.exec(SQL("rollbacks/202612010003_rollback_meu_perfil_telefone_cpf.sql")), /Rollback recusado/);
+  await db.exec("rollback"); // encerra a transacao abortada pela recusa
+  assert.equal((await db.query("select phone from public.profiles where id=$1", [U.ana])).rows[0].phone, "11987654321");
+  // com confirmacao explicita (depois do backup) ele roda
+  await db.exec("set potala.rollback_confirmado = 'sim'");
   await db.exec(SQL("rollbacks/202612010003_rollback_meu_perfil_telefone_cpf.sql"));
   const colunas = (await db.query("select column_name from information_schema.columns where table_schema='public' and table_name='profiles'")).rows.map((r) => r.column_name);
   assert.equal(colunas.includes("cpf"), false);
