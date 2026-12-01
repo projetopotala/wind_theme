@@ -3,22 +3,10 @@
 
 begin;
 
-do $$
-declare
-  nome text;
-begin
-  select c.conname into nome
-  from pg_constraint c
-  join pg_class t on t.oid = c.conrelid
-  join pg_namespace n on n.oid = t.relnamespace
-  where n.nspname = 'public'
-    and t.relname = 'site_interests'
-    and c.contype = 'c'
-    and pg_get_constraintdef(c.oid) ilike '%kind%in%';
-  if nome is not null then
-    execute format('alter table public.site_interests drop constraint %I', nome);
-  end if;
-end $$;
+-- CORRECAO (CI): a constraint existente e 'kind = ANY (ARRAY[...])' - o pg_get_constraintdef nao contem 'in', entao o bloco anterior
+-- nunca a encontrava e o ADD falhava com 'already exists'. O nome e fixo (site_interests_kind_check): basta dropar por nome.
+alter table public.site_interests
+  drop constraint if exists site_interests_kind_check;
 
 alter table public.site_interests
   add constraint site_interests_kind_check
