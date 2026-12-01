@@ -58,7 +58,9 @@ export function montarCadastro(dados = {}) {
   const modalidade = MODALIDADES[dados.modalidade];
   if (!modalidade) throw new TypeError("Escolha a modalidade.");
 
-  const details = { plano: plano.nome, nome, email, tecnica, modalidade };
+  // `plano_id` é o identificador estável usado pela triagem administrativa.
+  // `plano` permanece como rótulo legível do pedido no momento do envio.
+  const details = { plano_id: plano.id, plano: plano.nome, nome, email, tecnica, modalidade };
   const telefone = texto(dados.telefone, LIMITE.telefone);
   const cidade = texto(dados.cidade, LIMITE.cidade);
   if (telefone) details.telefone = telefone;

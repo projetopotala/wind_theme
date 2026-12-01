@@ -60,6 +60,7 @@ test("o pedido leva só os dados do plano escolhido", () => {
   const direto = montarCadastro({ ...base, plano: "base", exibicao: "inicial", minibio: "não entra no base" });
   assert.equal(direto.kind, "cadastro-profissional");
   assert.equal(direto.subject, "Diretório Base · Ana Luz");
+  assert.equal(direto.details.plano_id, "base");
   assert.equal(direto.details.exibicao, "Nome e inicial");
   assert.equal(direto.details.minibio, undefined);
   assert.equal(direto.details.modalidade, "Presencial");
@@ -73,6 +74,7 @@ test("o pedido leva só os dados do plano escolhido", () => {
     registro: "CRFa 1234",
   });
   assert.equal(vitrine.details.plano, "Plano Vitrine");
+  assert.equal(vitrine.details.plano_id, "vitrine");
   assert.equal(vitrine.details.terapias, "Acupuntura e ventosas");
   assert.equal(vitrine.details.artigos, undefined);
 
@@ -86,6 +88,7 @@ test("o pedido leva só os dados do plano escolhido", () => {
     produtos: "Óleo de lavanda",
   });
   assert.equal(destaque.subject, "Destaque Total · Ana Luz");
+  assert.equal(destaque.details.plano_id, "destaque");
   assert.equal(destaque.details.artigos, "Dor lombar e sono");
   assert.equal(destaque.details.video, "Sim");
   assert.equal(destaque.details.produtos, "Óleo de lavanda");
@@ -95,5 +98,14 @@ test("o banco e a Central reconhecem o novo tipo de interesse", () => {
   assert.ok(TIPOS_DE_INTERESSE.includes("cadastro-profissional"));
   const sql = readFileSync(new URL("../../supabase/migrations/202612010002_cadastro_profissional_interesse.sql", import.meta.url), "utf8");
   assert.match(sql, /'cadastro-profissional'/);
+  assert.match(sql, /drop constraint if exists site_interests_kind_check/);
+  assert.doesNotMatch(sql, /pg_get_constraintdef/);
+  assert.match(sql, /coalesce\(details ->> 'plano_id', ''\) in \('base', 'vitrine', 'destaque'\)/);
   assert.match(ler("js/admin/operations/views.js"), /'cadastro-profissional':'Cadastro de profissional'/);
+});
+
+test("o rollback não apaga pedidos de cadastro profissional", () => {
+  const rollback = readFileSync(new URL("../../supabase/rollbacks/202612010002_rollback_cadastro_profissional_interesse.sql", import.meta.url), "utf8");
+  assert.doesNotMatch(rollback, /delete\s+from\s+public\.site_interests/i);
+  assert.match(rollback, /rollback interrompido: existem pedidos de cadastro profissional/);
 });
