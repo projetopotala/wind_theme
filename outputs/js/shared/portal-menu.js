@@ -25,10 +25,12 @@ export const MENU_GRUPOS = Object.freeze([
   { key: "conta", titulo: "Conta" },
 ]);
 
+import { CADASTRO_PROFISSIONAL_ATIVO } from "./cadastro-profissional-ativo.js";
+
 export const MENU_ITEMS = Object.freeze([
   { key: "agendar", grupo: "servicos", label: "Agendar atendimento", hint: "Escolher profissional e horário · pede para entrar na conta", href: "/meu-potala/atendimentos" },
   { key: "atendimentos", grupo: "servicos", label: "Atendimentos", hint: "Caminhos de cuidado", href: "atendimentos.html" },
-  { key: "profissionais", grupo: "servicos", label: "Profissionais", hint: "Quem cuida e ensina", href: "profissionais.html", extra: { label: "Cadastrar-se", href: "cadastro-profissional.html" } },
+  { key: "profissionais", grupo: "servicos", label: "Profissionais", hint: "Quem cuida e ensina", href: "profissionais.html", ...(CADASTRO_PROFISSIONAL_ATIVO ? { extra: { label: "Cadastrar-se", href: "cadastro-profissional.html" } } : {}) },
   { key: "loja", grupo: "servicos", label: "Loja", hint: "O Marketplace do Instituto", href: "marketplace.html" },
   { key: "cursos", grupo: "aprendizado", label: "Cursos e Eventos", hint: "Aprender e conviver", href: "cursos.html", extra: { label: "Eventos", href: "eventos.html" } },
   { key: "blog", grupo: "conteudos", label: "Blog e Revista", hint: "Artigos e reflexões", href: "blog.html", extra: { label: "Revista", href: "revista.html" } },

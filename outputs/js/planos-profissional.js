@@ -4,6 +4,7 @@
  * O pedido vai para public.site_interests (kind cadastro-profissional).
  * Não cria perfil, não publica e não cobra: a equipe confirma antes.
  */
+import { CADASTRO_PROFISSIONAL_ATIVO } from "./shared/cadastro-profissional-ativo.js";
 import { enviarInteresse } from "./shared/participacao.js";
 
 export const PLANOS = Object.freeze([
@@ -109,6 +110,7 @@ function aplicarPlano(form) {
 }
 
 export function iniciarCadastro(doc = document) {
+  if (!CADASTRO_PROFISSIONAL_ATIVO) return null; // cadastro desativado: nada e ligado nem enviado
   const form = doc.querySelector?.("[data-cadastro-profissional]");
   if (!form || form.dataset.ligado) return null;
   form.dataset.ligado = "1";
@@ -124,6 +126,7 @@ export function iniciarCadastro(doc = document) {
 
   form.addEventListener("submit", async (evento) => {
     evento.preventDefault();
+    if (!CADASTRO_PROFISSIONAL_ATIVO) return;
     if (!form.reportValidity()) return;
     if (botao) botao.disabled = true;
     if (status) status.textContent = "Enviando…";
