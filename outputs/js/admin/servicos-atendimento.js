@@ -74,6 +74,10 @@ export function validarServico(dados, s) {
   if (escolhidos.some((id) => !habilitados.has(id))) erros.push("Só profissionais ativos podem ser habilitados.");
   if (dados.status === "ativo" && !escolhidos.length) erros.push("Para deixar o serviço ativo, habilite pelo menos um profissional. Sem profissional, o cliente pediria um serviço que ninguém pode atender.");
   if (dados.fixo && escolhidos.length !== 1) erros.push("Serviço com profissional fixo precisa de exatamente um profissional escolhido.");
+  for (const [modo, digitado] of Object.entries(dados.precos || {})) {
+    const r = validarPrecoDigitado(digitado);
+    if (r.erro) erros.push(`Preço ${MODOS[modo] ? MODOS[modo].toLowerCase() : modo}: ${r.erro}`);
+  }
   return erros;
 }
 
@@ -206,6 +210,65 @@ export function precosDoServico(r, precos) {
   });
 }
 
+/*
+ * FIN-UX-01: preco oficial editavel no proprio formulario do servico. Contrato do servidor (admin_set_appointment_service_price):
+ *   - so Owner (42501); valor inteiro em centavos, > 0 e <= 99.999.999. NAO existe preco zero: atendimento sem valor definido
+ *     nunca significa gratuito (o cliente ve "Valor ainda nao definido");
+ *   - um preco por OFERTA (uma por modalidade); a oferta precisa estar ATIVA e ter ao menos um profissional elegivel
+ *     (MP-02: o fixo, na oferta legada; algum vinculado, na multiprofissional). Migration 202612010001 estende a RPC a
+ *     ofertas multiprofissionais; antes dela ser aplicada o servidor recusa e a mensagem de falha parcial aparece;
+ *   - cada chamada e atomica e auditada, mas o salvamento do servico e o do preco sao operacoes separadas: se o preco falhar,
+ *     o servico JA ficou salvo e a mensagem diz isso. Campo em branco nao altera nada.
+ */
+export const PRECO_MAXIMO_CENTAVOS = 99999999;
+export function validarPrecoDigitado(texto) {
+  const t = String(texto ?? "").trim();
+  if (!t) return { vazio: true, centavos: null, erro: "" };
+  const c = centavosDoTexto(t);
+  if (c == null) return { vazio: false, centavos: null, erro: "Valor inválido. Use o formato 150,00." };
+  if (c <= 0) return { vazio: false, centavos: null, erro: "O preço não pode ser zero. Para não definir valor, deixe o campo em branco: o cliente verá \"Valor ainda não definido\"." };
+  if (c > PRECO_MAXIMO_CENTAVOS) return { vazio: false, centavos: null, erro: "O valor máximo é R$ 999.999,99." };
+  return { vazio: false, centavos: c, erro: "" };
+}
+
+export function camposDePreco(dados, s, precos, podeSalvar = true) {
+  const modos = dados.modalidade === "ambas" ? ["online", "presencial"] : (MODOS[dados.modalidade] ? [dados.modalidade] : []);
+  const ofertas = dados.servicoId ? ofertasDe(s, dados.servicoId) : [];
+  return modos.map((modo) => {
+    const oferta = ofertas.find((o) => (o.mode || "presencial") === modo && o.active !== false) || null;
+    const linha = oferta && Array.isArray(precos) ? precos.find((p) => p.offering_id === oferta.id) : null;
+    const centavos = linha && linha.price_active && Number(linha.amount_cents) > 0 ? Number(linha.amount_cents) : null;
+    const texto = String(oferta?.price_text || "").trim();
+    const textoCentavos = texto ? centavosDoTexto(texto) : null;
+    let bloqueio = "";
+    if (!podeSalvar || !Array.isArray(precos)) bloqueio = "O preço oficial só pode ser lido e salvo pelo Owner. Nada é alterado aqui.";
+    else if (dados.status !== "ativo") bloqueio = "Ative o serviço para definir o preço: o servidor só aceita preço em oferta ativa.";
+    return { modo, ofertaId: oferta?.id || "", centavos, texto, divergente: centavos != null && textoCentavos != null && textoCentavos !== centavos, bloqueio };
+  });
+}
+
+/* Apos o servico salvo: acha a oferta ativa de cada modalidade (ids novos so existem depois de gravar). */
+export function ofertaParaPreco(s, dados, modo) {
+  const id = dados.servicoId || definicoesDeAtendimento(s).find((d) => normalizarNome(d.title) === normalizarNome(dados.nome))?.id || "";
+  if (!id) return null;
+  return ofertasDe(s, id).find((o) => (o.mode || "presencial") === modo && o.active !== false) || null;
+}
+
+function renderizarCamposDePreco(d, s, precos, podeSalvar) {
+  const campos = camposDePreco(d, s, precos, podeSalvar);
+  if (!campos.length) return "";
+  const linha = (c) => {
+    const atual = c.centavos != null ? `Preço financeiro atual: <strong>${e(formatarReais(c.centavos))}</strong>` : "Preço financeiro: <strong>não definido</strong> (o cliente verá \"Valor ainda não definido\"; isso não significa gratuito)";
+    const texto = c.texto ? `<small class="${c.divergente ? "serv-aviso" : "op-muted"}" role="note"${c.divergente ? " data-serv-divergencia" : ""}>Texto antigo da oferta: "${e(c.texto)}". ${c.divergente ? "Difere do preço financeiro; o texto é só informativo e não é alterado." : "Só informativo."}</small>` : "";
+    if (c.bloqueio) return `<div class="serv-preco-campo" data-serv-preco-bloqueado="${e(c.modo)}"><span>Preço oficial (${e(MODOS[c.modo])}) — ${atual}</span><small class="op-muted">${e(c.bloqueio)}</small>${texto}</div>`;
+    return `<label class="serv-preco-campo" data-serv-preco-campo-rotulo="${e(c.modo)}">Preço oficial (${e(MODOS[c.modo])}) em R$
+      <input name="preco:${e(c.modo)}" data-serv-preco-campo="${e(c.modo)}" inputmode="decimal" autocomplete="off" placeholder="${c.centavos != null ? "" : "ex.: 150,00"}" value="${c.centavos != null ? e((c.centavos / 100).toFixed(2).replace(".", ",")) : ""}">
+      <small class="op-muted">${atual}. Em branco não altera. Não existe preço zero. Para retirar o valor, use Financeiro &gt; Preço do atendimento.</small>${texto}</label>`;
+  };
+  return `<fieldset class="serv-precos-form" data-serv-precos-form><legend>Preço oficial</legend>${campos.map(linha).join("")}
+    <small class="op-muted">Salvar o preço não habilita Pix nem cria cobrança.</small></fieldset>`;
+}
+
 const rotuloModalidades = (r) => (r.modalidades.length ? r.modalidades.map((m) => MODOS[m] || m).join(" e ") : "—");
 
 function renderizarPrecos(r, precos) {
@@ -266,7 +329,7 @@ function renderizarLinha(r, s, ocupado, precos) {
     </div></article>`;
 }
 
-function renderizarFormulario(d, s, erros, ocupado) {
+function renderizarFormulario(d, s, erros, ocupado, precos = null, podeSalvarPreco = false) {
   const pros = profissionaisAtivos(s);
   const duracoes = [...new Set([...DURATIONS, Number(d.duracao)].filter((n) => Number.isInteger(n) && n > 0))].sort((a, b) => a - b);
   return `<form class="serv-form" data-serv-form novalidate>
@@ -281,11 +344,12 @@ function renderizarFormulario(d, s, erros, ocupado) {
       <label class="serv-check"><input type="checkbox" name="fixo" ${d.fixo ? "checked" : ""}> Profissional fixo: o pedido já nasce com ele (marque só com um profissional escolhido). Sem isso, o Owner escolhe, entre os habilitados, ao agendar.</label>
     </fieldset>
     <label>Situação<select name="status"><option value="ativo" ${d.status === "ativo" ? "selected" : ""}>Ativo: aparece para o cliente</option><option value="inativo" ${d.status === "inativo" ? "selected" : ""}>Inativo: oculto, histórico preservado</option></select></label>
+    ${renderizarCamposDePreco(d, s, precos, podeSalvarPreco)}
     <div class="op-actions"><button type="button" class="op-button is-primary" data-serv-salvar ${ocupado ? "disabled" : ""}>${ocupado ? "Salvando…" : "Salvar serviço"}</button><button type="button" class="op-button" data-serv-cancelar ${ocupado ? "disabled" : ""}>Cancelar</button></div>
   </form>`;
 }
 
-export function renderizarServicos(s, { aberto = false, formulario = null, erros = [], mensagem = "", ocupado = false, precos = null } = {}) {
+export function renderizarServicos(s, { aberto = false, formulario = null, erros = [], mensagem = "", ocupado = false, precos = null, podeSalvarPreco = false } = {}) {
   const lista = servicosDeAtendimento(s);
   return `<details class="atend-secao" id="atend-servicos" data-servicos-secao${aberto || formulario ? " open" : ""}>
     <summary><span class="atend-secao-titulo">Serviços de atendimento</span><span class="atend-secao-conta">${lista.length}</span></summary>
@@ -293,16 +357,16 @@ export function renderizarServicos(s, { aberto = false, formulario = null, erros
       <p class="op-muted">Cadastre o que o cliente pode pedir. Só serviços ativos aparecem para o cliente; desativar não apaga consultas nem histórico.</p>
       <div class="op-actions"><button type="button" class="op-button is-primary" data-serv-novo ${ocupado ? "disabled" : ""}>Novo serviço</button></div>
       <p class="serv-mensagem" data-serv-mensagem role="status" aria-live="polite" tabindex="-1">${e(mensagem)}</p>
-      ${formulario ? renderizarFormulario(formulario, s, erros, ocupado) : ""}
+      ${formulario ? renderizarFormulario(formulario, s, erros, ocupado, precos, podeSalvarPreco) : ""}
       <div class="serv-lista">${lista.length ? lista.map((r) => renderizarLinha(r, s, ocupado, precos)).join("") : `<p class="op-muted">Nenhum serviço de atendimento cadastrado ainda.</p>`}</div>
     </div></details>`;
 }
 
-export function createServicosAtendimento({ root, operations, onSalvo = () => {}, carregarPrecos = null, converterOferta = null, confirmar = (texto) => (typeof globalThis.confirm === "function" ? globalThis.confirm(texto) : true) } = {}) {
+export function createServicosAtendimento({ root, operations, onSalvo = () => {}, carregarPrecos = null, salvarPreco = null, converterOferta = null, confirmar = (texto) => (typeof globalThis.confirm === "function" ? globalThis.confirm(texto) : true) } = {}) {
   if (!root || !operations) return null;
   const estado = { aberto: false, formulario: null, erros: [], mensagem: "", ocupado: false, precos: null };
   const s = () => operations.snapshot || {};
-  const desenhar = () => { root.innerHTML = renderizarServicos(s(), estado); };
+  const desenhar = () => { root.innerHTML = renderizarServicos(s(), { ...estado, podeSalvarPreco: typeof salvarPreco === "function" }); };
   /* Preço financeiro é só leitura e opcional: se a leitura falhar (ex.: conta que não é Owner), a lista segue sem os valores. */
   async function atualizarPrecos() {
     if (typeof carregarPrecos !== "function") return;
@@ -318,7 +382,41 @@ export function createServicosAtendimento({ root, operations, onSalvo = () => {}
     return {
       ...(estado.formulario || novoFormulario()), nome: v("nome"), descricao: v("descricao"), modalidade: v("modalidade"), duracao: Number(v("duracao")),
       profissionais: [...form.querySelectorAll("input[name='profissional']:checked")].map((i) => i.value), fixo: Boolean(f.fixo?.checked), status: v("status"),
+      /* So campos de preco editaveis (os bloqueados nem existem no formulario). */
+      precos: Object.fromEntries([...form.querySelectorAll("input[data-serv-preco-campo]")].filter((i) => i?.dataset?.servPrecoCampo).map((i) => [i.dataset.servPrecoCampo, String(i.value ?? "")])),
     };
+  }
+
+  /*
+   * Preco oficial, DEPOIS do servico salvo (as ofertas novas so tem id depois de gravar). Uma chamada por modalidade com valor
+   * digitado e diferente do atual; cada chamada e atomica no servidor. Falha de preco nunca desfaz o servico: a mensagem diz
+   * exatamente o que foi salvo e o que nao foi. Nada e chamado sem valor digitado, sem Owner ou com valor invalido.
+   */
+  async function aplicarPrecos(dados, sucesso) {
+    const pendentes = [];
+    for (const [modo, digitado] of Object.entries(dados.precos || {})) {
+      const r = validarPrecoDigitado(digitado);
+      if (r.vazio || r.erro || r.centavos == null) continue;
+      pendentes.push({ modo, centavos: r.centavos });
+    }
+    if (!pendentes.length || typeof salvarPreco !== "function") return;
+    const salvos = []; const falhas = []; const iguais = [];
+    for (const p of pendentes) {
+      const oferta = ofertaParaPreco(s(), dados, p.modo);
+      const rotulo = (MODOS[p.modo] || p.modo).toLowerCase();
+      if (!oferta) { falhas.push(`${rotulo}: oferta ativa não encontrada`); continue; }
+      const atual = (Array.isArray(estado.precos) ? estado.precos : []).find((x) => x.offering_id === oferta.id);
+      if (atual && atual.price_active && Number(atual.amount_cents) === p.centavos) { iguais.push(rotulo); continue; }
+      try { await salvarPreco(oferta.id, p.centavos); salvos.push(`${rotulo} ${formatarReais(p.centavos)}`); }
+      catch (causa) { falhas.push(`${rotulo}: ${String(causa?.message || "falha de conexão")}`); }
+    }
+    await atualizarPrecos();
+    const partes = [sucesso];
+    if (salvos.length) partes.push(`Preço oficial salvo (${salvos.join("; ")}).`);
+    if (iguais.length) partes.push(`Preço ${iguais.join(", ")} já era esse valor.`);
+    if (falhas.length) partes.push(`ATENÇÃO: o serviço foi salvo, mas o preço NÃO foi salvo (${falhas.join("; ")}). Abra o serviço em Editar e tente de novo.`);
+    estado.mensagem = partes.join(" ");
+    desenhar();
   }
 
   async function gravar(passos, sucesso, convertidas = []) {
@@ -392,7 +490,8 @@ export function createServicosAtendimento({ root, operations, onSalvo = () => {}
         }
         estado.ocupado = false;
       }
-      await gravar(montarPlanoServico(dados, s()), `Serviço "${String(dados.nome).trim()}" salvo${ativo ? ": já aparece para o cliente." : " como inativo: o cliente não o vê."}`, convertidas);
+      const salvou = await gravar(montarPlanoServico(dados, s()), `Serviço "${String(dados.nome).trim()}" salvo${ativo ? ": já aparece para o cliente." : " como inativo: o cliente não o vê."}`, convertidas);
+      if (salvou) await aplicarPrecos(dados, estado.mensagem);
     }
   }
   const alternarAberto = (evento) => { if (evento.target?.matches?.("[data-servicos-secao]")) estado.aberto = evento.target.open === true; };

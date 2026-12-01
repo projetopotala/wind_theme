@@ -1717,3 +1717,12 @@
   .mp-atendimento-form .mp-resumo-selecao dl { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .mp-atendimento-form .mp-resumo-selecao dd { margin-bottom: 8px; }
 }
+/* FIN-UX-01: servicos e valores oficiais (sem depender de horario aberto). */
+.mp-servicos-valores { margin: 0 0 18px; padding: 14px 16px; border-radius: 12px; background: var(--conta-papel-fundo); min-width: 0; }
+.mp-lista-servicos { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 10px; }
+.mp-servico-valor { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; min-width: 0; overflow-wrap: anywhere; }
+.mp-servico-valor[aria-current="true"] { box-shadow: -3px 0 0 var(--conta-ouro-texto); padding-left: 10px; }
+.mp-servico-valor[data-servico-disponivel="0"] { opacity: .85; }
+.mp-servico-preco { font-weight: 700; }
+.mp-servico-aviso { flex-basis: 100%; }
+@media (max-width: 520px) { .mp-servico-valor { flex-direction: column; flex-wrap: nowrap; } .mp-servico-aviso { flex-basis: auto; } }

@@ -97,7 +97,7 @@ test("reconciliador | token errado, ausente ou parecido: 401 sem tocar em nada; 
 /* ---------------- A) Sem id ---------------- */
 test("sem_id | achou exatamente uma com valor e referencia certos: vincula e recupera o QR; nunca cria", async () => {
   const m = montar({ conferir: [linha({ provider_payment_id: null, pix_ready: false, motivo: "sem_id" })], rotas: {
-    "GET /payments": { data: [cob()] }, "GET /payments/pay_1/pixQrCode": { encodedImage: "aW1n", payload: "000201", expirationDate: "2026-12-01 10:00:00" } } });
+    "GET /payments": { data: [cob()] }, "GET /payments/pay_1/pixQrCode": { encodedImage: "aW1n", payload: "000201", expirationDate: "2099-12-01 10:00:00" } } });
   const corpo = await (await m.chamar()).json();
   assert.deepEqual([corpo.vinculadas, corpo.qr_recuperados, corpo.erros], [1, 1, 0]);
   assert.deepEqual(m.registros.map((r) => [r[0], r[1], r[2] === null ? "sem-qr" : "com-qr"]), [[PAG, "pay_1", "sem-qr"], [PAG, "pay_1", "com-qr"]]);
@@ -144,7 +144,7 @@ test("sem_id | falha ao gravar o vinculo: erro contado e nada mais acontece", as
 
 /* ---------------- A) Sem QR e conferencia de status ---------------- */
 test("sem_qr | busca o QR da cobranca ja vinculada e grava; falha no QR nunca cancela", async () => {
-  const ok = montar({ conferir: [linha({ motivo: "sem_qr", pix_ready: false })], rotas: { "GET /payments/pay_1/pixQrCode": { encodedImage: "aW1n", payload: "000201", expirationDate: "2026-12-01 10:00:00" } } });
+  const ok = montar({ conferir: [linha({ motivo: "sem_qr", pix_ready: false })], rotas: { "GET /payments/pay_1/pixQrCode": { encodedImage: "aW1n", payload: "000201", expirationDate: "2099-12-01 10:00:00" } } });
   assert.equal((await (await ok.chamar()).json()).qr_recuperados, 1);
   const ruim = montar({ conferir: [linha({ motivo: "sem_qr", pix_ready: false })], rotas: { "GET /payments/pay_1/pixQrCode": new Error("timeout") } });
   const corpo = await (await ruim.chamar()).json();
@@ -283,7 +283,7 @@ test("garantia | em nenhum cenario ha POST /payments nem POST /customers (o reco
   const m = montar({
     conferir: [linha({ provider_payment_id: null, motivo: "sem_id" }), linha({ payment_id: "b", motivo: "sem_qr", pix_ready: false }), linha({ payment_id: "c" })],
     expirados: [expirado({ payment_id: "d" }), expirado({ payment_id: "e", provider_payment_id: null })],
-    rotas: { "GET /payments": { data: [] }, "GET /payments/pay_1": cob({ status: "RECEIVED" }), "GET /payments/pay_1/pixQrCode": { encodedImage: "x", payload: "y", expirationDate: "2026-12-01 10:00:00" }, "DELETE /payments/pay_1": { deleted: true } } });
+    rotas: { "GET /payments": { data: [] }, "GET /payments/pay_1": cob({ status: "RECEIVED" }), "GET /payments/pay_1/pixQrCode": { encodedImage: "x", payload: "y", expirationDate: "2099-12-01 10:00:00" }, "DELETE /payments/pay_1": { deleted: true } } });
   await m.chamar();
   assert.equal(m.fetches.some((f) => f.chave.startsWith("POST ")), false);
   assert.equal(m.fetches.every((f) => f.url.startsWith("https://api-sandbox.asaas.com/v3/") || f.url.startsWith("https://sandbox.asaas.com/api/v3/")), true, m.fetches.map((f) => f.url).join(","));
