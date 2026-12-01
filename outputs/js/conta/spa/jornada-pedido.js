@@ -22,6 +22,8 @@ const ROTULO_DO_ESTADO = Object.freeze({
 const PAGAMENTO_EM_ANDAMENTO = Object.freeze(["criando", "aguardando_pagamento", "em_processamento", "confirmado"]);
 const PAGAMENTO_COM_PROBLEMA = Object.freeze(["vencido", "cancelado", "estornado", "em_contestacao", "divergente"]);
 
+const STATUS_CONHECIDOS = Object.freeze(["recebida", "em_contato", "encerrada", "cancelada"]);
+
 const ESCAPES = Object.freeze({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" });
 const escapar = (valor) => String(valor ?? "").replace(/[&<>"']/g, (c) => ESCAPES[c]);
 
@@ -33,8 +35,8 @@ function temValor(opcao) {
 
 /* A etapa de pagamento só existe quando há contexto adequado: cobrança autorizada, linha de pagamento ou valor definido. */
 function pagamentoAplicavel({ pagamentoVisivel, pagamento, opcao }) {
-  if (pagamentoVisivel !== true) return false;
-  return Boolean(pagamento?.status) || temValor(opcao);
+  if (pagamento?.status) return true; /* linha de pagamento do próprio pedido é evidência de obrigação, mesmo com o painel oculto */
+  return pagamentoVisivel === true && temValor(opcao);
 }
 
 /**
@@ -57,6 +59,7 @@ export function jornadaDeAtendimento({ pedido, pagamento = null, opcao = null, p
   if (cancelado) horario = passo("horario", "Horário", "nao_se_aplica", "Pedido cancelado.");
   else if (encerradoSemHorario) horario = passo("horario", "Horário", "nao_se_aplica", "Pedido encerrado sem horário confirmado.");
   else if (horarioConfirmado) horario = passo("horario", "Horário", "feito", "Horário confirmado.");
+  else if (!STATUS_CONHECIDOS.includes(status)) horario = passo("horario", "Horário", "atual", "Situação do pedido em atualização.");
   else if (pedido.horarioId || pedido.inicio) horario = passo("horario", "Horário", "atual", "Horário escolhido. A equipe ainda vai confirmar.");
   else if (status === "em_contato") horario = passo("horario", "Horário", "atual", "A equipe está combinando o horário com você.");
   else horario = passo("horario", "Horário", "atual", "Aguardando a equipe indicar um horário. Não há agendamento automático.");
@@ -72,10 +75,12 @@ export function jornadaDeAtendimento({ pedido, pagamento = null, opcao = null, p
     else pagamentoPasso = passo("pagamento", "Pagamento", "bloqueado", "Disponível depois que o horário estiver reservado.");
   }
 
-  const acessoLiberado = horarioConfirmado && (!cobra || pago);
+  /* Só há "liberado" com evidência financeira positiva: sem contexto de pagamento não se presume gratuidade. */
+  const acessoLiberado = horarioConfirmado && cobra && pago;
   let liberacao;
   if (cancelado || encerradoSemHorario) liberacao = passo("liberacao", "Liberação", "nao_se_aplica", "Sem acesso a liberar.");
-  else if (acessoLiberado) liberacao = passo("liberacao", "Liberação", "feito", cobra ? "Atendimento liberado. Os detalhes estão na sua Agenda." : "Consulta confirmada. Os detalhes estão na sua Agenda.");
+  else if (acessoLiberado) liberacao = passo("liberacao", "Liberação", "feito", "Atendimento liberado. Os detalhes estão na sua Agenda.");
+  else if (horarioConfirmado && !cobra) liberacao = passo("liberacao", "Liberação", "pendente", "Consulta confirmada na Agenda. A confirmação financeira não é exibida aqui.");
   else liberacao = passo("liberacao", "Liberação", "bloqueado", cobra ? "Acontece depois do horário confirmado e do pagamento." : "Acontece depois da confirmação do horário.");
 
   const passos = [solicitacao, horario, ...(pagamentoPasso ? [pagamentoPasso] : []), liberacao];
@@ -83,7 +88,8 @@ export function jornadaDeAtendimento({ pedido, pagamento = null, opcao = null, p
   const resumo = cancelado ? "Pedido cancelado."
     : encerradoSemHorario ? "Pedido encerrado."
       : acessoLiberado ? "Tudo certo: atendimento liberado."
-        : atual ? atual.texto : "";
+        : horarioConfirmado && !cobra ? "Horário confirmado. Os detalhes estão na sua Agenda."
+          : atual ? atual.texto : "";
   return { passos, resumo, proximaAcao: atual?.id ?? "", acessoLiberado };
 }
 

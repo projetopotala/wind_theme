@@ -25,10 +25,27 @@ test("horário escolhido e pendente: continua aguardando a equipe", () => {
   assert.equal(j.acessoLiberado, false);
 });
 
-test("horário confirmado sem cobrança: consulta confirmada, sem etapa de pagamento", () => {
-  const j = jornadaDeAtendimento({ pedido: { ...base, status: "encerrada", reservaId: "r1", horarioId: "h1" } });
-  assert.deepEqual(estados(j), { solicitacao: "feito", horario: "feito", liberacao: "feito" });
-  assert.equal(j.acessoLiberado, true);
+test("horário confirmado sem evidência financeira: agenda confirmada, mas NÃO 'liberado' (ausência de contexto ≠ gratuito)", () => {
+  for (const entrada of [{}, { pagamentoVisivel: true }, { pagamentoVisivel: true, opcao: {} }]) {
+    const j = jornadaDeAtendimento({ pedido: { ...base, status: "encerrada", reservaId: "r1", horarioId: "h1" }, ...entrada });
+    assert.deepEqual(estados(j), { solicitacao: "feito", horario: "feito", liberacao: "pendente" });
+    assert.equal(j.acessoLiberado, false);
+    assert.doesNotMatch(renderizarJornada(j), /liberado|gratuit|pago/i);
+  }
+});
+
+test("linha de pagamento do pedido pesa mesmo com o contexto marcado como oculto", () => {
+  const j = jornadaDeAtendimento({ pedido: { ...base, status: "encerrada", reservaId: "r1" }, pagamento: { status: "aguardando_pagamento" }, pagamentoVisivel: false });
+  assert.equal(estados(j).pagamento, "atual");
+  assert.equal(j.acessoLiberado, false);
+});
+
+test("status de pedido desconhecido: mensagem conservadora, sem inferir horário nem acesso", () => {
+  const j = jornadaDeAtendimento({ pedido: { ...base, status: "algo_novo", reservaId: "r1" }, pagamento: { status: "recebido" }, ...visivel });
+  assert.equal(j.acessoLiberado, false);
+  assert.equal(estados(j).horario, "atual");
+  assert.match(j.passos[1].texto, /atualização/);
+  assert.doesNotMatch(renderizarJornada(j), /liberado/i);
 });
 
 test("com preço e sem horário reservado: pagamento bloqueado", () => {
