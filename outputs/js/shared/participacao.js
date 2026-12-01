@@ -10,7 +10,7 @@
  */
 import { classificarOrigem } from "../supabase/ambiente.js";
 
-export const TIPOS_DE_INTERESSE = Object.freeze(["curso", "experiencia-cultural", "retorno-recepcao"]);
+export const TIPOS_DE_INTERESSE = Object.freeze(["curso", "experiencia-cultural", "retorno-recepcao", "cadastro-profissional"]);
 
 let restPadrao = null;
 

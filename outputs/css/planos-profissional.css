@@ -1,0 +1,201 @@
+:root {
+  --cad-ivory: #f4ecdf;
+  --cad-paper: #fffaf3;
+  --cad-cacao: #3d291f;
+  --cad-ink: #2a211b;
+  --cad-muted: rgba(61, 41, 31, .72);
+  --cad-brass: #a57c3b;
+  --cad-line: rgba(61, 41, 31, .16);
+}
+
+body:has(.cad-page) { background: var(--cad-ivory); color: var(--cad-cacao); }
+
+.cad-page {
+  min-height: 100svh;
+  padding: clamp(112px, 14vw, 148px) clamp(20px, 5vw, 72px) 64px;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.cad-page h1,
+.cad-page h2,
+.cad-page h3 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-weight: 400; letter-spacing: -.03em; }
+
+.cad-hero { max-width: 42rem; margin-bottom: clamp(36px, 6vw, 64px); }
+.cad-kicker {
+  margin: 0 0 14px;
+  color: var(--cad-brass);
+  font-size: .68rem;
+  font-weight: 700;
+  letter-spacing: .22em;
+  text-transform: uppercase;
+}
+.cad-hero h1 { font-size: clamp(2.8rem, 6vw, 5.2rem); line-height: .9; }
+.cad-lead { max-width: 46ch; margin: 18px 0 0; color: var(--cad-muted); font-size: 1.05rem; line-height: 1.7; }
+.cad-hero-acoes { display: flex; flex-wrap: wrap; gap: 18px 28px; align-items: center; margin-top: 28px; }
+.cad-cta,
+.cad-enviar {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  padding: 14px 28px;
+  border: 1px solid var(--cad-ink);
+  border-radius: 999px;
+  color: var(--cad-paper);
+  background: var(--cad-ink);
+  font: 700 .72rem/1 Arial, Helvetica, sans-serif;
+  letter-spacing: .16em;
+  text-decoration: none;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.cad-cta:hover,
+.cad-enviar:hover { color: var(--cad-ink); background: transparent; }
+.cad-cta:focus-visible,
+.cad-enviar:focus-visible,
+.cad-plano:focus-within,
+.cad-campo input:focus-visible,
+.cad-campo select:focus-visible,
+.cad-campo textarea:focus-visible { outline: 2px solid var(--cad-brass); outline-offset: 3px; }
+.cad-enviar:disabled { cursor: wait; opacity: .6; }
+.cad-link {
+  color: inherit;
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+
+.cad-planos { margin: 0; padding: 0; border: 0; }
+.cad-planos > legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(2rem, 4vw, 3.2rem);
+  line-height: 1;
+}
+.cad-form legend { padding: 0; font-size: .78rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.cad-planos > p { max-width: 62ch; margin: 0 0 22px; color: var(--cad-muted); line-height: 1.6; }
+.cad-grade { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
+@media (min-width: 980px) { .cad-grade { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; } }
+
+.cad-plano {
+  position: relative;
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  height: 100%;
+  margin: 0;
+  padding: 22px 20px 18px;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: 18px;
+}
+.cad-plano::before {
+  height: 7px;
+  margin: -22px -20px 4px;
+  content: "";
+}
+.cad-plano h3 { max-width: 14ch; font-size: 1.85rem; line-height: 1.02; }
+.cad-plano-base { border-color: #8d735c; background: #fffaf3; }
+.cad-plano-base::before { background: #8d735c; }
+.cad-plano-vitrine {
+  border-color: #a57c3b;
+  background: #fff1d6;
+  box-shadow: 0 18px 40px rgba(165, 124, 59, .22);
+}
+.cad-plano-vitrine::before { background: #a57c3b; }
+.cad-plano-destaque {
+  border-color: #241911;
+  background: #3d291f;
+  color: #f4ecdf;
+  box-shadow: 0 24px 48px rgba(36, 25, 17, .32);
+}
+.cad-plano-destaque::before { background: #e2c27a; }
+.cad-plano:has(:checked) { outline: 3px solid #e2c27a; outline-offset: 4px; }
+.cad-apelido { margin: 4px 0 0; color: var(--cad-brass); font-size: .72rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+.cad-plano-destaque .cad-apelido { color: #e2c27a; }
+.cad-preco { margin: 0; font-family: Georgia, serif; font-size: 1.7rem; line-height: 1.15; }
+.cad-preco small { display: block; margin-top: 4px; color: var(--cad-muted); font-family: Arial, Helvetica, sans-serif; font-size: .78rem; font-weight: 400; line-height: 1.4; }
+.cad-plano-destaque .cad-preco small { color: rgba(244, 236, 223, .78); }
+.cad-plano ul,
+.cad-fora { margin: 0; padding: 0; list-style: none; }
+.cad-plano li { position: relative; padding-left: 16px; color: var(--cad-muted); font-size: .92rem; line-height: 1.45; }
+.cad-plano li + li { margin-top: 6px; }
+.cad-plano li::before { position: absolute; left: 0; content: "·"; color: var(--cad-brass); }
+.cad-plano-destaque li { color: rgba(244, 236, 223, .88); }
+.cad-plano-destaque li::before { color: #e2c27a; }
+.cad-onde { margin: auto 0 0; padding-top: 12px; border-top: 1px solid var(--cad-line); color: var(--cad-cacao); font-size: .92rem; line-height: 1.5; }
+.cad-plano-destaque .cad-onde { border-top-color: rgba(244, 236, 223, .28); color: #f4ecdf; }
+.cad-onde strong { display: block; margin-bottom: 4px; color: var(--cad-brass); font-size: .68rem; letter-spacing: .16em; text-transform: uppercase; }
+.cad-plano-destaque .cad-onde strong { color: #e2c27a; }
+.cad-escolher { display: block; cursor: pointer; }
+.cad-escolher input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.cad-escolher span {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  font: 700 .72rem/1 Arial, Helvetica, sans-serif;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+.cad-escolher .cad-escolher-on { display: none; }
+.cad-plano:has(:checked) .cad-escolher-off { display: none; }
+.cad-plano:has(:checked) .cad-escolher-on { display: flex; }
+.cad-plano-base .cad-escolher-off { border: 2px solid #3d291f; color: #3d291f; background: transparent; }
+.cad-plano-base .cad-escolher-on,
+.cad-plano-vitrine .cad-escolher-on { color: #fffaf3; background: #3d291f; }
+.cad-plano-vitrine .cad-escolher-off { color: #fffaf3; background: #a57c3b; }
+.cad-plano-destaque .cad-escolher-off { color: #2a211b; background: #e2c27a; }
+.cad-plano-destaque .cad-escolher-on { color: #3d291f; background: #fffaf3; }
+.cad-escolher:focus-within span { outline: 2px solid #e2c27a; outline-offset: 3px; }
+.cad-aviso { margin: 16px 0 0; color: var(--cad-muted); font-size: .9rem; }
+
+.cad-form {
+  display: grid;
+  gap: 18px;
+  max-width: 760px;
+  margin-top: clamp(40px, 7vw, 72px);
+}
+.cad-form h2 { font-size: clamp(2rem, 4vw, 3rem); }
+.cad-resumo { margin: 0; min-height: 1.4em; color: var(--cad-cacao); }
+.cad-grade-campos { display: grid; gap: 14px; }
+@media (min-width: 720px) { .cad-grade-campos { grid-template-columns: 1fr 1fr; } }
+.cad-campo { display: grid; gap: 6px; }
+.cad-campo-largo { grid-column: 1 / -1; }
+.cad-campo span { font-size: .78rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.cad-campo :is(input, select, textarea):not([type="radio"], [type="checkbox"]) {
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 14px;
+  border: 1px solid var(--cad-line);
+  border-radius: 12px;
+  color: var(--cad-ink);
+  background: var(--cad-paper);
+  font: 1rem/1.4 Arial, Helvetica, sans-serif;
+}
+.cad-form fieldset.cad-campo { margin: 0; padding: 12px 14px 8px; border: 1px solid var(--cad-line); border-radius: 12px; }
+.cad-campo textarea { min-height: 120px; resize: vertical; }
+.cad-opcoes { display: flex; flex-wrap: wrap; gap: 10px 18px; }
+.cad-opcoes label { display: inline-flex; gap: 8px; align-items: center; min-height: 44px; }
+.cad-nota { margin: 0; color: var(--cad-muted); font-size: .9rem; line-height: 1.5; }
+.cad-status { margin: 0; min-height: 1.4em; font-weight: 700; }
+.cad-status:empty { display: none; }
+.cad-rodape { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--cad-line); }
+.cad-rodape p { margin: 0; color: var(--cad-muted); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .cad-cta, .cad-enviar, .cad-plano { transition: color .2s ease, background .2s ease, border-color .2s ease, box-shadow .2s ease; }
+}
