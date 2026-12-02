@@ -1,0 +1,186 @@
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
+
+const DIR = new URL("../../supabase/migrations/", import.meta.url);
+const U = { OWNER: "00000000-0000-0000-0000-0000000000f1", CLIENT: "00000000-0000-0000-0000-0000000000a1", OTHER: "00000000-0000-0000-0000-0000000000b1" };
+const OFFER = "pay11-oferta"; const PROF = "pay11-prof";
+const db = new PGlite({ extensions: { pgcrypto } });
+await db.exec(`create role anon nologin; create role authenticated nologin; create role service_role nologin;
+create schema auth; create schema extensions; create schema storage;
+create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz default now(),deleted_at timestamptz,raw_user_meta_data jsonb default '{}'::jsonb);
+create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('test.uid',true),'')::uuid$$;
+create function auth.jwt() returns jsonb language sql stable as $$select '{}'::jsonb$$;
+create function auth.role() returns text language sql stable as $$select 'authenticated'$$;
+create table storage.buckets(id text primary key,name text,public boolean default false,file_size_limit bigint,allowed_mime_types text[]);
+create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text,name text,owner uuid,owner_id text,metadata jsonb);
+alter table storage.objects enable row level security; create function storage.foldername(name text) returns text[] language sql immutable as $$select string_to_array(name,'/')$$;
+alter default privileges in schema public grant all on tables to anon,authenticated,service_role;
+alter default privileges in schema public grant all on functions to anon,authenticated,service_role;
+alter default privileges in schema public grant all on sequences to anon,authenticated,service_role;`);
+for (const file of readdirSync(DIR).sort()) await db.exec(readFileSync(new URL(file, DIR), "utf8"));
+await db.exec("grant usage on schema public,auth to anon,authenticated,service_role; grant execute on function auth.uid() to anon,authenticated,service_role");
+for (const id of Object.values(U)) await db.query("insert into auth.users(id,email) values($1,$2)",[id,`${id.slice(-2)}@pay11.test`]);
+await db.query("insert into public.users(id,role,name,email,active) values($1,'owner','Owner','owner@pay11.test',true)",[U.OWNER]);
+after(async()=>db.close());
+async function as(uid,sql,p=[],role="authenticated"){await db.exec("savepoint q");try{await db.exec(`set local role ${role}`);await db.query("select set_config('test.uid',$1,true)",[uid]);const r=await db.query(sql,p);await db.exec("reset role; release savepoint q");return{ok:true,rows:r.rows};}catch(e){await db.exec("rollback to savepoint q; reset role");return{ok:false,code:e.code,message:String(e.message)};}}
+async function tx(fn){await db.exec("begin");try{return await fn();}finally{await db.exec("rollback");}}
+const OFFER2 = "ux04-oferta-b"; const PROF2 = "ux04-prof-b";
+async function seedBase() {
+  await db.query("insert into public.op_records(collection,id,document) values('profiles',$1,jsonb_build_object('display_name','Profissional A','active',true,'published',true,'roles',jsonb_build_array('professional'))),('profiles',$2,jsonb_build_object('display_name','Profissional B','active',true,'published',true,'roles',jsonb_build_array('professional')))", [PROF, PROF2]);
+  await db.query("insert into public.op_records(collection,id,document) values('activity_definitions','pay11-def',jsonb_build_object('id','pay11-def','kind','appointment','title','Atendimento'))");
+  await db.query("insert into public.op_records(collection,id,document) values('activity_offerings',$1::text,jsonb_build_object('title','Atendimento','definition_id','pay11-def','active',true,'published',true,'mode','online','professional_id',$2::text)),('activity_offerings',$3::text,jsonb_build_object('title','Outro','definition_id','pay11-def','active',true,'published',true,'mode','online','professional_id',$4::text))", [OFFER, PROF, OFFER2, PROF2]);
+  await db.query("insert into public.appointment_service_prices(offering_id,amount_cents,active) values($1,15000,true),($2,9000,true)", [OFFER, OFFER2]);
+}
+async function novoHorario(oferta = OFFER, prof = PROF, dias = 3) {
+  return (await db.query("insert into public.appointment_slots(offering_id,professional_profile_id,starts_at,ends_at,created_by) values($1,$2,now()+make_interval(days=>$3),now()+make_interval(days=>$3)+interval '1 hour',$4) returning id", [oferta, prof, dias, U.OWNER])).rows[0].id;
+}
+const K = () => crypto.randomUUID();
+async function reservar(uid, slot, chave = K()) { return as(uid, "select public.submit_appointment_slot_request($1,$2) v", [chave, slot]); }
+async function contexto(uid) { return (await as(uid, "select public.my_appointment_request_context() v")).rows[0].v; }
+async function politica(oferta = OFFER) { return as(U.OWNER, "select public.admin_set_pay_offering_policy($1,true,true)", [oferta]); }
+const ligar = () => db.exec("update public.pay_runtime_settings set charges_enabled=true");
+const binding = async (req) => (await as(U.CLIENT, "select public.pay_request_binding($1) v", [req], "service_role")).rows[0].v;
+const permitida = async (uid, req) => (await as(uid, "select public.pay_charge_allowed($1,$2) v", [uid, req], "service_role")).rows[0].v;
+
+test("reserva valida: horario publicado vira 'held' preso ao pedido e o contexto liga cliente, oferta, profissional, horario e valor oficial", () => tx(async () => {
+  await seedBase(); const slot = await novoHorario();
+  const r = await reservar(U.CLIENT, slot); assert.equal(r.ok, true, r.message);
+  const req = r.rows[0].v.id;
+  const s = (await db.query("select status, held_by_request_id from public.appointment_slots where id=$1", [slot])).rows[0];
+  assert.deepEqual([s.status, s.held_by_request_id], ["held", req]);
+  const c = (await contexto(U.CLIENT))[0];
+  assert.equal(c.request_id, req); assert.equal(c.offering_id, OFFER); assert.equal(c.professional_profile_id, PROF);
+  assert.equal(c.professional_name, "Profissional A"); assert.equal(c.amount_cents, 15000); assert.ok(c.starts_at);
+  assert.equal(c.stage, "aguardando_confirmacao"); assert.equal(c.prepayment_required, false);
+  assert.equal(JSON.stringify(c).includes("payment_id"), false);
+}));
+
+test("horario indisponivel, vencido e reserva duplicada: PT409 e nenhum segundo pedido", () => tx(async () => {
+  await seedBase(); const slot = await novoHorario(); const passado = await novoHorario(OFFER, PROF, 5);
+  await db.query("update public.appointment_slots set starts_at=now()-interval '2 hours', ends_at=now()-interval '1 hour' where id=$1", [passado]);
+  assert.equal((await reservar(U.CLIENT, slot)).ok, true);
+  const outro = await reservar(U.OTHER, slot); assert.equal(outro.ok, false); assert.equal(outro.code, "PT409");
+  assert.equal((await reservar(U.OTHER, passado)).code, "PT409");
+  assert.equal((await db.query("select count(*)::int n from public.appointment_requests where appointment_slot_id=$1", [slot])).rows[0].n, 1);
+  assert.deepEqual(await contexto(U.OTHER), []);
+}));
+
+test("reenvio idempotente devolve o mesmo pedido; chave reutilizada em outro horario e recusada", () => tx(async () => {
+  await seedBase(); const a = await novoHorario(); const b = await novoHorario(OFFER, PROF, 6); const chave = K();
+  const p1 = await reservar(U.CLIENT, a, chave); const p2 = await reservar(U.CLIENT, a, chave);
+  assert.equal(p2.rows[0].v.id, p1.rows[0].v.id); assert.equal(p2.rows[0].v.replayed, true);
+  assert.equal((await reservar(U.CLIENT, b, chave)).code, "PT409");
+  assert.equal((await db.query("select count(*)::int n from public.appointment_requests where requester_user_id=$1", [U.CLIENT])).rows[0].n, 1);
+}));
+
+test("dois clientes pelo mesmo horario (serializado: PGlite tem uma conexao so; a protecao real e FOR UPDATE + indice unico parcial)", () => tx(async () => {
+  await seedBase(); const slot = await novoHorario();
+  const [a, b] = [await reservar(U.CLIENT, slot), await reservar(U.OTHER, slot)];
+  assert.equal([a.ok, b.ok].filter(Boolean).length, 1);
+  await db.exec("savepoint dup");
+  await assert.rejects(db.query("insert into public.appointment_requests(idempotency_key,service,modality,requester_name,contact_type,contact,preferred_date,preferred_period,requester_user_id,offering_id,appointment_slot_id) values(gen_random_uuid(),'Atendimento','online','Cliente Teste','email','x@y.test',current_date+3,'tarde',$1,$2,$3)", [U.OTHER, OFFER, slot]), /unique|duplicate|uniq/i);
+  await db.exec("rollback to savepoint dup");
+}));
+
+test("pedido sem horario: etapa 'aguardando_horario', nenhuma cobranca possivel e nenhum horario e inventado", () => tx(async () => {
+  await seedBase(); await politica(); await ligar();
+  const r = await as(U.CLIENT, "select public.submit_authenticated_appointment_request($1,$2,'online',current_date+3,'tarde') v", [K(), OFFER]);
+  assert.equal(r.ok, true, r.message); const req = r.rows[0].v.id;
+  const c = (await contexto(U.CLIENT))[0]; assert.equal(c.stage, "aguardando_horario"); assert.equal(c.starts_at, null);
+  assert.equal(await binding(req), "sem_horario");
+  assert.equal(await permitida(U.CLIENT, req), false);
+  assert.equal((await db.query("select count(*)::int n from public.appointment_slots")).rows[0].n, 0);
+  assert.equal((await db.query("select count(*)::int n from public.appointment_payments")).rows[0].n, 0);
+}));
+
+test("pre-pagamento obrigatorio: sem trava global 'pagamento_indisponivel'; com trava e vinculo valido 'pagamento_disponivel'", () => tx(async () => {
+  await seedBase(); await politica(); const slot = await novoHorario(); const req = (await reservar(U.CLIENT, slot)).rows[0].v.id;
+  let c = (await contexto(U.CLIENT))[0]; assert.equal(c.prepayment_required, true); assert.equal(c.stage, "pagamento_indisponivel");
+  await ligar(); c = (await contexto(U.CLIENT))[0]; assert.equal(c.stage, "pagamento_disponivel");
+  assert.equal(await binding(req), "ok");
+}));
+
+test("oferta do horario diferente da do pedido: sem cobranca e etapa 'horario_indisponivel'", () => tx(async () => {
+  await seedBase(); await politica(); await ligar(); const slot = await novoHorario(); const req = (await reservar(U.CLIENT, slot)).rows[0].v.id;
+  await db.query("update public.appointment_slots set offering_id=$1, professional_profile_id=$2 where id=$3", [OFFER2, PROF2, slot]);
+  assert.equal(await binding(req), "oferta_diferente");
+  assert.equal(await permitida(U.CLIENT, req), false);
+  const c = (await contexto(U.CLIENT))[0]; assert.equal(c.stage, "horario_indisponivel"); assert.equal(c.reason, "oferta_diferente");
+  const p = await as(U.CLIENT, "select public.pay_prepare_appointment_payment($1,$2,$3) v", [U.CLIENT, req, K()], "service_role");
+  assert.equal(p.ok, false); assert.equal(p.code, "PT503");
+}));
+
+test("profissional diferente ou sem autorizacao vigente no momento da cobranca bloqueia", () => tx(async () => {
+  await seedBase(); await politica(); await ligar(); const slot = await novoHorario(); const req = (await reservar(U.CLIENT, slot)).rows[0].v.id;
+  await db.query("update public.appointment_requests set professional_profile_id=$1 where id=$2", [PROF2, req]);
+  assert.equal(await binding(req), "profissional_diferente");
+  await db.query("update public.appointment_requests set professional_profile_id=null where id=$1", [req]);
+  assert.equal(await binding(req), "ok");
+  await db.query("update public.op_records set document=document||'{\"published\":false}'::jsonb where collection='profiles' and id=$1", [PROF]);
+  assert.equal(await binding(req), "profissional_nao_autorizado");
+  assert.equal(await permitida(U.CLIENT, req), false);
+}));
+
+test("oferta sem preco oficial ativo: nao ha cobranca e o contexto nao inventa valor", () => tx(async () => {
+  await seedBase(); await politica(); await ligar(); const slot = await novoHorario(); const req = (await reservar(U.CLIENT, slot)).rows[0].v.id;
+  await db.query("update public.appointment_service_prices set active=false where offering_id=$1", [OFFER]);
+  assert.equal(await binding(req), "sem_preco");
+  const c = (await contexto(U.CLIENT))[0]; assert.equal(c.amount_cents, null); assert.equal(c.stage, "horario_indisponivel");
+}));
+
+test("valor vem so do banco: a cobranca usa o preco oficial vigente e nao aceita valor externo", () => tx(async () => {
+  await seedBase(); await politica(); await ligar(); const slot = await novoHorario(); const req = (await reservar(U.CLIENT, slot)).rows[0].v.id;
+  const manipulado = await as(U.CLIENT, "select public.pay_prepare_appointment_payment($1,$2,$3,30,99) v", [U.CLIENT, req, K()], "service_role");
+  assert.equal(manipulado.ok, false);
+  const p = await as(U.CLIENT, "select public.pay_prepare_appointment_payment($1,$2,$3) v", [U.CLIENT, req, K()], "service_role");
+  assert.equal(p.ok, true, p.message); assert.equal(p.rows[0].v.amount_cents ?? p.rows[0].v.amount, 15000);
+  assert.equal((await contexto(U.CLIENT))[0].stage, "aguardando_pagamento");
+}));
+
+test("outro cliente nao autorizado: sem contexto, sem cobranca", () => tx(async () => {
+  await seedBase(); await politica(); await ligar(); const slot = await novoHorario(); const req = (await reservar(U.CLIENT, slot)).rows[0].v.id;
+  assert.deepEqual(await contexto(U.OTHER), []);
+  assert.equal(await permitida(U.OTHER, req), false);
+  assert.equal((await as(U.OTHER, "select public.pay_prepare_appointment_payment($1,$2,$3) v", [U.OTHER, req, K()], "service_role")).ok, false);
+}));
+
+test("oferta sem politica ou sem preco (legado/gratuita): sem exigencia nova e contrato de list_my_appointment_requests intacto", () => tx(async () => {
+  await seedBase(); const slot = await novoHorario(); await reservar(U.CLIENT, slot);
+  await db.query("update public.appointment_service_prices set active=false where offering_id=$1", [OFFER]);
+  const c = (await contexto(U.CLIENT))[0]; assert.equal(c.stage, "aguardando_confirmacao"); assert.equal(c.reason, null);
+  const lista = (await as(U.CLIENT, "select public.list_my_appointment_requests() v")).rows[0].v;
+  assert.equal(lista.length, 1); assert.equal(lista[0].offering_id, undefined);
+}));
+
+test("varredura de reserva sem cobranca: inerte com trava desligada; libera so 'recebida' antiga, sem cobranca, criada depois da politica", () => tx(async () => {
+  await seedBase(); await politica();
+  const s = [await novoHorario(), await novoHorario(OFFER, PROF, 4), await novoHorario(OFFER, PROF, 5), await novoHorario(OFFER, PROF, 6)];
+  const r1 = (await reservar(U.CLIENT, s[0])).rows[0].v.id; const r2 = (await reservar(U.OTHER, s[1])).rows[0].v.id;
+  const r3 = (await reservar(U.CLIENT, s[2])).rows[0].v.id; const r4 = (await reservar(U.OTHER, s[3])).rows[0].v.id;
+  await db.query("update public.pay_offering_policies set updated_at=now()-interval '10 days'");
+  await db.query("update public.appointment_requests set created_at=now()-interval '2 days' where id in ($1,$2,$3)", [r1, r2, r3]);
+  await db.query("update public.appointment_requests set status='em_contato' where id=$1", [r3]);
+  const varrer = async () => (await as(U.OWNER, "select public.pay_release_unpaid_prepayment_holds() v", [], "service_role")).rows[0].v;
+  assert.equal(await varrer(), 0);
+  await ligar();
+  await db.query("insert into public.appointment_payments(request_id,client_id,offering_id,idempotency_key,external_reference,amount_cents,due_date,hold_expires_at) values($1,$2,$3,gen_random_uuid(),'appointment:ux04',15000,current_date+1,now()+interval '1 hour')", [r2, U.OTHER, OFFER]);
+  assert.equal(await varrer(), 1);
+  const st = async (id) => (await db.query("select status from public.appointment_requests where id=$1", [id])).rows[0].status;
+  assert.deepEqual([await st(r1), await st(r2), await st(r3), await st(r4)], ["cancelada", "recebida", "em_contato", "recebida"]);
+  assert.equal((await db.query("select status from public.appointment_slots where id=$1", [s[0]])).rows[0].status, "available");
+  assert.equal((await db.query("select status from public.appointment_slots where id=$1", [s[1]])).rows[0].status, "held");
+  assert.equal(await varrer(), 0);
+  await db.query("update public.pay_offering_policies set updated_at=now()");
+  await db.query("update public.appointment_requests set created_at=now()-interval '3 days' where id=$1", [r4]);
+  assert.equal(await varrer(), 0);
+}));
+
+test("privilegios: binding e varredura nao sao chamaveis por authenticated; anon nao le o contexto", () => tx(async () => {
+  await seedBase(); const slot = await novoHorario(); const req = (await reservar(U.CLIENT, slot)).rows[0].v.id;
+  assert.equal((await as(U.CLIENT, "select public.pay_request_binding($1)", [req])).code, "42501");
+  assert.equal((await as(U.CLIENT, "select public.pay_release_unpaid_prepayment_holds()")).code, "42501");
+  assert.equal((await as(U.CLIENT, "select public.my_appointment_request_context()", [], "anon")).code, "42501");
+}));

@@ -40,6 +40,7 @@ import { PAGAMENTOS_PIX_ATIVO, PAGAMENTOS_PIX_INFORMATIVO, SUPORTE_PILOTO_PIX } 
 import { erroDaUrl } from "../confirmar-conta.js";
 import { lerArtigosPublicados } from "../../blog/artigos-publicados.js";
 import { abrirPixDemonstrativo, fecharPixDemonstrativo } from "../pagamentos/pix-demonstracao.js";
+import { comVinculo } from "./vinculo-pedido.js";
 
 /*
  * LINK DE ACESSO QUE NÃO VALEU.
@@ -129,6 +130,10 @@ export async function montarMeuPotala({ documento = document, janela = window } 
       .then((lista) => ({ nome: "opcoesPagamentoPix", lista }))
       // A Preview pode anteceder PAY-11: falha fechada, sem liberar qualquer botao.
       .catch(() => ({ nome: "opcoesPagamentoPix", lista: [] })));
+    /* PAG-UX-04: vinculo pedido-horario-valor vindo do banco. Preview anterior a migration: lista vazia, sem degradar o resto. */
+    if (APPOINTMENT_REQUESTS_ENABLED) leituras.push(sessao.contextoPedidos()
+      .then((lista) => ({ nome: "contextoPedidos", lista }))
+      .catch(() => ({ nome: "contextoPedidos", lista: [] })));
     /* Ler pagamentos proprios nao cria cobranca. No piloto, preserva o QR de uma cobranca ja criada apos reload/revogacao. */
     if ((PAGAMENTOS_PIX_ATIVO || PAGAMENTOS_PIX_INFORMATIVO || SUPORTE_PILOTO_PIX) && APPOINTMENT_REQUESTS_ENABLED) leituras.push(sessao.pagamentosPix()
       .then((lista) => ({ nome: "pagamentosPix", lista }))
@@ -161,6 +166,7 @@ export async function montarMeuPotala({ documento = document, janela = window } 
         dados.pagamentosPix ||= [];
         dados.pilotosPix ||= [];
         dados.opcoesPagamentoPix ||= [];
+        dados.contextoPedidos ||= [];
         dados.falhas = respostas.filter((resposta) => resposta.erro).map((resposta) => resposta.nome);
         dono = usuarioId;
         return dados;
@@ -293,7 +299,7 @@ export async function montarMeuPotala({ documento = document, janela = window } 
     const opcoesPix = Object.fromEntries((dados.opcoesPagamentoPix || []).filter((item) => item?.request_id).map((item) => [item.request_id, item]));
     const pedidosOperacionais = Object.values(opcoesPix).filter((item) => item.mode === "normal" && item.charge_allowed === true).map((item) => item.request_id);
     const temPagamentoPiloto = (dados.pagamentosPix || []).length > 0;
-    const contexto = { ...dados, estado: atual, agora: new Date(), parametros: new URLSearchParams(janela.location.search), atendimentoDisponivel: APPOINTMENT_REQUESTS_ENABLED,
+    const contexto = { ...dados, atendimentos: comVinculo(dados.atendimentos, dados.contextoPedidos), estado: atual, agora: new Date(), parametros: new URLSearchParams(janela.location.search), atendimentoDisponivel: APPOINTMENT_REQUESTS_ENABLED,
       pagamentosPix: PAGAMENTOS_PIX_ATIVO ? { ativo: true, porPedido: pagamentosPorPedido(dados.pagamentosPix), resultados: resultadosPix }
         : (pedidosPiloto.length || pedidosOperacionais.length || temPagamentoPiloto || Object.keys(opcoesPix).length) ? { ativo: false, pedidosAutorizados: [...pedidosPiloto, ...pedidosOperacionais], opcoes: opcoesPix, porPedido: pagamentosPorPedido(dados.pagamentosPix), resultados: resultadosPix }
           : PAGAMENTOS_PIX_INFORMATIVO ? { ativo: false, informativo: true, leituraFalhou: dados.falhas.includes("pagamentosPix"), porPedido: pagamentosPorPedido(dados.pagamentosPix) } : null };
