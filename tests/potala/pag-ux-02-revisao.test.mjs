@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vista from "../../outputs/js/conta/spa/vistas/atendimentos.js";
 import {
-  PROXIMOS_PASSOS_COM_HORARIO, PROXIMOS_PASSOS_SEM_HORARIO, ROTULO_CONFIRMAR, ROTULO_REVISAR, SEM_HORARIO_DEFINIDO,
-  SEM_PROFISSIONAL_DEFINIDO, VALOR_NAO_DEFINIDO, diaLegivel, emRevisao, entrarNaRevisao, htmlDasLinhas, linhasDaRevisaoSemHorario, sairDaRevisao,
+  JANELA_CONFIRMACAO_MS, PROXIMOS_PASSOS_COM_HORARIO, PROXIMOS_PASSOS_SEM_HORARIO, ROTULO_CONFIRMAR, ROTULO_REVISAR, SEM_HORARIO_DEFINIDO,
+  SEM_PROFISSIONAL_DEFINIDO, VALOR_NAO_DEFINIDO, confirmacaoMuitoRapida, diaLegivel, emRevisao, entrarNaRevisao, htmlDasLinhas, linhasDaRevisaoSemHorario, sairDaRevisao,
 } from "../../outputs/js/conta/spa/revisao-solicitacao.js";
 import { TEXTO_PRECO_INDEFINIDO, estadoDaSelecao, montarSelecao } from "../../outputs/js/conta/spa/selecao-atendimento.js";
 
@@ -189,4 +189,56 @@ test("compatível com a linha do tempo da PR #139 e com o Pix demonstrativo", ()
   assert.match(html, /data-demo-selecao/);
   assert.match(html, /Visualizar pagamento Pix/);
   assert.match(html, /data-form="atendimento"/);
+});
+
+/* ---- Regressões achadas na homologação com os handlers REAIS do app.js (Chrome + backend simulado) ---- */
+const APP = readFileSync(new URL("../../outputs/js/conta/spa/app.js", import.meta.url), "utf8");
+
+test("regressão: confirmar logo após abrir a revisão é ignorado (duplo clique em 'Revisar' não envia o pedido)", () => {
+  const { form } = formularioFalso();
+  assert.equal(confirmacaoMuitoRapida(form, 5_000), false, "fora da revisão não há o que proteger");
+  assert.equal(entrarNaRevisao(form, null, 10_000), true);
+  assert.equal(confirmacaoMuitoRapida(form, 10_000), true);
+  assert.equal(confirmacaoMuitoRapida(form, 10_000 + JANELA_CONFIRMACAO_MS - 1), true);
+  assert.equal(confirmacaoMuitoRapida(form, 10_000 + JANELA_CONFIRMACAO_MS), false, "depois da janela, confirmar funciona");
+  assert.ok(JANELA_CONFIRMACAO_MS >= 500 && JANELA_CONFIRMACAO_MS <= 1000, "janela curta: não atrapalha quem leu o resumo");
+  sairDaRevisao(form);
+  assert.equal(confirmacaoMuitoRapida(form, 10_001), false, "voltar zera a proteção");
+  for (const [ramo, abertura] of [["semHorario", /entrarNaRevisao\(semHorario, linhasDaRevisaoSemHorario\([\s\S]*?\}\), Date\.now\(\)\)/], ["pedido", /entrarNaRevisao\(pedido, null, Date\.now\(\)\)/]]) {
+    const posRevisao = APP.lastIndexOf(`if (!emRevisao(${ramo}))`, APP.indexOf(ramo === "semHorario" ? "sessao.solicitarAtendimento(" : "sessao.solicitarHorarioAtendimento("));
+    const posGravar = APP.indexOf(ramo === "semHorario" ? "sessao.solicitarAtendimento(" : "sessao.solicitarHorarioAtendimento(");
+    const trecho = APP.slice(posRevisao, posGravar);
+    assert.match(trecho, abertura, `${ramo}: a abertura da revisão carimba a hora`);
+    const rapido = trecho.indexOf(`confirmacaoMuitoRapida(${ramo}, Date.now())) return;`);
+    assert.ok(rapido > 0, `${ramo}: confirmação imediata é ignorada`);
+    assert.ok(rapido < trecho.indexOf('aria-busy") === "true"'), `${ramo}: a proteção vem antes de qualquer envio`);
+  }
+});
+
+test("regressão: o formulário sem horário também invalida a revisão e a chave de idempotência ao mudar um campo", () => {
+  const ini = APP.indexOf("const aoMudarPreferencia");
+  const trecho = APP.slice(ini, APP.indexOf("const aoEnviar", ini));
+  const ramoB = trecho.slice(trecho.indexOf("[data-form='atendimento-sem-horario']"));
+  assert.ok(trecho.includes("[data-form='atendimento-sem-horario']"), "o ramo do formulário sem horário existe");
+  assert.match(ramoB, /delete \w+\.dataset\.idempotencia/, "dados novos não reutilizam a chave do pedido anterior");
+  assert.match(ramoB, /sairDaRevisao\(\w+, \{ focar: false \}\)/, "resumo antigo é descartado");
+});
+
+test("regressão (visual): só o VALOR é destacado e o resumo usa colunas que nunca esmagam o texto", () => {
+  const css = readFileSync(new URL("../../outputs/css/conta.css", import.meta.url), "utf8");
+  const bloco = css.slice(css.indexOf("PAG-UX-02 | Revisão antes de confirmar"));
+  assert.ok(bloco.length > 100, "bloco PAG-UX-02 do CSS existe");
+  /* cada <dd> é o único do seu <div>: dd:last-of-type casaria com todas as linhas e nada ficaria em destaque */
+  assert.doesNotMatch(bloco, /dd:last-of-type/);
+  assert.match(bloco, /\.mp-resumo-selecao dl > div:last-child dd \{[^}]*font-weight: 700/);
+  assert.match(bloco, /\.mp-resumo-selecao dl \{ grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 200px\), 1fr\)\)/);
+  assert.match(bloco, /\.mp-resumo-selecao \.mp-botao \{[^}]*max-width: 100%[^}]*white-space: normal/);
+});
+
+test("regressão: o serviço do resumo (sem horário) vem de data-servico — sem modalidade nem preço do rótulo", () => {
+  const form = render({ horariosAtendimento: [] }).match(/<form[^>]*data-form="atendimento-sem-horario"[\s\S]*?<\/form>/)[0];
+  assert.match(form, /value="of-ana"[^>]*data-servico="Meditação"/);
+  assert.match(form, /value="of-bruno"[^>]*data-servico="Reiki"/);
+  assert.match(APP, /opcao\.dataset\.servico/);
+  assert.doesNotMatch(APP, /String\(opcao\.textContent \|\| ""\)\.replace/, "o rótulo (com preço) não é mais a fonte do nome do serviço");
 });

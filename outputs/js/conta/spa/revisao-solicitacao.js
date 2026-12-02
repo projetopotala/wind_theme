@@ -50,15 +50,26 @@ export function htmlDasLinhas(linhas) {
 
 export const emRevisao = (form) => form?.dataset?.etapa === "revisao";
 
+/* Janela (ms) logo apos abrir a revisao em que um "confirmar" e ignorado: um duplo clique em "Revisar" nao pode enviar o pedido. */
+export const JANELA_CONFIRMACAO_MS = 700;
+
+/* `agora` (em milissegundos) vem de quem chama: este modulo nao le o relogio. */
+export function confirmacaoMuitoRapida(form, agora) {
+  if (!emRevisao(form)) return false;
+  const abertaEm = Number(form.dataset.revisaoEm);
+  return Number.isFinite(abertaEm) && agora - abertaEm < JANELA_CONFIRMACAO_MS;
+}
+
 function rotuloDoEnvio(form, texto) {
   const botao = form.querySelector("[type='submit']");
   if (botao) botao.textContent = texto;
 }
 
 /* Entra na etapa de revisão: esconde os campos, mostra o resumo, "Voltar" e o botão de confirmar. Não envia nada. */
-export function entrarNaRevisao(form, linhas = null) {
+export function entrarNaRevisao(form, linhas = null, agora = 0) {
   if (!form || emRevisao(form)) return false;
   form.dataset.etapa = "revisao";
+  form.dataset.revisaoEm = String(agora);
   /* Só esconde (e depois restaura) o que estava visível: etapas já escondidas pela seleção continuam como estavam. */
   for (const item of form.querySelectorAll("[data-oculta-na-revisao]")) {
     if (item.hidden) continue;
@@ -79,6 +90,7 @@ export function entrarNaRevisao(form, linhas = null) {
 export function sairDaRevisao(form, { focar = true } = {}) {
   if (!form || !emRevisao(form)) return false;
   delete form.dataset.etapa;
+  delete form.dataset.revisaoEm;
   for (const item of form.querySelectorAll("[data-oculta-na-revisao]")) {
     if (item.dataset.revisaoOcultou !== "1") continue;
     item.hidden = false;

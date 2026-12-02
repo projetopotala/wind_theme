@@ -298,7 +298,7 @@ function formularioSemHorario(opcoes, temHorarios, ofertaEscolhida, agora, semPr
     <label data-oculta-na-revisao>Serviço
       <select name="ofertaId" required>
         <option value="">Escolha o serviço</option>
-        ${opcoes.map((item) => `<option value="${e(item.id)}" data-modalidade="${item.modality === "online" ? "online" : "presencial"}" data-valor="${e(valorDe(item.id) || VALOR_NAO_DEFINIDO)}"${item.id === ofertaEscolhida ? " selected" : ""}>${e(item.service)} · ${item.modality === "online" ? "Online" : "Presencial"}${valorDe(item.id) ? ` · ${e(valorDe(item.id))}` : ""}</option>`).join("")}
+        ${opcoes.map((item) => `<option value="${e(item.id)}" data-modalidade="${item.modality === "online" ? "online" : "presencial"}" data-servico="${e(item.service)}" data-valor="${e(valorDe(item.id) || VALOR_NAO_DEFINIDO)}"${item.id === ofertaEscolhida ? " selected" : ""}>${e(item.service)} · ${item.modality === "online" ? "Online" : "Presencial"}${valorDe(item.id) ? ` · ${e(valorDe(item.id))}` : ""}</option>`).join("")}
       </select>
     </label>
     <label data-oculta-na-revisao>Dia de preferência
