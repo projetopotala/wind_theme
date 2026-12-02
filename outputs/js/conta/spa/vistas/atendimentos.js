@@ -141,6 +141,9 @@ const ESTADOS_DA_CONSULTA = Object.freeze({
   closed: "Sala encerrada",
   cancelled: "Cancelada",
   not_confirmed: "Aguardando confirmação",
+  /* PAG-SEC-01: consulta confirmada cujo pré-pagamento ainda não vale. Fica fora de PROXIMAS de propósito: o banco devolve este
+     estado antes de olhar o horário, então ele não diz se a consulta é futura. Sem o rótulo cairia em "Consulta". */
+  payment_required: "Aguardando pagamento",
 });
 
 function horaLegivel(valor) {

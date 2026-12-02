@@ -106,6 +106,16 @@ test("fora da janela a tela não oferece a sala", () => {
   assert.doesNotMatch(html, /sala-atendimento/);
 });
 
+test("PAG-SEC-01: consulta com pré-pagamento pendente aparece como 'Aguardando pagamento', sem link de sala e sem virar 'próxima'", () => {
+  const base = { id: PEDIDO_MEU, servico: "X", modalidade: "online", estado: "payment_required", inicio: "2026-11-06T13:00:00Z", abre: "2026-11-06T12:45:00Z", fecha: "2026-11-06T14:15:00Z" };
+  assert.equal(acessoDaConsultaProfissional(base), "");
+  const html = atendimentos.renderizar({ agendaProfissional: [base] });
+  assert.match(html, /Aguardando pagamento/);
+  assert.doesNotMatch(html, />Consulta</);
+  assert.doesNotMatch(html, /sala-atendimento/);
+  assert.match(html, /Nenhuma consulta futura atribuída a você/);
+});
+
 test("quem atende e também é cliente vê as duas partes; cliente comum continua igual", () => {
   const pedidoDeCliente = { id: PEDIDO_COMO_CLIENTE, servico: "Acupuntura", modalidade: "online", status: "recebida", dataPreferida: "2026-11-20", periodoPreferido: "manha" };
   const ambos = atendimentos.renderizar({ atendimentos: [pedidoDeCliente], agendaProfissional: [{ id: PEDIDO_MEU, servico: "X", modalidade: "online", estado: "too_early", inicio: "2026-11-06T13:00:00Z", abre: "2026-11-06T12:45:00Z" }], atendimentoDisponivel: true });

@@ -17,6 +17,8 @@ export const ERROS_DA_CONFIRMACAO = Object.freeze({
   PT409: ["APPOINTMENT_CONFLICT", "A solicitação ou a agenda mudou. Recarregue antes de confirmar."],
   /* Conflito de profissional/sala vindo do gatilho da agenda (guarda_da_operacao). */
   "23P01": ["APPOINTMENT_OVERLAP", "Conflito de agenda: o profissional (ou a sala) já tem outro horário nesse período. Escolha outro horário."],
+  /* Pré-pagamento exigido pela política da oferta (PAG-SEC-01); o motivo charges_disabled vem em hint e tem mensagem própria abaixo. */
+  PT402: ["APPOINTMENT_PAYMENT_REQUIRED", "Este atendimento exige pagamento recebido antes da confirmação."],
   PT422: ["APPOINTMENT_CLIENT_LINK", "O cadastro operacional do solicitante precisa ser revisado antes da confirmação."],
   42501: ["APPOINTMENT_FORBIDDEN", "Seu acesso não permite confirmar reservas."],
   P0002: ["APPOINTMENT_MISSING", "Esta solicitação não está mais acessível. Recarregue a lista."],
@@ -33,6 +35,9 @@ export function traduzirErroDaConfirmacao(error) {
   const bruto = error?.code == null ? "" : String(error.code);
   if (SESSAO_EXPIRADA.has(bruto) || error?.status === 401) {
     return Object.assign(new Error("Sua sessão expirou. Entre novamente para confirmar."), { code: "APPOINTMENT_SESSION" });
+  }
+  if (bruto === "PT402" && error?.hint === "charges_disabled") {
+    return Object.assign(new Error("Esta oferta exige pagamento antecipado, mas os pagamentos ainda não estão ativos. A reserva não foi confirmada: ative os pagamentos ou revise a política da oferta (somente o Owner)."), { code: "APPOINTMENT_CHARGES_DISABLED" });
   }
   const conhecido = Object.prototype.hasOwnProperty.call(ERROS_DA_CONFIRMACAO, bruto)
     ? ERROS_DA_CONFIRMACAO[bruto] : null;
