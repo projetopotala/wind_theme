@@ -4,6 +4,7 @@ import { aulasDoProfessor as secaoAulasDoProfessor } from "./aulas-do-professor.
 import { atributosPixDemonstrativo, painelPixDemonstrativo } from "../../pagamentos/pix-demonstracao.js";
 import { caminhoDaSala } from "../../../sala/estado-sala.js";
 import { jornadaDeAtendimento, renderizarJornada } from "../jornada-pedido.js";
+import { PROXIMOS_PASSOS_COM_HORARIO, PROXIMOS_PASSOS_SEM_HORARIO, ROTULO_REVISAR, VALOR_NAO_DEFINIDO } from "../revisao-solicitacao.js";
 import { painelPix, painelPixInformativo } from "../../pagamentos/painel-pix.js";
 import { SEM_NOME, TEXTO_SERVICO_INDISPONIVEL, catalogoDeServicos, duracaoLegivel, estadoDaSelecao, horarioInicialDaOferta, montarSelecao, ofertasParaPedidoSemHorario, precoLegivel, quandoLegivel } from "../selecao-atendimento.js";
 
@@ -221,33 +222,38 @@ function formularioHorario(opcoes, horarios, ofertaEscolhida = null, selecao = n
   const resumo = inicial.resumo;
   const linha = (rotulo, chave) => `<div><dt>${rotulo}</dt><dd data-resumo="${chave}">${resumo ? e(resumo[chave]) : ""}</dd></div>`;
   return `<form class="mp-form mp-atendimento-form" data-form="atendimento" data-selecao="${e(JSON.stringify(ofertas))}" novalidate>
-    ${aviso}
-    <fieldset class="mp-passo" data-passo="atendimento">
+    ${aviso.replace("<p ", "<p data-oculta-na-revisao ")}
+    <fieldset class="mp-passo" data-passo="atendimento" data-oculta-na-revisao>
       <legend><span class="mp-passo-numero">1</span> Atendimento</legend>
       <select name="ofertaId" data-selecao-campo="oferta" aria-label="Atendimento" required>
         <option value=""${inicial.oferta ? "" : " selected"}>Escolha o atendimento</option>
         ${ofertas.map((oferta) => `<option value="${e(oferta.id)}"${inicial.oferta?.id === oferta.id ? " selected" : ""}>${e(oferta.servico)} · ${oferta.modalidade === "online" ? "Online" : "Presencial"}${oferta.preco ? ` · ${e(precoLegivel(oferta.preco.centavos))}` : ""}</option>`).join("")}
       </select>
     </fieldset>
-    <fieldset class="mp-passo" data-passo="profissional"${inicial.oferta ? "" : " hidden"}>
+    <fieldset class="mp-passo" data-passo="profissional" data-oculta-na-revisao${inicial.oferta ? "" : " hidden"}>
       <legend><span class="mp-passo-numero">2</span> Profissional</legend>
       ${grupos}
     </fieldset>
-    <fieldset class="mp-passo" data-passo="horario"${inicial.profissional ? "" : " hidden"}>
+    <fieldset class="mp-passo" data-passo="horario" data-oculta-na-revisao${inicial.profissional ? "" : " hidden"}>
       <legend><span class="mp-passo-numero">3</span> Horário</legend>
       <select name="horarioId" data-selecao-campo="horario" aria-label="Horário disponível" required>
         <option value=""${inicial.horario ? "" : " selected"}>Escolha um horário disponível</option>
         ${opcoesDeHorario.join("")}
       </select>
     </fieldset>
+    <h3 class="mp-revisao-titulo" data-revisao data-revisao-titulo tabindex="-1" hidden>Revise antes de confirmar</h3>
     <div class="mp-resumo-selecao" data-selecao-resumo aria-live="polite"${resumo ? "" : " hidden"}>
       <p class="mp-kicker">Resumo do pedido</p>
       <dl>${linha("Atendimento", "servico")}${linha("Profissional", "profissional")}${linha("Quando", "quando")}${linha("Duração", "duracao")}${linha("Modalidade", "modalidade")}${linha("Valor", "preco")}</dl>
       <button class="mp-botao mp-botao-secundario" type="button" data-demo-selecao ${atributosPixDemonstrativo({ tipo: "atendimento", item: resumo?.servico, profissional: resumo?.profissional, modalidade: resumo?.modalidade, horario: resumo?.quando, preco: resumo?.comPreco ? resumo.preco : "" })}${resumo?.comPreco ? "" : " hidden disabled"}>Visualizar pagamento Pix</button>
     </div>
-    <p class="mp-nota">O horário fica reservado para análise. A consulta só entra na Agenda depois da confirmação da equipe. Nenhuma cobrança é criada ao solicitar.</p>
+    <p class="mp-nota" data-revisao hidden>${e(PROXIMOS_PASSOS_COM_HORARIO)}</p>
+    <p class="mp-nota" data-oculta-na-revisao>O horário fica reservado para análise. A consulta só entra na Agenda depois da confirmação da equipe. Nenhuma cobrança é criada ao solicitar.</p>
     <p class="mp-form-status" data-form-status role="alert"></p>
-    <button class="mp-botao" type="submit">Solicitar atendimento</button>
+    <div class="mp-revisao-acoes">
+      <button class="mp-botao mp-botao-secundario" type="button" data-revisao-voltar hidden>Voltar</button>
+      <button class="mp-botao" type="submit">${ROTULO_REVISAR}</button>
+    </div>
   </form>`;
 }
 
@@ -286,25 +292,34 @@ function formularioSemHorario(opcoes, temHorarios, ofertaEscolhida, agora, semPr
     ? "Se nenhum horário acima servir, diga sua preferência. A equipe responde com profissional e horário."
     : "Não há horários abertos agora, mas você pode pedir mesmo assim. A equipe responde com profissional e horário.";
   return `<form class="mp-form mp-atendimento-form" data-form="atendimento-sem-horario" novalidate>
-    <p class="mp-kicker">${e(titulo)}</p>
-    <p class="mp-nota">${e(nota)}</p>
-    <label>Serviço
+    <p class="mp-kicker" data-oculta-na-revisao>${e(titulo)}</p>
+    <h3 class="mp-revisao-titulo" data-revisao data-revisao-titulo tabindex="-1" hidden>Revise antes de confirmar</h3>
+    <p class="mp-nota" data-oculta-na-revisao>${e(nota)}</p>
+    <label data-oculta-na-revisao>Serviço
       <select name="ofertaId" required>
         <option value="">Escolha o serviço</option>
-        ${opcoes.map((item) => `<option value="${e(item.id)}" data-modalidade="${item.modality === "online" ? "online" : "presencial"}"${item.id === ofertaEscolhida ? " selected" : ""}>${e(item.service)} · ${item.modality === "online" ? "Online" : "Presencial"}${valorDe(item.id) ? ` · ${e(valorDe(item.id))}` : ""}</option>`).join("")}
+        ${opcoes.map((item) => `<option value="${e(item.id)}" data-modalidade="${item.modality === "online" ? "online" : "presencial"}" data-valor="${e(valorDe(item.id) || VALOR_NAO_DEFINIDO)}"${item.id === ofertaEscolhida ? " selected" : ""}>${e(item.service)} · ${item.modality === "online" ? "Online" : "Presencial"}${valorDe(item.id) ? ` · ${e(valorDe(item.id))}` : ""}</option>`).join("")}
       </select>
     </label>
-    <label>Dia de preferência
+    <label data-oculta-na-revisao>Dia de preferência
       <input type="date" name="dataPreferida" min="${e(minimo)}" value="${e(diaInicial)}" required>
     </label>
-    <label>Período de preferência
+    <label data-oculta-na-revisao>Período de preferência
       <select name="periodoPreferido" required>
         ${Object.entries(PERIODOS).map(([valor, nome]) => `<option value="${valor}"${diaInicial === minimo && periodoEncerrado(minimo, valor, agora) ? " disabled" : ""}>${nome}</option>`).join("")}
       </select>
     </label>
-    <p class="mp-nota">Isto é uma solicitação, não uma consulta marcada. Ela aparece abaixo em "Aguardando confirmação".</p>
+    <div class="mp-resumo-selecao" data-revisao hidden aria-live="polite">
+      <p class="mp-kicker">Resumo do pedido</p>
+      <dl data-revisao-linhas></dl>
+    </div>
+    <p class="mp-nota" data-revisao hidden>${e(PROXIMOS_PASSOS_SEM_HORARIO)}</p>
+    <p class="mp-nota" data-oculta-na-revisao>Isto é uma solicitação, não uma consulta marcada. Ela aparece abaixo em "Aguardando confirmação".</p>
     <p class="mp-form-status" data-form-status role="alert"></p>
-    <button class="mp-botao" type="submit">Solicitar atendimento</button>
+    <div class="mp-revisao-acoes">
+      <button class="mp-botao mp-botao-secundario" type="button" data-revisao-voltar hidden>Voltar</button>
+      <button class="mp-botao" type="submit">${ROTULO_REVISAR}</button>
+    </div>
   </form>`;
 }
 

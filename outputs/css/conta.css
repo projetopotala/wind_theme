@@ -1786,3 +1786,12 @@
   .mp-jornada-marca { border: 2px solid CanvasText; background: Canvas; box-shadow: none; }
   .mp-jornada-passo[data-estado="feito"] .mp-jornada-marca, .mp-jornada-passo[data-estado="atual"] .mp-jornada-marca { background: Highlight; }
 }
+/* PAG-UX-02 | Revisão antes de confirmar a solicitação (apenas apresentação). Mobile primeiro. */
+.mp-atendimento-form [data-oculta-na-revisao][hidden], .mp-atendimento-form [data-revisao][hidden], .mp-atendimento-form [data-revisao-voltar][hidden] { display: none; }
+.mp-atendimento-form .mp-revisao-titulo { grid-column: 1 / -1; margin: 0; font: 500 1.25rem/1.2 var(--conta-serif); color: var(--conta-tinta); }
+.mp-atendimento-form .mp-revisao-titulo:focus-visible { outline: 2px solid var(--conta-foco); outline-offset: 3px; }
+.mp-atendimento-form .mp-revisao-acoes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; min-width: 0; }
+.mp-atendimento-form .mp-revisao-acoes .mp-botao { grid-column: auto; flex: 1 1 150px; min-width: 0; min-height: 48px; white-space: normal; text-align: center; }
+.mp-atendimento-form[data-etapa="revisao"] .mp-resumo-selecao dd:last-of-type { font-weight: 700; color: var(--conta-tinta); font-size: 1.05rem; }.mp-atendimento-form .mp-resumo-selecao .mp-botao { max-width: 100%; white-space: normal; text-align: center; line-height: 1.25; padding-block: 10px; }
+.mp-atendimento-form[data-etapa="revisao"] .mp-resumo-selecao dl { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 8px 18px; }
+.mp-atendimento-form[data-etapa="revisao"] .mp-resumo-selecao dl > * { min-width: 0; overflow-wrap: anywhere; }
