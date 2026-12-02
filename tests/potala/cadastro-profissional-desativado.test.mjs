@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 import { CADASTRO_PROFISSIONAL_ATIVO } from "../../outputs/js/shared/cadastro-profissional-ativo.js";
@@ -42,7 +42,7 @@ test("a busca publica e o assistente nao anunciam o cadastro como disponivel", (
 
 test("nenhum envio sai enquanto desativado: nem pelo formulario, nem por enviarInteresse", async () => {
   assert.equal(iniciarCadastro({ querySelector: () => { throw new Error("nao deveria procurar o formulario"); } }), null);
-  const pedido = montarCadastro({ nome: "Ana", email: "ana@example.com", tecnica: "Reiki", modalidade: "online", plano: "base", exibicao: "nome" });
+  const pedido = montarCadastro({ nome: "Ana Luz", email: "ana@example.com", whatsapp: "19 99999-0000", cidade: "Indaiatuba", estado: "SP", especialidades: "Reiki", sobre: "Atendo ha anos e quero fazer parte do Instituto Potala." });
   let chamadas = 0;
   const rest = { inserir: async () => { chamadas += 1; } };
   await assert.rejects(() => enviarInteresse(pedido, { rest }), /ainda não está disponível/);
@@ -59,4 +59,21 @@ test("o codigo original, o formulario e a migration ficam preservados", () => {
   assert.ok(existsSync(new URL("../../supabase/migrations/202612010002_cadastro_profissional_interesse.sql", import.meta.url)));
   assert.ok(existsSync(new URL("js/planos-profissional.js", raiz)));
   assert.match(ler("js/shared/portal-menu.js"), /CADASTRO_PROFISSIONAL_ATIVO \? \{ extra/);
+});
+
+test("nenhuma pagina do portal, em nenhum caminho, aponta para o cadastro nem carrega o script do formulario", () => {
+  const paginas = readdirSync(raiz).filter((nome) => nome.endsWith(".html") && nome !== "cadastro-profissional.html");
+  assert.ok(paginas.length > 10, "varre as paginas publicas");
+  for (const nome of paginas) {
+    const visivel = semComentarios(ler(nome));
+    assert.doesNotMatch(visivel, /cadastro-profissional\.html/, `${nome}: link para o cadastro`);
+    assert.doesNotMatch(visivel, /planos-profissional\.js|data-cadastro-profissional/, `${nome}: formulario ou script do cadastro`);
+  }
+});
+
+test("acesso direto a URL: a pagina nao tem formulario nem script, e o envio e recusado no codigo compartilhado", async () => {
+  const direta = semComentarios(ler("cadastro-profissional.html"));
+  assert.doesNotMatch(direta, /<form|<input|<textarea|<select|<script[^>]*planos-profissional/i);
+  const rest = { inserir: async () => { throw new Error("nao deveria gravar"); } };
+  await assert.rejects(() => enviarInteresse({ kind: "cadastro-profissional", subject: "Cadastro", details: {} }, { rest }), /ainda não está disponível/);
 });

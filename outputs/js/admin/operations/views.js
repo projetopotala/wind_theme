@@ -30,7 +30,7 @@ function recebidosDoSite(o){
  const r=o.recebidos;
  if(!r)return '';
  if(r.erro)return `<section class="op-card"><h3>Recebido pelo site</h3><p class="op-muted">${esc(r.erro)}</p></section>`;
- const detalhe=row=>{const d=row.details||{};if(row.kind==='curso')return [d.modality,(d.availability||[]).join(', '),d.goal,d.contact?`Contato: ${d.contact}`:''].filter(Boolean).join(' · ');if(row.kind==='cadastro-profissional')return [d.email,d.tecnica,d.modalidade,d.cidade].filter(Boolean).join(' · ');return '';};
+ const detalhe=row=>{const d=row.details||{};if(row.kind==='curso')return [d.modality,(d.availability||[]).join(', '),d.goal,d.contact?`Contato: ${d.contact}`:''].filter(Boolean).join(' · ');if(row.kind==='cadastro-profissional')return [d.email,d.whatsapp,d.cidade,d.estado,d.especialidades].filter(Boolean).join(' · ');return '';};
  return `<section class="op-card"><h3>Recebido pelo site</h3><p class="op-muted">${esc(r.inscritos)} ${r.inscritos===1?'pessoa inscrita':'pessoas inscritas'} nas inspirações do Blog. Comentários são moderados na <a href="/blog">mesa do Blog</a>.</p>${table(['Quando','Tipo','Assunto','Detalhes'],(r.interesses||[]).map(row=>cell(esc(new Date(row.created_at).toLocaleString('pt-BR')),esc(TIPO_RECEBIDO[row.kind]||row.kind),`<strong>${esc(row.subject)}</strong>`,esc(detalhe(row)))))}</section>`;
 }
 function rooms(s,o){
