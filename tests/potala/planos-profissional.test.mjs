@@ -7,7 +7,9 @@ import { TIPOS_DE_INTERESSE } from "../../outputs/js/shared/participacao.js";
 
 const raiz = new URL("../../outputs/", import.meta.url);
 const ler = (nome) => readFileSync(new URL(nome, raiz), "utf8");
-const html = ler("cadastro-profissional.html");
+// A pagina publica esta desativada (veja cadastro-profissional-desativado.test.mjs); o formulario
+// fica preservado em docs/ e continua coberto aqui para a ativacao futura.
+const html = readFileSync(new URL("../../docs/cadastro-profissional/cadastro-profissional.ativo.html", import.meta.url), "utf8");
 
 const base = {
   nome: "Ana Luz",
