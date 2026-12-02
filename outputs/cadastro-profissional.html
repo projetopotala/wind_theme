@@ -4,8 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f4ecdf">
-  <meta name="description" content="Cadastro de profissionais do Instituto Potala. Conte onde você atende, suas especialidades e um pouco sobre você.">
-  <title>Cadastro de profissionais — Instituto Potala</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="O cadastro de profissionais do Instituto Potala ainda não está disponível.">
+  <title>Cadastro de profissionais - em breve - Instituto Potala</title>
   <script>document.documentElement.classList.add("js");</script>
   <link rel="stylesheet" href="css/secoes.css">
   <link rel="stylesheet" href="css/planos-profissional.css">
@@ -13,50 +14,27 @@
 </head>
 <body data-section="cadastro-profissional">
   <a class="skip-link" href="#conteudo">Ir para o conteúdo</a>
+  <!--
+    CADASTRO-PROFISSIONAL-DESATIVADO
+    O formulário e os planos ficam preservados em docs/cadastro-profissional/cadastro-profissional.ativo.html.
+    Esta página não tem formulário, não carrega o script de envio e não grava nada.
+  -->
   <main class="cad-page" id="conteudo">
-    <header class="cad-hero">
+    <header class="cad-hero" data-cadastro-indisponivel>
       <p class="cad-kicker">Para quem cuida</p>
       <h1>Cadastro de profissionais</h1>
-      <p class="cad-lead">Conte onde você atende, como a equipe fala com você e quais caminhos de cuidado você oferece. A equipe lê o pedido antes de publicar qualquer perfil.</p>
+      <p class="cad-lead">O cadastro de profissionais ainda não está disponível. Quando abrir, o aviso aparece aqui.</p>
       <div class="cad-hero-acoes">
-        <a class="cad-cta" href="#cadastro">Preencher o cadastro</a>
-        <a class="cad-link" href="profissionais.html">Conhecer os profissionais</a>
+        <a class="cad-cta" href="profissionais.html">Conhecer os profissionais</a>
+        <a class="cad-link" href="recepcao.html">Falar com a Recepção</a>
       </div>
     </header>
-
-    <form id="cadastro" data-cadastro-profissional novalidate>
-      <section class="cad-form" aria-labelledby="cadastro-titulo">
-        <h2 id="cadastro-titulo">Seus dados</h2>
-        <p class="cad-nota">Nada é publicado neste envio. A equipe confirma o contato e o que entra no diretório.</p>
-        <p class="cad-status" data-cadastro-status role="status" aria-live="polite"></p>
-
-        <div class="cad-grade-campos">
-          <label class="cad-campo cad-campo-largo"><span>Nome</span><input name="nome" autocomplete="name" required maxlength="80"></label>
-          <label class="cad-campo"><span>E-mail</span><input name="email" type="email" autocomplete="email" required maxlength="120"></label>
-          <label class="cad-campo"><span>WhatsApp</span><input name="whatsapp" type="tel" autocomplete="tel" inputmode="tel" required maxlength="40" placeholder="DDD e número"></label>
-          <label class="cad-campo"><span>Cidade</span><input name="cidade" autocomplete="address-level2" required maxlength="80"></label>
-          <label class="cad-campo"><span>Estado</span>
-            <select name="estado" autocomplete="address-level1" required>
-              <option value="">Escolha</option>
-              <option>AC</option><option>AL</option><option>AP</option><option>AM</option><option>BA</option><option>CE</option><option>DF</option><option>ES</option><option>GO</option><option>MA</option><option>MT</option><option>MS</option><option>MG</option><option>PA</option><option>PB</option><option>PR</option><option>PE</option><option>PI</option><option>RJ</option><option>RN</option><option>RS</option><option>RO</option><option>RR</option><option>SC</option><option>SP</option><option>SE</option><option>TO</option>
-            </select>
-          </label>
-          <label class="cad-campo cad-campo-largo"><span>Informações de contato</span><textarea name="contato" maxlength="400" placeholder="Telefone, Instagram, site ou o melhor horário para falar"></textarea></label>
-          <label class="cad-campo cad-campo-largo"><span>Especialidades</span><textarea name="especialidades" required maxlength="600" placeholder="As técnicas e os cuidados que você oferece"></textarea></label>
-          <label class="cad-campo cad-campo-largo"><span>Fale sobre você</span><textarea class="cad-sobre" name="sobre" required maxlength="1200" placeholder="Sua formação, sua prática e o que você quer compartilhar no Instituto"></textarea></label>
-        </div>
-
-        <button class="cad-enviar" type="submit">Enviar pedido de cadastro</button>
-        <noscript><p>Para enviar o cadastro, o navegador precisa de JavaScript.</p></noscript>
-      </section>
-    </form>
 
     <footer class="cad-rodape">
       <p>Instituto Cultural Potala · Indaiatuba, SP</p>
       <a class="cad-link" href="travessia.html">Voltar à travessia</a>
     </footer>
   </main>
-  <script type="module" src="js/planos-profissional.js"></script>
   <script type="module" src="/js/assistente/assistente-boot.js"></script>
 </body>
 </html>
