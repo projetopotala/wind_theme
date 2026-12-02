@@ -69,6 +69,28 @@ $function$;
 revoke all on function public.appointment_room_context(uuid) from public, anon;
 grant execute on function public.appointment_room_context(uuid) to authenticated;
 
+CREATE OR REPLACE FUNCTION public.appointment_rooms_pending_revocation(p_limit integer DEFAULT 50)
+ RETURNS TABLE(session_id uuid, request_id uuid, room_name text)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select s.id, s.request_id, s.provider_room_name
+  from public.appointment_room_sessions s
+  join public.appointment_requests r on r.id = s.request_id
+  left join lateral public.appointment_request_booked_window(r.id) sl on true
+  where s.provider = 'livekit' and s.revoked_at is null
+    and (s.closed_at is not null
+      or r.status = 'cancelada'
+      or sl.ends_at is null
+      or sl.ends_at + interval '30 minutes' < clock_timestamp())
+  order by s.created_at
+  limit greatest(1, least(coalesce(p_limit, 50), 200));
+$function$;
+
+revoke all on function public.appointment_rooms_pending_revocation(integer) from public, anon, authenticated;
+drop function if exists public.pay_room_payment_blocked(uuid);
+
 drop function if exists public.pay_prepayment_gate(uuid, uuid, text, timestamptz);
 drop function if exists public.pay_prepayment_in_force_at(text, timestamptz);
 

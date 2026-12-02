@@ -34,6 +34,9 @@ export function visaoDoContexto(contexto) {
     case "cancelled":
       return { estado, podeEntrar: false, titulo: "Atendimento cancelado", texto: "Este atendimento foi cancelado e a sala não está disponível." };
     case "payment_required":
+      if (contexto.reason === "charges_disabled") {
+        return { estado, podeEntrar: false, titulo: "Pagamento ainda não disponível", texto: "Este atendimento exige pagamento antes de abrir a sala, mas os pagamentos ainda não estão ativos. A equipe do Instituto vai orientar você sobre o próximo passo." };
+      }
       return { estado, podeEntrar: false, titulo: "Sala liberada após o pagamento", texto: "Este atendimento exige o pagamento confirmado antes de abrir a sala. Veja a situação em Meu Potala, em Atendimentos." };
     case "not_confirmed":
       return { estado, podeEntrar: false, titulo: "Atendimento sem sala", texto: "A sala só existe para atendimentos online com reserva confirmada." };

@@ -11,7 +11,7 @@
 --   1) pay_prepayment_in_force_at(oferta, instante): a politica de pre-pagamento estava em vigor naquele instante? Deriva da
 --      trilha audit_events gravada por admin_set_pay_offering_policy (acao pay_offering.enabled/disabled). Sem prova: false.
 --   2) pay_prepayment_gate(pedido, solicitante, oferta, confirmado_em): decisao unica, no servidor, em texto:
---        not_required | legacy | paid  -> liberado;  no_payment | pending | expired | dispute | refunded | cancelled | review -> bloqueado.
+--        not_required | legacy | paid  -> liberado;  no_payment | charges_disabled | pending | expired | dispute | refunded | cancelled | review -> bloqueado.
 --      Somente cobranca 'recebido' com reservation_outcome='elegivel', do mesmo pedido, da mesma oferta e do solicitante,
 --      conta como paga (mesma regra de pay_payment_allows_confirmation / PAY-01).
 --      LEGADO: consulta ja confirmada (reservation_confirmed_at) antes de a politica da oferta estar em vigor, comprovado pela
@@ -91,6 +91,11 @@ begin
               when 'vencido' then 3 when 'em_contestacao' then 4 when 'estornado' then 5 when 'cancelado' then 6 else 7 end,
             p.created_at desc
    limit 1;
+  -- Cobrancas globais desligadas e nenhuma cobranca viva: nao ha como gerar o pagamento exigido. Segue BLOQUEADO (nunca
+  -- vira 'paid' por ausencia de cobranca), mas com motivo proprio para a interface nao mostrar um erro generico.
+  if (v_status is null or v_status in ('vencido', 'cancelado')) and not public.pay_charges_enabled() then
+    return 'charges_disabled';
+  end if;
   if v_status is null then return 'no_payment'; end if;
   return case v_status
     when 'recebido' then 'review'
@@ -207,12 +212,52 @@ begin
 end;
 $function$;
 
+-- 6) Revogacao de acesso a salas quando o estado financeiro muda.
+-- O provedor (LiveKit) NAO revoga JWT ja emitido: o token vale ate expirar (TTL curto, 90 s) e a revogacao real e remover
+-- participantes e apagar a sala (livekit-revoke.ts), que o varredor sweep-appointment-rooms faz para as sessoes devolvidas por
+-- appointment_rooms_pending_revocation. Antes, o varredor ignorava o pagamento: uma sala aberta continuava aberta depois de
+-- estorno/cancelamento da cobranca. Agora a sessao tambem e devolvida quando o gate de pre-pagamento
+-- nao libera. Consultas pagas, sem politica e legadas (comprovadas pela trilha) nao entram.
+create function public.pay_room_payment_blocked(p_request_id uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce((select public.pay_prepayment_gate(r.id, r.requester_user_id, r.offering_id, r.reservation_confirmed_at)
+                          not in ('not_required', 'legacy', 'paid')
+                   from public.appointment_requests r where r.id = p_request_id), false)
+$$;
+
+CREATE OR REPLACE FUNCTION public.appointment_rooms_pending_revocation(p_limit integer DEFAULT 50)
+ RETURNS TABLE(session_id uuid, request_id uuid, room_name text)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select s.id, s.request_id, s.provider_room_name
+  from public.appointment_room_sessions s
+  join public.appointment_requests r on r.id = s.request_id
+  left join lateral public.appointment_request_booked_window(r.id) sl on true
+  where s.provider = 'livekit' and s.revoked_at is null
+    and (s.closed_at is not null
+      or r.status = 'cancelada'
+      or sl.ends_at is null
+      or sl.ends_at + interval '30 minutes' < clock_timestamp()
+      or public.pay_room_payment_blocked(r.id))
+  order by s.created_at
+  limit greatest(1, least(coalesce(p_limit, 50), 200));
+$function$;
+
+-- mark_appointment_room_revoked NAO e alterada de proposito: um bloqueio financeiro nunca grava revoked_at. A sessao continua
+-- na fila e o varredor a revoga de novo a cada passada (idempotente) ate o pagamento ser regularizado ou a janela terminar
+-- (quando a regra de tempo ja existente marca a sessao). Isso cobre a unica brecha do provedor: um token emitido antes da
+-- mudanca financeira (TTL 90 s) pode recriar a sala depois de apagada; a passada seguinte a apaga outra vez. Sem estado novo:
+-- se o pagamento for regularizado, a sala abre normalmente e a sessao nunca foi marcada como encerrada.
 -- Privilegios: nada novo para anon/authenticated. A funcao de sala mantem os grants de producao
 -- (revoke public/anon; execute authenticated), reafirmados abaixo.
 revoke all on function public.pay_prepayment_in_force_at(text, timestamptz) from public, anon, authenticated;
 revoke all on function public.pay_prepayment_gate(uuid, uuid, text, timestamptz) from public, anon, authenticated;
 revoke all on function public.pay_guard_request_confirmation() from public, anon, authenticated;
 revoke all on function public.pay_guard_request_cancellation() from public, anon, authenticated;
+revoke all on function public.pay_room_payment_blocked(uuid) from public, anon, authenticated;
+revoke all on function public.appointment_rooms_pending_revocation(integer) from public, anon, authenticated;
 revoke all on function public.appointment_room_context(uuid) from public, anon;
 grant execute on function public.appointment_room_context(uuid) to authenticated;
 
