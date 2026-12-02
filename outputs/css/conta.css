@@ -1796,3 +1796,38 @@
 .mp-atendimento-form .mp-resumo-selecao .mp-botao { max-width: 100%; white-space: normal; text-align: center; line-height: 1.25; padding-block: 10px; }
 .mp-atendimento-form[data-etapa="revisao"] .mp-resumo-selecao dl { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 8px 18px; }
 .mp-atendimento-form[data-etapa="revisao"] .mp-resumo-selecao dl > * { min-width: 0; overflow-wrap: anywhere; }
+/* PAG-UX-03: catálogo "Escolha seu atendimento" (uma linha por oferta) e Pix demonstrativo compacto. */
+.mp-catalogo { display: grid; gap: 12px; min-width: 0; }
+.mp-catalogo-titulo { margin: 0; font: 500 clamp(1.3rem, 3vw, 1.7rem)/1.2 var(--conta-serif); color: var(--conta-tinta); }
+.mp-catalogo > .mp-nota { margin: 0; }
+.mp-ofertas-grupo { min-width: 0; }
+.mp-ofertas-titulo { margin: 4px 0 8px; font: 700 .78rem/1.3 var(--conta-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--conta-tinta-suave); }
+.mp-lista-ofertas { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 12px; }
+.mp-oferta { display: grid; align-content: start; gap: 6px; min-width: 0; padding: 14px 16px; border: 1px solid var(--conta-linha); border-radius: 12px; background: var(--conta-papel-fundo); overflow-wrap: anywhere; }
+.mp-oferta[aria-current="true"] { border-color: var(--conta-ouro-texto); box-shadow: inset 4px 0 0 var(--conta-ouro-texto); }
+.mp-oferta p { margin: 0; }
+.mp-oferta-nome { font-size: 1.05rem; line-height: 1.3; }
+.mp-oferta-modalidade { margin-left: 4px; padding: 1px 8px; border: 1px solid var(--conta-linha); border-radius: 999px; font-size: .78rem; white-space: nowrap; }
+.mp-oferta-profissional { color: var(--conta-tinta-suave); }
+.mp-oferta-preco { font-weight: 700; }
+.mp-oferta-preco-rotulo { margin-right: 4px; font-weight: 400; color: var(--conta-tinta-suave); }
+.mp-oferta-preco[data-indefinido] { font-weight: 400; font-size: .9rem; color: var(--conta-tinta-suave); }
+.mp-oferta[data-oferta-estado="indisponivel"] { background: transparent; border-style: dashed; }
+.mp-oferta-indisponivel { font-weight: 700; }
+.mp-oferta-indisponivel small { font-weight: 400; }
+.mp-oferta-acao { padding-top: 4px; }
+.mp-oferta-acao .mp-botao { box-sizing: border-box; min-width: 0; min-height: 48px; width: auto; max-width: 100%; white-space: normal; text-align: center; }
+@media (max-width: 520px) { .mp-lista-ofertas { grid-template-columns: minmax(0, 1fr); } .mp-oferta-acao .mp-botao { width: 100%; padding-inline: 12px; letter-spacing: .08em; } }
+.mp-pix-compacto { display: grid; gap: 10px; min-width: 0; margin: 12px 0 0; padding: 14px 16px; border: 1px solid var(--conta-linha); border-radius: 12px; background: var(--conta-papel-fundo); }
+.mp-pix-compacto .mp-pix-demo-aviso { margin: 0; }
+.mp-pix-compacto-corpo { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: center; min-width: 0; }
+.mp-pix-compacto .mp-pix-demo-figura { width: clamp(120px, 22vw, 150px); padding: 10px; }
+.mp-pix-compacto-texto { min-width: 0; }
+.mp-pix-compacto-texto h4 { margin: 0 0 6px; font: 500 1.15rem/1.2 var(--conta-serif); color: var(--conta-tinta); }
+.mp-pix-compacto-texto dl { display: grid; gap: 4px; margin: 0 0 8px; }
+.mp-pix-compacto-texto dl div { display: grid; grid-template-columns: minmax(6.5rem, .4fr) minmax(0, 1fr); gap: 8px; }
+.mp-pix-compacto-texto dt { font-weight: 700; color: var(--conta-tinta-suave); }
+.mp-pix-compacto-texto dd { margin: 0; overflow-wrap: anywhere; }
+.mp-pix-compacto-texto .mp-nota { margin: 0; }
+@media (max-width: 520px) { .mp-pix-compacto-corpo { grid-template-columns: minmax(0, 1fr); justify-items: center; } .mp-pix-compacto-texto { width: 100%; } .mp-pix-compacto-texto dl div { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+@media (forced-colors: active) { .mp-oferta, .mp-pix-compacto { border: 2px solid CanvasText; } .mp-oferta[aria-current="true"] { outline: 3px solid Highlight; } }

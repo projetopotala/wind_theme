@@ -52,6 +52,30 @@ export function painelPixDemonstrativo(contexto) {
   </section>`;
 }
 
+/*
+ * PAG-UX-03: bloco compacto e reutilizavel, mostrado no contexto do pedido (sem abrir painel, sem botao de pagar/copiar).
+ * Recebe so texto de apresentacao. Quando houver QR real e codigo copia-e-cola, este e o ponto onde entram - hoje nao ha payload.
+ * Sem valor oficial nao ha bloco: nunca inventa preco. O vinculo com o pedido e de apresentacao (servico e modalidade), nao transacional.
+ */
+export function pixDemonstrativoCompacto({ servico, profissional = "", valor = "", vinculo = "" } = {}) {
+  if (!servico || !valor) return "";
+  return `<section class="mp-pix-compacto" data-pix-demo-compacto aria-label="Pagamento Pix, demonstração">
+    <p class="mp-pix-demo-aviso" role="note">${AVISO}</p>
+    <div class="mp-pix-compacto-corpo">
+      ${ilustracaoQrDemonstrativa()}
+      <div class="mp-pix-compacto-texto">
+        <h4>Pagamento Pix</h4>
+        <dl>
+          <div><dt>Atendimento</dt><dd>${esc(servico)}</dd></div>
+          ${profissional ? `<div><dt>Profissional</dt><dd>${esc(profissional)}</dd></div>` : ""}
+          <div><dt>Valor oficial</dt><dd><strong>${esc(valor)}</strong></dd></div>
+        </dl>
+        <p class="mp-nota">O pagamento real ainda não está disponível. Esta prévia não cobra, não reserva horário e não libera o atendimento. A equipe confirma pelo Portal.${vinculo ? ` ${esc(vinculo)}` : ""}</p>
+      </div>
+    </div>
+  </section>`;
+}
+
 export function atributosPixDemonstrativo({ tipo, item, profissional = "", modalidade = "", horario = "", preco = "" }) {
   if (!item || !preco) return "";
   return `data-acao="abrir-pix-demo" data-demo-tipo="${esc(tipo)}" data-demo-item="${esc(item)}" data-demo-profissional="${esc(profissional)}" data-demo-modalidade="${esc(modalidade)}" data-demo-horario="${esc(horario)}" data-demo-preco="${esc(preco)}"`;

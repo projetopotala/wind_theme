@@ -37,24 +37,26 @@ test("atendimento pago mostra preço e prévia; sem preço nunca inventa valor",
   const html = atendimentos.renderizar({ atendimentos: [], opcoesAtendimento: OPCOES, horariosAtendimento: HORARIOS, selecaoAtendimento: SELECAO, atendimentoDisponivel: true, falhas: [] });
   assert.match(html, /Meditação/);
   assert.match(html.replace(/\u00a0/g, " "), /R\$\s?150,00/);
-  assert.match(html, /data-demo-tipo="atendimento"/);
+  /* PAG-UX-03: o catálogo não tem mais link de Pix; a demonstração aparece só no contexto de um pedido. */
+  assert.doesNotMatch(html, /data-demo-tipo="atendimento"/);
+  assert.doesNotMatch(html, /abrir-pix-demo/);
   assert.match(html, /Valor ainda não definido/);
   const itemSemPreco = html.match(/<li[^>]+data-servico-id="of-sem"[\s\S]*?<\/li>/)?.[0] || "";
   assert.equal(itemSemPreco.includes("abrir-pix-demo"), false);
-  assert.match(html, new RegExp(AVISO_PIX_DEMONSTRACAO));
 });
 
 test("oferta multiprofissional preserva escolha explícita e a prévia não envia formulário", () => {
   const html = atendimentos.renderizar({ atendimentos: [], opcoesAtendimento: [OPCOES[0]], horariosAtendimento: HORARIOS, selecaoAtendimento: [SELECAO[0]], atendimentoDisponivel: true, falhas: [] });
   assert.match(html, /Ana/); assert.match(html, /Bia/);
-  assert.match(html, /data-demo-selecao/);
+  assert.doesNotMatch(html, /data-demo-selecao/);
   assert.doesNotMatch(html, /data-form="pagar-pix"/);
   assert.doesNotMatch(html, /Confirmar pagamento|Já paguei|Pagar agora/);
 });
 
 test("ausência de horário ainda permite somente a prévia do serviço pago, sem simular reserva", () => {
   const html = atendimentos.renderizar({ atendimentos: [], opcoesAtendimento: [OPCOES[0]], horariosAtendimento: [], selecaoAtendimento: [SELECAO[0]], atendimentoDisponivel: true, falhas: [] });
-  assert.match(html, /Visualizar pagamento Pix/);
+  assert.doesNotMatch(html, /Visualizar pagamento Pix/);
+  assert.match(html, /Escolher atendimento/);
   assert.match(html, /Não há horários abertos agora/);
   assert.doesNotMatch(html, /data-demo-horario="[^"]+"/);
 });
