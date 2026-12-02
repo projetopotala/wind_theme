@@ -187,7 +187,8 @@ body:has(.cad-page) { background: var(--cad-ivory); color: var(--cad-cacao); }
   font: 1rem/1.4 Arial, Helvetica, sans-serif;
 }
 .cad-form fieldset.cad-campo { margin: 0; padding: 12px 14px 8px; border: 1px solid var(--cad-line); border-radius: 12px; }
-.cad-campo textarea { min-height: 120px; resize: vertical; }
+.cad-campo textarea { min-height: 140px; resize: vertical; }
+.cad-campo textarea.cad-sobre { min-height: 200px; }
 .cad-opcoes { display: flex; flex-wrap: wrap; gap: 10px 18px; }
 .cad-opcoes label { display: inline-flex; gap: 8px; align-items: center; min-height: 44px; }
 .cad-nota { margin: 0; color: var(--cad-muted); font-size: .9rem; line-height: 1.5; }

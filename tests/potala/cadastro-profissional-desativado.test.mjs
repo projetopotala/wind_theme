@@ -36,7 +36,7 @@ test("a pagina publica tem o formulario dos planos", () => {
 
 test("o pedido de cadastro segue para o banco quando o interruptor esta ligado", async () => {
   assert.equal(iniciarCadastro({ querySelector: () => null }), null);
-  const pedido = montarCadastro({ nome: "Ana", email: "ana@example.com", tecnica: "Reiki", modalidade: "online", plano: "base", exibicao: "nome" });
+  const pedido = montarCadastro({ nome: "Ana", email: "ana@example.com", whatsapp: "19 99999-0000", cidade: "Indaiatuba", estado: "SP", especialidades: "Reiki", sobre: "Atendo com escuta e presença há dez anos." });
   let chamadas = 0;
   const rest = { inserir: async () => { chamadas += 1; } };
   await enviarInteresse(pedido, { rest });

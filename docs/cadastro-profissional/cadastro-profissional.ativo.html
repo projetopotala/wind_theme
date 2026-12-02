@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f4ecdf">
-  <meta name="description" content="Cadastro de profissionais do Instituto Potala: Diretório Base, Plano Vitrine e Destaque Total.">
+  <meta name="description" content="Cadastro de profissionais do Instituto Potala. Conte onde você atende, suas especialidades e um pouco sobre você.">
   <title>Cadastro de profissionais — Instituto Potala</title>
   <script>document.documentElement.classList.add("js");</script>
   <link rel="stylesheet" href="css/secoes.css">
@@ -17,117 +17,33 @@
     <header class="cad-hero">
       <p class="cad-kicker">Para quem cuida</p>
       <h1>Cadastro de profissionais</h1>
-      <p class="cad-lead">Escolha como o seu trabalho aparece no Instituto. O plano define o que entra no perfil e em que posição ele aparece nas buscas.</p>
+      <p class="cad-lead">Conte onde você atende, como a equipe fala com você e quais caminhos de cuidado você oferece. A equipe lê o pedido antes de publicar qualquer perfil.</p>
       <div class="cad-hero-acoes">
-        <a class="cad-cta" href="#planos">Ver os planos</a>
+        <a class="cad-cta" href="#cadastro">Preencher o cadastro</a>
         <a class="cad-link" href="profissionais.html">Conhecer os profissionais</a>
       </div>
     </header>
 
-    <form id="planos" data-cadastro-profissional novalidate>
-      <fieldset class="cad-planos">
-        <legend>Escolha o plano</legend>
-        <p>Nenhum valor é cobrado neste pedido. A faixa é referência; o valor fechado volta com a equipe, junto com a confirmação do que será publicado.</p>
-        <div class="cad-grade">
-          <article class="cad-plano cad-plano-base">
-            <h3>Diretório Base</h3>
-            <p class="cad-apelido">Sem destaque</p>
-            <p class="cad-preco">Gratuito <small>Comissão ou split somente se atender.</small></p>
-            <ul>
-              <li>Nome, ou nome e inicial</li>
-              <li>Técnica principal</li>
-              <li>Modalidade: presencial ou online</li>
-              <li>Botão fixo: Solicitar via Recepção Potala</li>
-            </ul>
-            <ul class="cad-fora">
-              <li>Sem foto grande</li>
-              <li>Sem currículo longo</li>
-              <li>Sem links externos</li>
-            </ul>
-            <p class="cad-onde"><strong>Onde aparece</strong> No fim da lista de cada especialidade. Dá volume de busca ao portal e mostra o quanto quem está acima aparece mais.</p>
-            <label class="cad-escolher"><input type="radio" name="plano" value="base" required><span class="cad-escolher-off">Escolher este plano</span><span class="cad-escolher-on">Plano escolhido</span></label>
-          </article>
-
-          <article class="cad-plano cad-plano-vitrine">
-            <h3>Plano Vitrine</h3>
-            <p class="cad-apelido">Caminho do meio</p>
-            <p class="cad-preco">R$ 49 a R$ 79 <small>por mês, faixa de referência.</small></p>
-            <ul>
-              <li>Página própria dentro do portal</li>
-              <li>Foto profissional</li>
-              <li>Minibio</li>
-              <li>Lista de todas as terapias</li>
-              <li>Selo de Profissional Verificado Potala</li>
-              <li>Botão de agendamento rápido</li>
-            </ul>
-            <p class="cad-onde"><strong>Onde aparece</strong> Acima de todos os gratuitos nas buscas por técnica ou por dor e sintoma.</p>
-            <label class="cad-escolher"><input type="radio" name="plano" value="vitrine"><span class="cad-escolher-off">Escolher este plano</span><span class="cad-escolher-on">Plano escolhido</span></label>
-          </article>
-
-          <article class="cad-plano cad-plano-destaque">
-            <h3>Destaque Total</h3>
-            <p class="cad-apelido">Autoridade</p>
-            <p class="cad-preco">R$ 129 a R$ 190 <small>por mês, faixa de referência.</small></p>
-            <ul>
-              <li>Tudo do Plano Vitrine</li>
-              <li>Artigos no Blog, ligados ao perfil e aos produtos da loja</li>
-              <li>Vídeo de apresentação na página</li>
-              <li>Prioridade nas campanhas da casa</li>
-              <li>Rodízio na capa do site</li>
-            </ul>
-            <p class="cad-onde"><strong>Onde aparece</strong> Topo das buscas internas, vitrine da página inicial e presença no Google pelos textos do blog.</p>
-            <label class="cad-escolher"><input type="radio" name="plano" value="destaque"><span class="cad-escolher-off">Escolher este plano</span><span class="cad-escolher-on">Plano escolhido</span></label>
-          </article>
-        </div>
-      </fieldset>
-
+    <form id="cadastro" data-cadastro-profissional novalidate>
       <section class="cad-form" aria-labelledby="cadastro-titulo">
         <h2 id="cadastro-titulo">Seus dados</h2>
-        <p class="cad-resumo" data-plano-resumo>Escolha um plano para continuar.</p>
+        <p class="cad-nota">Nada é publicado neste envio. A equipe confirma o contato e o que entra no diretório.</p>
         <p class="cad-status" data-cadastro-status role="status" aria-live="polite"></p>
 
         <div class="cad-grade-campos">
-          <label class="cad-campo"><span>Nome</span><input name="nome" autocomplete="name" required maxlength="80"></label>
+          <label class="cad-campo cad-campo-largo"><span>Nome</span><input name="nome" autocomplete="name" required maxlength="80"></label>
           <label class="cad-campo"><span>E-mail</span><input name="email" type="email" autocomplete="email" required maxlength="120"></label>
-          <label class="cad-campo"><span>Telefone</span><input name="telefone" type="tel" autocomplete="tel" maxlength="40"></label>
-          <label class="cad-campo"><span>Cidade</span><input name="cidade" autocomplete="address-level2" maxlength="80"></label>
-          <label class="cad-campo cad-campo-largo"><span>Técnica principal</span><input name="tecnica" required maxlength="120"></label>
-          <label class="cad-campo cad-campo-largo"><span>Modalidade</span>
-            <select name="modalidade" required>
+          <label class="cad-campo"><span>WhatsApp</span><input name="whatsapp" type="tel" autocomplete="tel" inputmode="tel" required maxlength="40" placeholder="DDD e número"></label>
+          <label class="cad-campo"><span>Cidade</span><input name="cidade" autocomplete="address-level2" required maxlength="80"></label>
+          <label class="cad-campo"><span>Estado</span>
+            <select name="estado" autocomplete="address-level1" required>
               <option value="">Escolha</option>
-              <option value="presencial">Presencial</option>
-              <option value="online">Online</option>
-              <option value="presencial-online">Presencial e online</option>
+              <option>AC</option><option>AL</option><option>AP</option><option>AM</option><option>BA</option><option>CE</option><option>DF</option><option>ES</option><option>GO</option><option>MA</option><option>MT</option><option>MS</option><option>MG</option><option>PA</option><option>PB</option><option>PR</option><option>PE</option><option>PI</option><option>RJ</option><option>RN</option><option>RS</option><option>RO</option><option>RR</option><option>SC</option><option>SP</option><option>SE</option><option>TO</option>
             </select>
           </label>
-        </div>
-
-        <div data-plano-campos="base" hidden>
-          <fieldset class="cad-campo">
-            <legend>Como o nome aparece na lista</legend>
-            <div class="cad-opcoes">
-              <label><input type="radio" name="exibicao" value="nome" required disabled> Nome completo</label>
-              <label><input type="radio" name="exibicao" value="inicial" required disabled> Nome e inicial</label>
-            </div>
-          </fieldset>
-        </div>
-
-        <div data-plano-campos="vitrine" hidden>
-          <div class="cad-grade-campos">
-            <label class="cad-campo cad-campo-largo"><span>Minibio</span><textarea name="minibio" maxlength="400" required disabled></textarea></label>
-            <label class="cad-campo cad-campo-largo"><span>Terapias que você aplica</span><textarea name="terapias" maxlength="240" required disabled></textarea></label>
-            <label class="cad-campo cad-campo-largo"><span>Registro ou conselho, se houver</span><input name="registro" maxlength="80" disabled></label>
-          </div>
-          <p class="cad-nota">A foto não sobe por aqui. A equipe pede o arquivo depois de confirmar o plano. O selo de Profissional Verificado entra nessa confirmação.</p>
-        </div>
-
-        <div data-plano-campos="destaque" hidden>
-          <div class="cad-grade-campos">
-            <label class="cad-campo cad-campo-largo"><span>Temas de artigos para o Blog</span><textarea name="artigos" maxlength="240" disabled></textarea></label>
-            <label class="cad-campo cad-campo-largo"><span>Produtos da loja para ligar ao perfil</span><input name="produtos" maxlength="160" disabled></label>
-            <label class="cad-opcoes"><input type="checkbox" name="video" value="sim" disabled> Quero enviar um vídeo de apresentação</label>
-          </div>
-          <p class="cad-nota">O vídeo também fica para depois da confirmação. Os artigos passam pela mesa do Blog antes de ir ao ar.</p>
+          <label class="cad-campo cad-campo-largo"><span>Informações de contato</span><textarea name="contato" maxlength="400" placeholder="Telefone, Instagram, site ou o melhor horário para falar"></textarea></label>
+          <label class="cad-campo cad-campo-largo"><span>Especialidades</span><textarea name="especialidades" required maxlength="600" placeholder="As técnicas e os cuidados que você oferece"></textarea></label>
+          <label class="cad-campo cad-campo-largo"><span>Fale sobre você</span><textarea class="cad-sobre" name="sobre" required maxlength="1200" placeholder="Sua formação, sua prática e o que você quer compartilhar no Instituto"></textarea></label>
         </div>
 
         <button class="cad-enviar" type="submit">Enviar pedido de cadastro</button>
