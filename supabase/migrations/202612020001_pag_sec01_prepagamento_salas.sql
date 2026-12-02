@@ -213,8 +213,10 @@ end;
 $function$;
 
 -- 6) Revogacao de acesso a salas quando o estado financeiro muda.
--- O provedor (LiveKit) NAO revoga JWT ja emitido: o token vale ate expirar (TTL curto, 90 s) e a revogacao real e remover
--- participantes e apagar a sala (livekit-revoke.ts), que o varredor sweep-appointment-rooms faz para as sessoes devolvidas por
+-- LiveKit Cloud: remover o participante com revokeTokenTs (agora + 5 s) rejeita no provedor os tokens emitidos antes desse
+-- instante (a revogacao vale por cerca de 10 min; o token dura 90 s). Um token emitido depois do corte e aceito. A revogacao
+-- real e remover participantes, apagar a sala e confirmar que ela sumiu (livekit-revoke.ts), que o varredor
+-- sweep-appointment-rooms (a cada minuto) faz para as sessoes devolvidas por
 -- appointment_rooms_pending_revocation. Antes, o varredor ignorava o pagamento: uma sala aberta continuava aberta depois de
 -- estorno/cancelamento da cobranca. Agora a sessao tambem e devolvida quando o gate de pre-pagamento
 -- nao libera. Consultas pagas, sem politica e legadas (comprovadas pela trilha) nao entram.
