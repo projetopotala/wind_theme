@@ -21,6 +21,7 @@ import { notificacoesPermitidas } from "../leituras.js";
 import { TIPOS_DE_NOTIFICACAO, criarCompromisso, criarPreferencia } from "../modelos.js";
 import { criarRoteador } from "./roteador.js";
 import { aplicarSelecaoNoFormulario } from "./selecao-atendimento.js";
+import { confirmacaoMuitoRapida, emRevisao, entrarNaRevisao, linhasDaRevisaoSemHorario, sairDaRevisao } from "./revisao-solicitacao.js";
 import { criarGuardaDeDestino } from "./destino-admin.js";
 import { manterAbaAtivaVisivel, renderizarCabecalho, renderizarCarregando, renderizarNaoEncontrada, renderizarVisitante } from "./vistas/comum.js";
 import { criarAberturaDeAvisos, marcarAvisoNaLista, refletirAvisoLido } from "./avisos.js";
@@ -468,6 +469,8 @@ export async function montarMeuPotala({ documento = document, janela = window } 
       const copiar = evento.target.closest?.("[data-acao='copiar-pix']");
       if (copiar && palco.contains(copiar)) { copiarPix(copiar); return; }
     }
+    const voltarDaRevisao = evento.target.closest?.("[data-revisao-voltar]");
+    if (voltarDaRevisao && palco.contains(voltarDaRevisao)) { sairDaRevisao(voltarDaRevisao.closest("form")); return; }
     const abrir = evento.target.closest?.("[data-conta-abrir]");
     if (abrir) {
       painel.abrir({ estado: abrir.dataset.contaAbrir, origem: abrir });
@@ -484,7 +487,15 @@ export async function montarMeuPotala({ documento = document, janela = window } 
     const formulario = evento.target.closest?.("[data-form='atendimento']");
     if (formulario) {
       delete formulario.dataset.idempotencia;
+      sairDaRevisao(formulario, { focar: false });
       aplicarSelecaoNoFormulario(formulario);
+      return;
+    }
+    /* Sem horario: mudar qualquer campo descarta a revisao antiga e a chave do pedido anterior (dados novos, pedido novo). */
+    const formularioSemHorario = evento.target.closest?.("[data-form='atendimento-sem-horario']");
+    if (formularioSemHorario) {
+      delete formularioSemHorario.dataset.idempotencia;
+      sairDaRevisao(formularioSemHorario, { focar: false });
       return;
     }
     const chave = evento.target.closest?.("[data-preferencia]");
@@ -554,7 +565,7 @@ export async function montarMeuPotala({ documento = document, janela = window } 
       if (!["manha", "tarde", "noite"].includes(campos.periodoPreferido)) { aviso.textContent = "Escolha o período."; return; }
       if (periodoEncerrado(String(campos.dataPreferida), campos.periodoPreferido)) { aviso.textContent = "Esse período de hoje já terminou. Escolha outro período ou outro dia."; return; }
       /* Pedido equivalente (mesmo servico, dia e periodo) ainda aguardando: nao cria outro. */
-      const servicoEscolhido = String(opcao.textContent || "").replace(/ · (Online|Presencial)\s*$/, "").trim();
+      const servicoEscolhido = String(opcao.dataset.servico || opcao.textContent || "").replace(/ · (Online|Presencial)\s*$/, "").trim();
       if ((dados?.atendimentos || []).some((p) => ["recebida", "em_contato"].includes(p.status) && p.servico === servicoEscolhido
         && p.dataPreferida === campos.dataPreferida && p.periodoPreferido === campos.periodoPreferido)) {
         aviso.textContent = "Você já tem uma solicitação igual aguardando confirmação. Não precisa enviar de novo.";
@@ -562,6 +573,20 @@ export async function montarMeuPotala({ documento = document, janela = window } 
       }
       const diaEscolhido = String(campos.dataPreferida).split("-").reverse().join("/");
       if (!globalThis.crypto?.randomUUID) { aviso.textContent = "Seu navegador não oferece a proteção necessária para enviar agora."; return; }
+      /* PAG-UX-02: o primeiro envio só abre a revisão (nada é gravado); quem grava é "Confirmar solicitação". */
+      if (!emRevisao(semHorario)) {
+        aviso.textContent = "";
+        entrarNaRevisao(semHorario, linhasDaRevisaoSemHorario({
+          servico: servicoEscolhido,
+          modalidade: opcao.dataset.modalidade,
+          valorTexto: opcao.dataset.valor,
+          dia: campos.dataPreferida,
+          periodo: semHorario.querySelector("select[name='periodoPreferido']")?.selectedOptions?.[0]?.textContent,
+        }), Date.now());
+        return;
+      }
+      if (confirmacaoMuitoRapida(semHorario, Date.now())) return;
+      if (semHorario.querySelector("[type='submit']")?.getAttribute("aria-busy") === "true") return;
       semHorario.dataset.idempotencia ||= globalThis.crypto.randomUUID();
       agir(semHorario.querySelector("[type='submit']"), async () => {
         await sessao.solicitarAtendimento({
@@ -590,6 +615,10 @@ export async function montarMeuPotala({ documento = document, janela = window } 
         aviso.textContent = "Seu navegador não oferece a proteção necessária para enviar agora.";
         return;
       }
+      /* PAG-UX-02: o primeiro envio só abre a revisão (nada é gravado); quem grava é "Confirmar solicitação". */
+      if (!emRevisao(pedido)) { aviso.textContent = ""; entrarNaRevisao(pedido, null, Date.now()); return; }
+      if (confirmacaoMuitoRapida(pedido, Date.now())) return;
+      if (pedido.querySelector("[type='submit']")?.getAttribute("aria-busy") === "true") return;
       pedido.dataset.idempotencia ||= globalThis.crypto.randomUUID();
       agir(pedido.querySelector("[type='submit']"), async () => {
         await sessao.solicitarHorarioAtendimento({ idempotencia: pedido.dataset.idempotencia, horarioId: campos.horarioId });
