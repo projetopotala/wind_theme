@@ -1,0 +1,25 @@
+name: Guarda do cadastro profissional
+
+# Roda também em push direto na main: se alguém religar o cadastro sem PR,
+# este fluxo fica vermelho e acusa o commit.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  guarda:
+    name: Cadastro profissional permanece oculto
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Testes de proteção
+        run: node --import ./tests/potala/_ambiente-testes.mjs --test tests/potala/cadastro-profissional-protecao-regressao.test.mjs tests/potala/cadastro-profissional-desativado.test.mjs
