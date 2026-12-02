@@ -242,3 +242,21 @@ test("regressão: o serviço do resumo (sem horário) vem de data-servico — se
   assert.match(APP, /opcao\.dataset\.servico/);
   assert.doesNotMatch(APP, /String\(opcao\.textContent \|\| ""\)\.replace/, "o rótulo (com preço) não é mais a fonte do nome do serviço");
 });
+
+test("regressao: falha de envio e recuperavel e idempotente (chave so cai depois do sucesso; revisao e botao sobrevivem ao erro)", () => {
+  /* Os dois fluxos: a chave nasce uma vez (||=) e so e apagada DEPOIS do await que grava com sucesso. */
+  for (const [ramo, gravar] of [["semHorario", "sessao.solicitarAtendimento("], ["pedido", "sessao.solicitarHorarioAtendimento("]]) {
+    const ini = APP.indexOf(gravar);
+    const trecho = APP.slice(ini, APP.indexOf("dados = null;", ini));
+    assert.match(trecho, new RegExp(`idempotencia: ${ramo}\\.dataset\\.idempotencia`), `${ramo}: o envio usa a chave guardada no formulario`);
+    assert.match(trecho, new RegExp(`\\}\\);\\s*delete ${ramo}\\.dataset\\.idempotencia;`), `${ramo}: a chave so e apagada depois do envio concluir`);
+  }
+  /* O erro nao desmonta nada: avisa, reabilita o botao e nao sai da revisao (a chave e os dados ficam para tentar de novo). */
+  const ini = APP.indexOf("async function agir(");
+  const agir = APP.slice(ini, APP.indexOf("\n  }\n", ini));
+  const aoErrar = agir.slice(agir.indexOf("catch (erro)"));
+  assert.match(aoErrar, /anunciar\(mensagemDoErro\(erro\)\)/, "o erro e informado");
+  assert.match(aoErrar, /botao\.disabled = false/, "o botao volta a ficar disponivel");
+  assert.match(aoErrar, /removeAttribute\("aria-busy"\)/, "aria-busy e limpo");
+  assert.doesNotMatch(aoErrar, /sairDaRevisao|idempotencia|desenhar\(/, "erro nao descarta revisao, chave nem redesenha a tela");
+});
