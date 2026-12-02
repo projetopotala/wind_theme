@@ -1,13 +1,9 @@
 /*
  * Interruptor do cadastro público de profissionais.
  *
- * DESLIGADO de propósito: o cadastro ainda não foi autorizado para publicação e
- * a migration 202612010002 (que libera o tipo "cadastro-profissional" no banco)
- * não foi aplicada. Enquanto for false, o menu não mostra o link, a página só
- * informa a indisponibilidade e nenhum envio sai do navegador.
- *
- * Para ativar no futuro: aplicar a migration, restaurar a página a partir de
- * docs/cadastro-profissional/cadastro-profissional.ativo.html, religar os
- * trechos marcados com CADASTRO-PROFISSIONAL-DESATIVADO e mudar para true.
+ * LIGADO: a chamada fica na Travessia, em Profissionais e no menu.
+ * A migration 202612010002 ainda precisa estar aplicada para o pedido
+ * persistir em site_interests. Enquanto for false, o menu esconde o link
+ * e nenhum envio sai do navegador.
  */
-export const CADASTRO_PROFISSIONAL_ATIVO = false;
+export const CADASTRO_PROFISSIONAL_ATIVO = true;
