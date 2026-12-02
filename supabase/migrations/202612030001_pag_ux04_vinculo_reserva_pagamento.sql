@@ -65,6 +65,25 @@ $$;
 --    pay_payment_allows_confirmation usam para dizer "pago". Nao ha segunda definicao de pagamento valido:
 --    um teste compara este resultado com o gate para todas as combinacoes de estado e desfecho.
 --    A cobranca exibida segue a mesma prioridade do gate (viva antes de vencida, vencida antes de estornada...).
+--    A cobranca de referencia e UMA SO (pay_request_payment_ref): o estado exibido e o valor congelado saem da MESMA
+--    linha, com o MESMO filtro do gate (pedido + cliente + oferta do pedido) e a MESMA prioridade. Sem isso, um pedido
+--    com varias cobrancas historicas podia mostrar o estado de uma linha e o valor de outra.
+create function public.pay_request_payment_ref(p_request_id uuid) returns uuid
+language sql stable security definer set search_path = '' as $$
+  select p.id
+    from public.appointment_requests r
+    join public.appointment_payments p
+      on p.request_id = r.id and p.client_id = r.requester_user_id and p.offering_id = r.offering_id
+   where r.id = p_request_id
+   order by case when public.pay_state_clears_reservation(p.status) and p.reservation_outcome = 'elegivel' then 0 else 1 end,
+            case p.status
+              when 'recebido' then 1 when 'divergente' then 1
+              when 'criando' then 2 when 'aguardando_pagamento' then 2 when 'em_processamento' then 2 when 'confirmado' then 2
+              when 'vencido' then 3 when 'em_contestacao' then 4 when 'estornado' then 5 when 'cancelado' then 6 else 7 end,
+            p.created_at desc
+   limit 1
+$$;
+
 create function public.pay_request_payment_state(p_request_id uuid) returns text
 language sql stable security definer set search_path = '' as $$
   select coalesce((
@@ -73,13 +92,7 @@ language sql stable security definer set search_path = '' as $$
       when p.status = 'recebido' then 'recebido_em_conferencia'
       else p.status end
     from public.appointment_payments p
-    where p.request_id = p_request_id
-    order by case p.status
-               when 'recebido' then 1 when 'divergente' then 1
-               when 'criando' then 2 when 'aguardando_pagamento' then 2 when 'em_processamento' then 2 when 'confirmado' then 2
-               when 'vencido' then 3 when 'em_contestacao' then 4 when 'estornado' then 5 when 'cancelado' then 6 else 7 end,
-             p.created_at desc
-    limit 1), 'nenhum')
+    where p.id = public.pay_request_payment_ref(p_request_id)), 'nenhum')
 $$;
 
 -- 4) Leitura do proprio cliente: o que foi pedido, com quem, quando, quanto e em que etapa esta.
@@ -129,9 +142,8 @@ language sql stable security definer set search_path = '' as $$
     left join public.op_records p on p.collection = 'profiles' and p.id = coalesce(s.professional_profile_id, r.professional_profile_id)
     left join public.appointment_service_prices sp on sp.offering_id = r.offering_id and sp.active
     left join public.pay_offering_policies po on po.offering_id = r.offering_id
-    left join lateral (select pa.amount_cents from public.appointment_payments pa
-      where pa.request_id = r.id and pa.status not in ('cancelado')
-      order by pa.created_at desc limit 1) pg on true
+    left join public.appointment_payments pg
+      on pg.id = public.pay_request_payment_ref(r.id) and pg.status not in ('cancelado', 'estornado')
     where r.requester_user_id = (select auth.uid()) and r.offering_id is not null
   ) x
 $$;
@@ -145,7 +157,8 @@ $$;
 --    (pedido, depois horario) e TODAS as condicoes sao revalidadas depois do lock.
 create function public.pay_release_unpaid_prepayment_holds(p_now timestamptz default now(), p_max_age interval default interval '30 minutes', p_limit integer default 50)
 returns integer language plpgsql security definer set search_path = '' as $$
-declare c record; r public.appointment_requests; s public.appointment_slots; po public.pay_offering_policies; n integer := 0;
+declare c record; r public.appointment_requests; s public.appointment_slots; po public.pay_offering_policies;
+        v_enabled boolean; n integer := 0;
 begin
   if p_now is null or p_max_age is null or p_max_age < interval '5 minutes' or p_limit is null or p_limit not between 1 and 500 then
     raise exception 'Parametros invalidos.' using errcode = '22023';
@@ -164,9 +177,12 @@ begin
     if not found or r.status <> 'recebida' or r.reservation_schedule_id is not null or r.appointment_slot_id is null then continue; end if;
     select * into s from public.appointment_slots where id = r.appointment_slot_id for update;
     if not found or s.status <> 'held' or s.held_by_request_id is distinct from r.id then continue; end if;
-    select * into po from public.pay_offering_policies where offering_id = r.offering_id;
+    -- A politica e a chave global entram no lock: 'for share' espera a transacao concorrente e re-le a versao commitada
+    -- (READ COMMITTED), de modo que desligar a politica ou as cobrancas durante a varredura nunca libera o horario.
+    select * into po from public.pay_offering_policies where offering_id = r.offering_id for share;
     if not found or not po.enabled or not po.require_prepayment or r.created_at <= po.updated_at then continue; end if;
-    if not public.pay_charges_enabled() then return n; end if;
+    select g.charges_enabled into v_enabled from public.pay_runtime_settings g where g.singleton for share;
+    if not coalesce(v_enabled, false) then return n; end if;
     if exists (select 1 from public.appointment_payments a where a.request_id = r.id) then continue; end if;
     if least(r.created_at + p_max_age, s.starts_at) >= p_now then continue; end if;
     update public.appointment_requests set status = 'cancelada', cancelled_at = p_now, cancelled_by = null where id = r.id;
@@ -179,6 +195,7 @@ begin
 end;
 $$;
 
+revoke all on function public.pay_request_payment_ref(uuid) from public, anon, authenticated;
 revoke all on function public.pay_request_payment_state(uuid) from public, anon, authenticated;
 
 revoke all on function public.pay_request_binding(uuid) from public, anon, authenticated;
@@ -188,6 +205,7 @@ grant execute on function public.my_appointment_request_context() to authenticat
 do $$ begin
   if exists (select 1 from pg_roles where rolname = 'service_role') then
     execute 'grant execute on function public.pay_request_binding(uuid) to service_role';
+    execute 'grant execute on function public.pay_request_payment_ref(uuid) to service_role';
     execute 'grant execute on function public.pay_request_payment_state(uuid) to service_role';
     execute 'grant execute on function public.pay_release_unpaid_prepayment_holds(timestamptz, interval, integer) to service_role';
   end if;

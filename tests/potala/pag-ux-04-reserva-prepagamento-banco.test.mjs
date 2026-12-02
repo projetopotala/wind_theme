@@ -320,7 +320,7 @@ test("rollback da PAG-UX-04 preserva a PAG-SEC-01 e devolve pay_charge_allowed a
   await db.exec(sql);
   const depois = (await db.query("select pg_get_functiondef('public.pay_charge_allowed(uuid,uuid)'::regprocedure) d")).rows[0].d;
   assert.doesNotMatch(depois, /pay_request_binding/);
-  for (const f of ["pay_request_binding(uuid)", "pay_request_payment_state(uuid)", "my_appointment_request_context()", "pay_release_unpaid_prepayment_holds(timestamptz,interval,integer)"]) {
+  for (const f of ["pay_request_binding(uuid)", "pay_request_payment_ref(uuid)", "pay_request_payment_state(uuid)", "my_appointment_request_context()", "pay_release_unpaid_prepayment_holds(timestamptz,interval,integer)"]) {
     assert.equal((await db.query("select to_regprocedure($1) r", [`public.${f}`])).rows[0].r, null, f);
   }
   for (const f of ["pay_prepayment_gate(uuid,uuid,text,timestamptz)", "pay_room_payment_blocked(uuid)"]) assert.notEqual((await db.query("select to_regprocedure($1) r", [`public.${f}`])).rows[0].r, null, f);
@@ -341,4 +341,70 @@ test("casos sem_preco e oferta_inativa continuam bloqueados pelas travas antigas
   const inativa = await as(U.CLIENT, "select public.pay_prepare_appointment_payment($1,$2,$3) v", [U.CLIENT, req, K()], "service_role");
   assert.equal(inativa.ok, false); assert.equal(await binding(req), "oferta_inativa");
   assert.equal((await db.query("select count(*)::int n from public.appointment_payments")).rows[0].n, 0, "nenhuma cobranca nasceu");
+}));
+
+/* ---- PAG-UX-04B (2): varias cobrancas no mesmo pedido ---- */
+async function cobrancaDe(req, status, outcome, amount, cliente = U.CLIENT, oferta = OFFER, idadeMin = 0) {
+  await db.exec("set session_replication_role=replica");
+  await db.query("insert into public.appointment_payments(request_id,client_id,offering_id,idempotency_key,external_reference,amount_cents,status,reservation_outcome,due_date,hold_expires_at,created_at) values($1,$2,$3,gen_random_uuid(),'appointment:'||gen_random_uuid()::text,$4,$5,$6,current_date+1,now()+interval '1 hour',now()-make_interval(mins=>$7))", [req, cliente, oferta, amount, status, outcome, idadeMin]);
+  await db.exec("set session_replication_role=origin");
+}
+const refDe = async (req) => (await as(U.CLIENT, "select public.pay_request_payment_ref($1) v", [req], "service_role")).rows[0].v;
+const gateDe = async (req) => (await as(U.CLIENT, "select public.pay_prepayment_gate($1,$2,$3,null) v", [req, U.CLIENT, OFFER], "service_role")).rows[0].v;
+
+test("historico de cobrancas: estado e valor congelado saem da MESMA cobranca de referencia, a mesma do gate", () => tx(async () => {
+  await seedBase(); await politica(); await ligar(); const slot = await novoHorario(); const req = (await reservar(U.CLIENT, slot)).rows[0].v.id;
+  // paga e elegivel (antiga, 15000) + estorno posterior de outro valor (22000) + cancelada ainda mais recente (33000)
+  await cobrancaDe(req, "recebido", "elegivel", 15000, U.CLIENT, OFFER, 90);
+  await cobrancaDe(req, "estornado", "pendente", 22000, U.CLIENT, OFFER, 60);
+  await cobrancaDe(req, "cancelado", "pendente", 33000, U.CLIENT, OFFER, 1);
+  const ref = (await db.query("select id, amount_cents from public.appointment_payments where request_id=$1 and status='recebido'", [req])).rows[0];
+  assert.equal(await refDe(req), ref.id, "a referencia e a cobranca paga e elegivel, nao a mais recente");
+  assert.equal(await gateDe(req), "paid");
+  const c = (await contexto(U.CLIENT))[0];
+  assert.equal(c.payment_state, "recebido_elegivel");
+  assert.equal(c.stage, "pago_aguardando_confirmacao");
+  assert.equal(c.charged_amount_cents, 15000, "valor congelado da cobranca paga, nunca do estorno ou do cancelamento");
+  assert.equal(c.price_state, "cobranca");
+  assert.equal(c.amount_cents, 15000);
+}));
+
+test("so historico encerrado (cancelada/estornada): nenhum valor de cobranca e exibido e o preco volta ao oficial", () => tx(async () => {
+  await seedBase(); await politica(); await ligar(); const slot = await novoHorario(); const req = (await reservar(U.CLIENT, slot)).rows[0].v.id;
+  await cobrancaDe(req, "estornado", "pendente", 22000, U.CLIENT, OFFER, 60);
+  await cobrancaDe(req, "cancelado", "pendente", 33000, U.CLIENT, OFFER, 1);
+  const c = (await contexto(U.CLIENT))[0];
+  assert.equal(c.charged_amount_cents, null, "sem cobranca viva nao ha valor congelado a pagar");
+  assert.equal(c.price_state, "oficial");
+  assert.equal(c.amount_cents, 15000);
+  assert.equal(c.payment_state, "estornado", "a referencia segue a prioridade do gate: estorno antes de cancelamento");
+  assert.equal(await gateDe(req), "refunded");
+}));
+
+test("cobranca viva vencida com valor diferente do catalogo: paga-se o valor congelado e a divergencia aparece", () => tx(async () => {
+  await seedBase(); await politica(); await ligar(); const slot = await novoHorario(); const req = (await reservar(U.CLIENT, slot)).rows[0].v.id;
+  await cobrancaDe(req, "vencido", "pendente", 12500, U.CLIENT, OFFER, 50);
+  await db.query("update public.appointment_service_prices set amount_cents=19900 where offering_id=$1", [OFFER]);
+  const c = (await contexto(U.CLIENT))[0];
+  assert.equal(c.charged_amount_cents, 12500); assert.equal(c.amount_cents, 19900);
+  assert.equal(c.price_state, "cobranca"); assert.equal(c.payment_state, "vencido");
+  assert.equal(c.stage, "pagamento_vencido"); assert.equal(await gateDe(req), "expired");
+}));
+
+test("cobranca de outro cliente ou de outra oferta no mesmo pedido nao vira estado nem valor (mesmo filtro do gate)", () => tx(async () => {
+  await seedBase(); await politica(); await ligar(); const slot = await novoHorario(); const req = (await reservar(U.CLIENT, slot)).rows[0].v.id;
+  await cobrancaDe(req, "cancelado", "pendente", 70000, U.OTHER, OFFER, 20);
+  await cobrancaDe(req, "estornado", "pendente", 80000, U.CLIENT, OFFER2, 10);
+  assert.equal(await refDe(req), null, "nenhuma das duas corresponde a pedido + cliente + oferta");
+  const c = (await contexto(U.CLIENT))[0];
+  assert.equal(c.payment_state, "nenhum"); assert.equal(c.charged_amount_cents, null);
+  assert.equal(c.price_state, "oficial");
+  assert.equal(await gateDe(req), "no_payment");
+}));
+
+test("varredor: politica e chave global entram no lock compartilhado, para alteracao concorrente nao liberar horario", () => tx(async () => {
+  const d = (await db.query("select pg_get_functiondef('public.pay_release_unpaid_prepayment_holds(timestamptz,interval,integer)'::regprocedure) d")).rows[0].d;
+  assert.match(d, /pay_offering_policies[\s\S]{0,120}for share/, "politica revalidada com for share");
+  assert.match(d, /pay_runtime_settings[\s\S]{0,120}for share/, "charges_enabled revalidado com for share");
+  assert.match(d, /for update skip locked[\s\S]*for update[\s\S]*for share/, "ordem: pedido, horario, depois politica e chave global");
 }));

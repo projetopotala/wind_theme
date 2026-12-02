@@ -53,6 +53,20 @@ try {
   Wait-Job $a, $b | Out-Null
   $res['3 cliente A'] = ((Receive-Job $a) -replace '\s+', ' ').Trim(); $res['3 cliente B'] = ((Receive-Job $b) -replace '\s+', ' ').Trim()
   $res['3 estado final'] = Q "select 'pedidos_no_horario=' || count(*) || ' horario=' || (select status from public.appointment_slots where id='$S3') from public.appointment_requests where appointment_slot_id='$S3' and status in ('recebida','em_contato','encerrada')"
+  # --- Cenario 4: desligar as cobrancas DURANTE a varredura. O varredor le a chave global com 'for share' depois de
+  # travar pedido e horario: espera o commit de A, re-le o valor commitado e desiste. Sem isso, liberaria o horario de
+  # um pedido que ja nao exige pre-pagamento. (A politica da oferta tem protecao dupla: mexer nela move updated_at e o
+  # pedido passa a ser anterior a politica, saindo do escopo por outra condicao.)
+  $R3 = (Q "select id from public.appointment_requests where appointment_slot_id='$S3' and status='recebida' limit 1").Trim()
+  Q "update public.appointment_requests set created_at = now() - interval '2 hours' where id='$R3'" | Out-Null
+  $a = Sessao 'c4a' "begin; update public.pay_runtime_settings set charges_enabled=false where singleton; select pg_sleep(4); commit;" 0
+  $b = Sessao 'c4b' "select 'varredor_liberou=' || public.pay_release_unpaid_prepayment_holds(now(), interval '30 minutes', 50);" 1200
+  Wait-Job $a, $b | Out-Null; $res['4 desligar cobrancas x varredor (varredor)'] = ((Receive-Job $b) -replace '\s+', ' ').Trim(); Receive-Job $a | Out-Null
+  $res['4 estado final'] = Q "select 'pedido=' || r.status || ' horario=' || s.status || ' charges_enabled=' || public.pay_charges_enabled() from public.appointment_requests r join public.appointment_slots s on s.id=r.appointment_slot_id where r.id='$R3'"
+  # --- Controle: com as cobrancas ligadas e sem concorrencia, o MESMO pedido e liberado (o cenario 4 nao passou por acidente).
+  Q "update public.pay_runtime_settings set charges_enabled=true where singleton" | Out-Null
+  $res['5 controle (varredor sozinho)'] = (Q "select 'varredor_liberou=' || public.pay_release_unpaid_prepayment_holds(now(), interval '30 minutes', 50)").Trim()
+  $res['5 estado final'] = Q "select 'pedido=' || r.status || ' horario=' || (select status from public.appointment_slots where id='$S3') from public.appointment_requests r where r.id='$R3'"
   $res.GetEnumerator() | ForEach-Object { "{0}: {1}" -f $_.Key, $_.Value }
 } finally {
   & "$Pg\pg_ctl.exe" -D $data stop -m immediate 2>$null | Out-Null

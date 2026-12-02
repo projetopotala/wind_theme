@@ -14,6 +14,7 @@ $$;
 drop function if exists public.pay_release_unpaid_prepayment_holds(timestamptz, interval, integer);
 drop function if exists public.my_appointment_request_context();
 drop function if exists public.pay_request_payment_state(uuid);
+drop function if exists public.pay_request_payment_ref(uuid);
 drop function if exists public.pay_request_binding(uuid);
 
 commit;
