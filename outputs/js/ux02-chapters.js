@@ -22,7 +22,9 @@ list.innerHTML = chapters.map((chapter, index) => {
       <span>${String(index + 1).padStart(2, "0")}</span>
     </button>
     <article class="chapter-card" aria-labelledby="chapter-title-${esc(chapter.id)}">
-      <div class="chapter-image" style="background-image:url('${esc(chapter.media || "media/home-travessia.webp")}')" role="img" aria-label="${esc(chapter.alt || chapter.title)}"></div>
+      <div class="chapter-image" style="background-image:url('${esc(chapter.media || "media/home-travessia.webp")}')" role="img" aria-label="${esc(chapter.alt || chapter.title)}">
+        <div class="decay-card" data-src="${esc(chapter.media || "media/home-travessia.webp")}" data-seed="${4 + index}"></div>
+      </div>
       <div class="chapter-copy">
         <p class="chapter-number">${String(index + 1).padStart(2, "0")} / ${chapterTotal} · ${esc(chapter.category)}</p>
         <h2 id="chapter-title-${esc(chapter.id)}">${esc(chapter.title)}</h2>
