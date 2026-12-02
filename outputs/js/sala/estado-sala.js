@@ -33,6 +33,8 @@ export function visaoDoContexto(contexto) {
       return { estado, podeEntrar: false, titulo: "Atendimento encerrado", texto: "O profissional encerrou a sala." };
     case "cancelled":
       return { estado, podeEntrar: false, titulo: "Atendimento cancelado", texto: "Este atendimento foi cancelado e a sala não está disponível." };
+    case "payment_required":
+      return { estado, podeEntrar: false, titulo: "Sala liberada após o pagamento", texto: "Este atendimento exige o pagamento confirmado antes de abrir a sala. Veja a situação em Meu Potala, em Atendimentos." };
     case "not_confirmed":
       return { estado, podeEntrar: false, titulo: "Atendimento sem sala", texto: "A sala só existe para atendimentos online com reserva confirmada." };
     default:
