@@ -1,0 +1,9 @@
+# Cadastro público de profissionais: qualquer mudança exige revisão do Owner (PROD-SEC).
+# Só vale como bloqueio quando a proteção da main exige revisão de CODEOWNERS.
+/outputs/js/shared/cadastro-profissional-ativo.js @projetopotala
+/outputs/cadastro-profissional.html @projetopotala
+/outputs/js/planos-profissional.js @projetopotala
+/tests/potala/cadastro-profissional-desativado.test.mjs @projetopotala
+/tests/potala/cadastro-profissional-protecao-regressao.test.mjs @projetopotala
+/.github/CODEOWNERS @projetopotala
+/.github/workflows/guarda-cadastro-profissional.yml @projetopotala
