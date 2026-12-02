@@ -39,3 +39,48 @@ test("so aparece em pedido aberto; consulta confirmada ou cancelada nao ganha li
   assert.equal(linhaDoVinculo({ id: ID, status: "cancelada", vinculo: ctx() }), "");
   assert.equal(precoOficialDoVinculo({ vinculo: ctx({ amount_cents: null }) }), "");
 });
+
+/* ---- PAG-UX-04B: preco oficial x congelado, sem fallback do catalogo com contexto, estados financeiros ---- */
+import vista from "../../outputs/js/conta/spa/vistas/atendimentos.js";
+
+const OPCOES_B = [{ id: "med-a", service: "Meditação", modality: "online" }];
+const SELECAO_B = [{ offering_id: "med-a", professionals: [{ id: "p1", name: "Ana" }], price_cents: 15000, currency: "BRL" }];
+const AGORA_B = new Date("2026-12-02T12:00:00Z");
+const PEDIDO_B = { id: ID, servico: "Meditação", modalidade: "online", status: "recebida", dataPreferida: "2099-01-10", periodoPreferido: "manha", horarioId: null, inicio: null, reservaId: null };
+const telaCompleta = (vinculo) => vista.renderizar({ atendimentoDisponivel: true, opcoesAtendimento: OPCOES_B, horariosAtendimento: [], selecaoAtendimento: SELECAO_B, agora: AGORA_B, atendimentos: [vinculo === undefined ? PEDIDO_B : { ...PEDIDO_B, vinculo }] });
+const tela = (v) => ((telaCompleta(v).split('<li class="mp-atendimento">')[1] || '').split('</section>')[0]);
+
+test("sem contexto oficial o fallback legado do catalogo continua (previa demonstrativa)", () => {
+  assert.equal(tela(undefined).includes("data-pix-demo-compacto"), true);
+});
+
+test("com contexto oficial e sem preco valido: nada de preco do catalogo, nada de 'gratuito', nenhuma previa Pix", () => {
+  const html = tela(ctx({ amount_cents: null, charged_amount_cents: null, price_state: "sem_preco", payment_state: "nenhum", stage: "aguardando_confirmacao" }));
+  assert.equal(html.includes("data-pix-demo-compacto"), false);
+  assert.doesNotMatch(html, /150,00/); assert.doesNotMatch(html, /gratuit/i);
+  assert.match(html, /Valor ainda não definido/);
+});
+
+test("com contexto oficial e preco vigente a previa usa o valor oficial do banco, nao o do catalogo", () => {
+  const html = tela(ctx({ amount_cents: 20000, payment_state: "nenhum", stage: "pagamento_indisponivel" }));
+  assert.match(html, /data-pix-demo-compacto/); assert.match(html, /200,00/); assert.doesNotMatch(html, /150,00/);
+});
+
+test("com cobranca criada: mostra o valor CONGELADO, nao a previa, e avisa que o preco mudou", () => {
+  const html = tela(ctx({ amount_cents: 20000, charged_amount_cents: 15000, price_state: "cobranca", payment_state: "aguardando_pagamento", stage: "aguardando_pagamento" }));
+  assert.equal(html.includes("data-pix-demo-compacto"), false, "com cobranca real nao existe previa");
+  assert.match(html, /Valor da cobrança/); assert.match(html, /150,00/); assert.doesNotMatch(html, /Valor oficial/);
+  assert.match(html, /valor da cobrança já criada é mantido/);
+});
+
+test("cada situacao financeira tem frase propria e nenhuma fora do 'recebido elegivel' diz que o atendimento esta liberado", () => {
+  const etapas = ["criando_pagamento", "aguardando_pagamento", "pagamento_em_processamento", "pagamento_identificado", "pago_aguardando_confirmacao", "pagamento_em_conferencia", "pagamento_vencido", "pagamento_cancelado", "pagamento_estornado", "pagamento_em_contestacao"];
+  const frases = etapas.map((stage) => mensagemDaEtapa(ctx({ stage })));
+  assert.equal(new Set(frases).size, etapas.length, "frases distintas");
+  for (const [i, f] of frases.entries()) {
+    assert.ok(f, etapas[i]);
+    assert.doesNotMatch(f, /liberad|confirmado!|consulta confirmada/i);
+    if (etapas[i] !== "pago_aguardando_confirmacao" && etapas[i] !== "pagamento_em_conferencia") assert.doesNotMatch(f, /Pagamento recebido/);
+  }
+  assert.match(mensagemDaEtapa(ctx({ stage: "pagamento_em_conferencia" })), /conferindo/);
+});

@@ -137,7 +137,7 @@ test("valor vem so do banco: a cobranca usa o preco oficial vigente e nao aceita
   assert.equal(manipulado.ok, false);
   const p = await as(U.CLIENT, "select public.pay_prepare_appointment_payment($1,$2,$3) v", [U.CLIENT, req, K()], "service_role");
   assert.equal(p.ok, true, p.message); assert.equal(p.rows[0].v.amount_cents ?? p.rows[0].v.amount, 15000);
-  assert.equal((await contexto(U.CLIENT))[0].stage, "aguardando_pagamento");
+  assert.equal((await contexto(U.CLIENT))[0].stage, "criando_pagamento");
 }));
 
 test("outro cliente nao autorizado: sem contexto, sem cobranca", () => tx(async () => {
@@ -183,4 +183,162 @@ test("privilegios: binding e varredura nao sao chamaveis por authenticated; anon
   assert.equal((await as(U.CLIENT, "select public.pay_request_binding($1)", [req])).code, "42501");
   assert.equal((await as(U.CLIENT, "select public.pay_release_unpaid_prepayment_holds()")).code, "42501");
   assert.equal((await as(U.CLIENT, "select public.my_appointment_request_context()", [], "anon")).code, "42501");
+}));
+
+/* ---- PAG-UX-04B ---- */
+async function cobranca(req, status, outcome = "pendente", amount = 15000) {
+  await db.exec("set session_replication_role=replica");
+  await db.query("insert into public.appointment_payments(request_id,client_id,offering_id,idempotency_key,external_reference,amount_cents,status,reservation_outcome,due_date,hold_expires_at) values($1,$2,$3,gen_random_uuid(),'appointment:'||gen_random_uuid()::text,$4,$5,$6,current_date+1,now()+interval '1 hour')", [req, U.CLIENT, OFFER, amount, status, outcome]);
+  await db.exec("set session_replication_role=origin");
+}
+const limparCobrancas = async () => { await db.exec("set session_replication_role=replica"); await db.exec("delete from public.appointment_payments"); await db.exec("set session_replication_role=origin"); };
+
+test("matriz financeira: estado do contexto = regra de 'pago' do gate da PAG-SEC-01; so 'recebido + elegivel' vale como pago", () => tx(async () => {
+  await seedBase(); await politica(); await ligar(); const slot = await novoHorario(); const req = (await reservar(U.CLIENT, slot)).rows[0].v.id;
+  const matriz = [
+    ["criando", "pendente", "criando_pagamento", "pending"], ["aguardando_pagamento", "pendente", "aguardando_pagamento", "pending"],
+    ["em_processamento", "pendente", "pagamento_em_processamento", "pending"], ["confirmado", "pendente", "pagamento_identificado", "pending"],
+    ["recebido", "elegivel", "pago_aguardando_confirmacao", "paid"], ["recebido", "pagamento_tardio", "pagamento_em_conferencia", "review"],
+    ["recebido", "revisao", "pagamento_em_conferencia", "review"], ["recebido", "pendente", "pagamento_em_conferencia", "review"],
+    ["divergente", "pendente", "pagamento_em_conferencia", "review"], ["vencido", "pendente", "pagamento_vencido", "expired"],
+    ["em_contestacao", "pendente", "pagamento_em_contestacao", "dispute"], ["estornado", "pendente", "pagamento_estornado", "refunded"],
+    ["cancelado", "pendente", "pagamento_disponivel", "cancelled"],
+  ];
+  for (const [status, outcome, etapa, gate] of matriz) {
+    await limparCobrancas(); await cobranca(req, status, outcome);
+    assert.equal((await contexto(U.CLIENT))[0].stage, etapa, `${status}/${outcome}`);
+    const g = (await as(U.CLIENT, "select public.pay_prepayment_gate($1,$2,$3,null) v", [req, U.CLIENT, OFFER], "service_role")).rows[0].v;
+    assert.equal(g, gate, `gate ${status}/${outcome}`);
+    const pago = (await as(U.CLIENT, "select public.pay_payment_allows_confirmation($1) v", [req], "service_role")).rows[0].v;
+    assert.equal((await contexto(U.CLIENT))[0].stage === "pago_aguardando_confirmacao", g === "paid" && pago, `pago ${status}/${outcome}`);
+  }
+  await limparCobrancas(); await cobranca(req, "cancelado"); await db.exec("update public.pay_runtime_settings set charges_enabled=false");
+  assert.equal((await contexto(U.CLIENT))[0].stage, "pagamento_cancelado", "cancelada com cobrancas desligadas");
+}));
+
+test("cobranca vencida/cancelada nao libera 'pago'; cobranca viva tem prioridade sobre uma cancelada antiga", () => tx(async () => {
+  await seedBase(); await politica(); await ligar(); const slot = await novoHorario(); const req = (await reservar(U.CLIENT, slot)).rows[0].v.id;
+  await cobranca(req, "cancelado"); assert.equal((await contexto(U.CLIENT))[0].stage, "pagamento_disponivel");
+  await cobranca(req, "aguardando_pagamento"); assert.equal((await contexto(U.CLIENT))[0].stage, "aguardando_pagamento");
+}));
+
+test("preco: sem preco ativo fica 'sem_preco' (null, nunca inventado); cobranca congela o valor mesmo se o catalogo mudar", () => tx(async () => {
+  await seedBase(); await politica(); await ligar(); const slot = await novoHorario(); const req = (await reservar(U.CLIENT, slot)).rows[0].v.id;
+  let c = (await contexto(U.CLIENT))[0]; assert.equal(c.price_state, "oficial"); assert.equal(c.charged_amount_cents, null);
+  assert.equal((await as(U.CLIENT, "select public.pay_prepare_appointment_payment($1,$2,$3) v", [U.CLIENT, req, K()], "service_role")).ok, true);
+  await db.query("update public.appointment_service_prices set amount_cents=20000 where offering_id=$1", [OFFER]);
+  c = (await contexto(U.CLIENT))[0]; assert.deepEqual([c.price_state, c.amount_cents, c.charged_amount_cents], ["cobranca", 20000, 15000]);
+  await db.query("update public.appointment_service_prices set active=false where offering_id=$1", [OFFER]);
+  c = (await contexto(U.CLIENT))[0]; assert.deepEqual([c.amount_cents, c.charged_amount_cents], [null, 15000]);
+  await limparCobrancas(); c = (await contexto(U.CLIENT))[0]; assert.equal(c.price_state, "sem_preco");
+}));
+
+test("retencao de 30 min: nao libera antes do prazo; libera depois; nunca depois do inicio do horario; horario ja vencido libera", () => tx(async () => {
+  await seedBase(); await politica(); await ligar();
+  await db.query("update public.pay_offering_policies set updated_at=now()-interval '10 days'");
+  const s = [await novoHorario(), await novoHorario(OFFER, PROF, 4), await novoHorario(OFFER, PROF, 5), await novoHorario(OFFER, PROF, 6)];
+  const r = []; for (const [i, id] of s.entries()) r.push((await reservar(i % 2 ? U.OTHER : U.CLIENT, id)).rows[0].v.id);
+  const varrer = async () => (await as(U.OWNER, "select public.pay_release_unpaid_prepayment_holds() v", [], "service_role")).rows[0].v;
+  const st = async (id) => (await db.query("select status from public.appointment_requests where id=$1", [id])).rows[0].status;
+  await db.query("update public.appointment_requests set created_at=now()-interval '29 minutes' where id=$1", [r[0]]);
+  await db.query("update public.appointment_requests set created_at=now()-interval '31 minutes' where id=$1", [r[1]]);
+  // horario comeca em 10 min e o pedido tem 5 min: o prazo efetivo e o inicio do horario (futuro), nao libera ainda
+  await db.query("update public.appointment_requests set created_at=now()-interval '5 minutes' where id=$1", [r[2]]);
+  await db.query("update public.appointment_slots set starts_at=now()+interval '10 minutes', ends_at=now()+interval '70 minutes' where id=$1", [s[2]]);
+  // horario ja vencido, pedido recente
+  await db.query("update public.appointment_requests set created_at=now()-interval '6 minutes' where id=$1", [r[3]]);
+  await db.query("update public.appointment_slots set starts_at=now()-interval '5 minutes', ends_at=now()+interval '55 minutes' where id=$1", [s[3]]);
+  assert.equal(await varrer(), 2);
+  assert.deepEqual([await st(r[0]), await st(r[1]), await st(r[2]), await st(r[3])], ["recebida", "cancelada", "recebida", "cancelada"]);
+}));
+
+test("varredura nunca solta: em_contato, cobranca de qualquer estado (vencida, cancelada, recebida, tardia), politica desligada ou alterada depois do pedido, legado", () => tx(async () => {
+  await seedBase(); await politica(); await ligar();
+  await db.query("update public.pay_offering_policies set updated_at=now()-interval '10 days'");
+  const casos = ["em_contato", "vencido", "cancelado", "recebido", "tardio", "politica", "legado"]; const r = {};
+  for (const [i, nome] of casos.entries()) r[nome] = (await reservar(i % 2 ? U.OTHER : U.CLIENT, await novoHorario(OFFER, PROF, 3 + i))).rows[0].v.id;
+  await db.query("update public.appointment_requests set created_at=now()-interval '2 hours'");
+  await db.query("update public.appointment_requests set status='em_contato' where id=$1", [r.em_contato]);
+  await cobranca(r.vencido, "vencido"); await cobranca(r.cancelado, "cancelado"); await cobranca(r.recebido, "recebido", "elegivel"); await cobranca(r.tardio, "recebido", "pagamento_tardio");
+  await db.query("update public.appointment_requests set created_at=now()-interval '6 days' where id=$1", [r.legado]);
+  const varrer = async () => (await as(U.OWNER, "select public.pay_release_unpaid_prepayment_holds() v", [], "service_role")).rows[0].v;
+  // a politica passa a valer depois do pedido legado e do pedido 'politica' ser criado? so o legado e anterior
+  await db.query("update public.pay_offering_policies set updated_at=now()-interval '1 day'");
+  await db.query("update public.appointment_requests set created_at=now()-interval '2 days' where id=$1", [r.politica]);
+  assert.equal(await varrer(), 0, "politica mudou depois de todos os pedidos que o 30 min alcancaria");
+  await db.query("update public.pay_offering_policies set updated_at=now()-interval '5 days'");
+  await db.query("update public.pay_offering_policies set enabled=false");
+  assert.equal(await varrer(), 0, "politica desligada");
+  await db.query("update public.pay_offering_policies set enabled=true, updated_at=now()-interval '5 days'");
+  assert.equal(await varrer(), 1, "so 'politica' (criada 2 dias atras) e liberado; legado e anterior a politica, os demais tem cobranca ou estao em contato");
+  const st = async (id) => (await db.query("select status from public.appointment_requests where id=$1", [id])).rows[0].status;
+  for (const k of ["em_contato", "vencido", "cancelado", "recebido", "tardio", "legado"]) assert.notEqual(await st(r[k]), "cancelada", k);
+}));
+
+test("pedido liberado pela varredura nao aceita nova cobranca (nenhuma cobranca nasce para pedido cancelado)", () => tx(async () => {
+  await seedBase(); await politica(); await ligar();
+  await db.query("update public.pay_offering_policies set updated_at=now()-interval '10 days'");
+  const slot = await novoHorario(); const req = (await reservar(U.CLIENT, slot)).rows[0].v.id;
+  await db.query("update public.appointment_requests set created_at=now()-interval '2 hours' where id=$1", [req]);
+  assert.equal((await as(U.OWNER, "select public.pay_release_unpaid_prepayment_holds() v", [], "service_role")).rows[0].v, 1);
+  assert.equal((await db.query("select status from public.appointment_slots where id=$1", [slot])).rows[0].status, "available");
+  const p = await as(U.CLIENT, "select public.pay_prepare_appointment_payment($1,$2,$3) v", [U.CLIENT, req, K()], "service_role");
+  assert.equal(p.ok, false, "pedido cancelado nao gera cobranca");
+  assert.equal((await db.query("select count(*)::int n from public.appointment_payments")).rows[0].n, 0);
+}));
+
+test("varredura em cobrancas desligadas: inerte, sem retencao nova nem cancelamento (solicitacoes legitimas preservadas)", () => tx(async () => {
+  await seedBase(); await politica();
+  await db.query("update public.pay_offering_policies set updated_at=now()-interval '10 days'");
+  const slot = await novoHorario(); const req = (await reservar(U.CLIENT, slot)).rows[0].v.id;
+  await db.query("update public.appointment_requests set created_at=now()-interval '9 days' where id=$1", [req]);
+  assert.equal((await as(U.OWNER, "select public.pay_release_unpaid_prepayment_holds() v", [], "service_role")).rows[0].v, 0);
+  assert.equal((await db.query("select status from public.appointment_requests where id=$1", [req])).rows[0].status, "recebida");
+}));
+
+test("seguranca: contexto so do auth.uid(); funcoes internas com search_path vazio e sem acesso de cliente/anon", () => tx(async () => {
+  await seedBase(); const slot = await novoHorario(); await reservar(U.CLIENT, slot);
+  assert.equal((await contexto(U.OTHER)).length, 0); assert.equal((await contexto(U.CLIENT)).length, 1);
+  for (const f of ["pay_request_binding(uuid)", "pay_request_payment_state(uuid)", "pay_release_unpaid_prepayment_holds(timestamptz,interval,integer)", "my_appointment_request_context()"]) {
+    const row = (await db.query("select p.prosecdef, p.proconfig from pg_proc p where p.oid=$1::regprocedure", [`public.${f}`])).rows[0];
+    assert.equal(row.prosecdef, true, f); assert.ok(String(row.proconfig).includes("search_path="), f);
+  }
+  const x = (await as(U.CLIENT, "select public.pay_request_payment_state($1)", [U.CLIENT])); assert.equal(x.code, "42501");
+  assert.equal((await as(U.CLIENT, "select public.my_appointment_request_context()", [], "anon")).code, "42501");
+}));
+
+test("pedidos sem pre-pagamento e legados: contexto nunca exige pagamento nem mostra erro", () => tx(async () => {
+  await seedBase(); const slot = await novoHorario(); await reservar(U.CLIENT, slot);
+  const c = (await contexto(U.CLIENT))[0]; assert.equal(c.stage, "aguardando_confirmacao"); assert.equal(c.payment_state, "nenhum"); assert.equal(c.reason, null);
+}));
+
+test("rollback da PAG-UX-04 preserva a PAG-SEC-01 e devolve pay_charge_allowed ao texto da PAY-11", () => tx(async () => {
+  await seedBase(); await politica(); await ligar(); const slot = await novoHorario(); const req = (await reservar(U.CLIENT, slot)).rows[0].v.id;
+  const antes = (await db.query("select pg_get_functiondef('public.pay_charge_allowed(uuid,uuid)'::regprocedure) d")).rows[0].d;
+  assert.match(antes, /pay_request_binding/);
+  const sql = readFileSync(new URL("../../supabase/rollbacks/202612030001_rollback_pag_ux04_vinculo_reserva_pagamento.sql", import.meta.url), "utf8").replace(/^\s*(begin|commit);\s*$/gim, "");
+  await db.exec(sql);
+  const depois = (await db.query("select pg_get_functiondef('public.pay_charge_allowed(uuid,uuid)'::regprocedure) d")).rows[0].d;
+  assert.doesNotMatch(depois, /pay_request_binding/);
+  for (const f of ["pay_request_binding(uuid)", "pay_request_payment_state(uuid)", "my_appointment_request_context()", "pay_release_unpaid_prepayment_holds(timestamptz,interval,integer)"]) {
+    assert.equal((await db.query("select to_regprocedure($1) r", [`public.${f}`])).rows[0].r, null, f);
+  }
+  for (const f of ["pay_prepayment_gate(uuid,uuid,text,timestamptz)", "pay_room_payment_blocked(uuid)"]) assert.notEqual((await db.query("select to_regprocedure($1) r", [`public.${f}`])).rows[0].r, null, f);
+  assert.equal((await db.query("select count(*)::int n from pg_trigger where tgname in ('appointment_requests_pay_guard_confirm','appointment_requests_pay_guard_cancel')")).rows[0].n, 2);
+  assert.equal((await as(U.CLIENT, "select public.pay_charge_allowed($1,$2) v", [U.CLIENT, req], "service_role")).rows[0].v, true, "o comportamento anterior volta");
+}));
+
+test("casos sem_preco e oferta_inativa continuam bloqueados pelas travas antigas, inclusive no piloto", () => tx(async () => {
+  await seedBase(); await ligar(); const slot = await novoHorario(); const req = (await reservar(U.CLIENT, slot)).rows[0].v.id;
+  await db.query("insert into public.pay_pilot_authorizations(request_id,user_id,expires_at,enabled,created_by) values($1,$2,now()+interval '1 day',true,$3)", [req, U.CLIENT, U.OWNER]);
+  await db.query("update public.appointment_service_prices set active=false where offering_id=$1", [OFFER]);
+  const semPreco = await as(U.CLIENT, "select public.pay_prepare_appointment_payment($1,$2,$3) v", [U.CLIENT, req, K()], "service_role");
+  assert.equal(semPreco.code, "PT422", "piloto sem preco: PT422 (trava antiga)");
+  await db.query("update public.appointment_service_prices set active=true where offering_id=$1", [OFFER]);
+  await db.exec("set session_replication_role=replica");
+  await db.query("update public.op_records set document=document||'{\"active\":false}'::jsonb where collection='activity_offerings' and id=$1", [OFFER]);
+  await db.exec("set session_replication_role=origin");
+  const inativa = await as(U.CLIENT, "select public.pay_prepare_appointment_payment($1,$2,$3) v", [U.CLIENT, req, K()], "service_role");
+  assert.equal(inativa.ok, false); assert.equal(await binding(req), "oferta_inativa");
+  assert.equal((await db.query("select count(*)::int n from public.appointment_payments")).rows[0].n, 0, "nenhuma cobranca nasceu");
 }));

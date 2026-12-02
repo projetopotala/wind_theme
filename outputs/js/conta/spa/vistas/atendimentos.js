@@ -101,7 +101,9 @@ export function precoDoPedidoPeloCatalogo(catalogo = []) {
 
 function pixDemonstrativoDoPedido(pedido, tipo, painelReal, precoDe) {
   if (painelReal || tipo !== "pedido" || !["recebida", "em_contato"].includes(pedido.status) || typeof precoDe !== "function") return "";
-  const valor = precoOficialDoVinculo(pedido) || precoDe(pedido);
+  /* Com contexto oficial nunca se infere preco pelo catalogo; so existe previa quando ainda nao ha cobranca real. */
+  if (pedido.vinculo && pedido.vinculo.payment_state && pedido.vinculo.payment_state !== "nenhum") return "";
+  const valor = pedido.vinculo ? precoOficialDoVinculo(pedido) : precoDe(pedido);
   return valor ? pixDemonstrativoCompacto({ servico: pedido.servico, valor, vinculo: AVISO_VINCULO_DEMO }) : "";
 }
 
