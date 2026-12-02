@@ -185,6 +185,9 @@ export function catalogoDeServicos(opcoes, selecao) {
       valor,
       valorTexto: valor || TEXTO_VALOR_NAO_DEFINIDO,
       disponivel: profissionais.length > 0,
+      /* PAG-UX-03: so nomes que o banco devolveu; sem nome, a tela usa texto neutro (nunca inventa quem atende). */
+      profissionais: profissionais.map((p) => texto(p.name)).filter(Boolean),
+      totalProfissionais: profissionais.length,
     });
   }
   return saida;
@@ -235,16 +238,35 @@ export function aplicarSelecaoNoFormulario(form) {
       const valor = resumo ? resumo[linha.dataset.resumo] : "";
       linha.textContent = typeof valor === "string" ? valor : "";
     }
-    const demonstrar = caixa.querySelector?.("[data-demo-selecao]");
-    if (demonstrar) {
-      demonstrar.hidden = !resumo?.comPreco;
-      demonstrar.disabled = !resumo?.comPreco;
-      demonstrar.dataset.demoItem = resumo?.servico || "";
-      demonstrar.dataset.demoProfissional = resumo?.profissional || "";
-      demonstrar.dataset.demoModalidade = resumo?.modalidade || "";
-      demonstrar.dataset.demoHorario = resumo?.quando || "";
-      demonstrar.dataset.demoPreco = resumo?.comPreco ? resumo.preco : "";
-    }
   }
   return estado;
+}
+
+/*
+ * PAG-UX-03: "Escolher atendimento" no catalogo so PREPARA o formulario que ja existe (oferta escolhida, resumo e
+ * passos seguintes). Nao envia, nao grava e nao abre a revisao: a pessoa ainda revisa e confirma pelo fluxo da PR #140.
+ * A oferta e identificada por offering_id; com horarios abertos usa o formulario com horario, senao o pedido sem horario.
+ */
+export function escolherAtendimento(palco, botao) {
+  const id = botao?.dataset?.id || "";
+  if (!id || !palco) return false;
+  const doc = palco.ownerDocument;
+  const comHorario = palco.querySelector("[data-form='atendimento']");
+  const seletorHorario = comHorario?.querySelector("[data-selecao-campo='oferta']");
+  const temNoHorario = seletorHorario && [...seletorHorario.options].some((o) => o.value === id);
+  const semHorario = palco.querySelector("[data-form='atendimento-sem-horario']");
+  const seletorSemHorario = semHorario?.querySelector("select[name='ofertaId']");
+  const temSemHorario = seletorSemHorario && [...seletorSemHorario.options].some((o) => o.value === id);
+  const [form, seletor] = temNoHorario ? [comHorario, seletorHorario] : temSemHorario ? [semHorario, seletorSemHorario] : [null, null];
+  if (!form) return false;
+  seletor.value = id;
+  const Evento = doc.defaultView?.Event || globalThis.Event;
+  seletor.dispatchEvent(new Evento("change", { bubbles: true }));
+  for (const item of palco.querySelectorAll("[data-servico-id]")) {
+    if (item.dataset.servicoId === id) item.setAttribute("aria-current", "true");
+    else item.removeAttribute("aria-current");
+  }
+  form.scrollIntoView?.({ block: "start", behavior: "smooth" });
+  seletor.focus?.({ preventScroll: true });
+  return true;
 }

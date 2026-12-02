@@ -1,7 +1,7 @@
 import { STATUS_DE_ATENDIMENTO } from "../../modelos.js";
 import { e, falhaDeCarregamento, leituraFalhou, papelProfissional, secao, vazio } from "./comum.js";
 import { aulasDoProfessor as secaoAulasDoProfessor } from "./aulas-do-professor.js";
-import { atributosPixDemonstrativo, painelPixDemonstrativo } from "../../pagamentos/pix-demonstracao.js";
+import { pixDemonstrativoCompacto } from "../../pagamentos/pix-demonstracao.js";
 import { caminhoDaSala } from "../../../sala/estado-sala.js";
 import { jornadaDeAtendimento, renderizarJornada } from "../jornada-pedido.js";
 import { PROXIMOS_PASSOS_COM_HORARIO, PROXIMOS_PASSOS_SEM_HORARIO, ROTULO_REVISAR, VALOR_NAO_DEFINIDO } from "../revisao-solicitacao.js";
@@ -83,7 +83,28 @@ function jornadaDoPedido(pedido, tipo, pix) {
   return renderizarJornada(jornadaDeAtendimento({ pedido, pagamento, opcao, pagamentoVisivel }));
 }
 
-function listaDePedidos(atendimentos, vazioTexto = "Você ainda não fez uma solicitação de atendimento.", tipo = "pedido", agora = new Date(), pix = null) {
+/*
+ * PAG-UX-03: o pedido devolvido pelo banco nao traz o offering_id, entao a demonstracao NAO e vinculada a uma cobranca
+ * nem a oferta exata: usa o valor oficial do catalogo quando servico + modalidade apontam para um unico valor.
+ * Ambiguo (duas ofertas com valores diferentes) ou sem valor: nao mostra nada. Sem painel real de Pix e so em pedidos aguardando.
+ */
+export const AVISO_VINCULO_DEMO = "Valor de referência do serviço; esta prévia ainda não está ligada a uma cobrança.";
+
+export function precoDoPedidoPeloCatalogo(catalogo = []) {
+  return (pedido) => {
+    const valores = new Set(catalogo.filter((i) => i.servico === pedido?.servico && i.modalidade === pedido?.modalidade && i.valor).map((i) => i.valor));
+    const mesmos = catalogo.filter((i) => i.servico === pedido?.servico && i.modalidade === pedido?.modalidade);
+    return valores.size === 1 && mesmos.every((i) => i.valor) ? [...valores][0] : "";
+  };
+}
+
+function pixDemonstrativoDoPedido(pedido, tipo, painelReal, precoDe) {
+  if (painelReal || tipo !== "pedido" || !["recebida", "em_contato"].includes(pedido.status) || typeof precoDe !== "function") return "";
+  const valor = precoDe(pedido);
+  return valor ? pixDemonstrativoCompacto({ servico: pedido.servico, valor, vinculo: AVISO_VINCULO_DEMO }) : "";
+}
+
+function listaDePedidos(atendimentos, vazioTexto = "Você ainda não fez uma solicitação de atendimento.", tipo = "pedido", agora = new Date(), pix = null, precoDe = null) {
   if (!atendimentos.length) return vazio({ texto: vazioTexto });
   return `<ol class="mp-atendimentos-lista">${atendimentos.map((pedido) => `<li class="mp-atendimento">
     <div>
@@ -104,7 +125,7 @@ function listaDePedidos(atendimentos, vazioTexto = "Você ainda não fez uma sol
           ? "Este pedido foi encerrado. Consulte sua Agenda para compromissos confirmados."
           : "Este pedido foi cancelado."}</p>
     ${jornadaDoPedido(pedido, tipo, pix)}
-    ${painelDoPedido(pedido, tipo, pix)}
+    ${(() => { const real = painelDoPedido(pedido, tipo, pix); return real || pixDemonstrativoDoPedido(pedido, tipo, real, precoDe); })()}
   </li>`).join("")}</ol>`;
 }
 
@@ -245,7 +266,6 @@ function formularioHorario(opcoes, horarios, ofertaEscolhida = null, selecao = n
     <div class="mp-resumo-selecao" data-selecao-resumo aria-live="polite"${resumo ? "" : " hidden"}>
       <p class="mp-kicker">Resumo do pedido</p>
       <dl>${linha("Atendimento", "servico")}${linha("Profissional", "profissional")}${linha("Quando", "quando")}${linha("Duração", "duracao")}${linha("Modalidade", "modalidade")}${linha("Valor", "preco")}</dl>
-      <button class="mp-botao mp-botao-secundario" type="button" data-demo-selecao ${atributosPixDemonstrativo({ tipo: "atendimento", item: resumo?.servico, profissional: resumo?.profissional, modalidade: resumo?.modalidade, horario: resumo?.quando, preco: resumo?.comPreco ? resumo.preco : "" })}${resumo?.comPreco ? "" : " hidden disabled"}>Visualizar pagamento Pix</button>
     </div>
     <p class="mp-nota" data-revisao hidden>${e(PROXIMOS_PASSOS_COM_HORARIO)}</p>
     <p class="mp-nota" data-oculta-na-revisao>O horário fica reservado para análise. A consulta só entra na Agenda depois da confirmação da equipe. Nenhuma cobrança é criada ao solicitar.</p>
@@ -343,17 +363,56 @@ function formulario(opcoes, horarios, ofertaEscolhida = null, agora = new Date()
  * Servico sem profissional elegivel aparece como indisponivel (sem campo, sem botao e fora dos selects de pedido).
  * "Valor ainda nao definido" nunca significa gratuito.
  */
+/*
+ * PAG-UX-03: "Escolha seu atendimento". Uma linha por oferta (offering_id), nunca agrupando ofertas da mesma modalidade.
+ * Tres grupos, todos vindos do banco: A) disponivel com valor, B) disponivel com valor ainda nao definido (continua
+ * solicitavel, sem cobranca), C) indisponivel (sem acao de contratar). Preco ausente nao e indisponibilidade; zero nao e gratis.
+ * Escolher so prepara o formulario existente (escolherAtendimento): nada e enviado nem gravado aqui.
+ */
+export const TITULO_CATALOGO = "Escolha seu atendimento";
+export const SUBTITULO_CATALOGO = "Conheça os atendimentos disponíveis, escolha o profissional e confira os valores antes de solicitar.";
+export const ROTULO_ESCOLHER = "Escolher atendimento";
+export const ROTULO_SOLICITAR_INFORMACOES = "Solicitar informações";
+export const ROTULO_INDISPONIVEL = "Indisponível no momento";
+const PROFISSIONAL_NEUTRO = "Profissional definido pela equipe";
+
+function quemAtende(item) {
+  if (!item.profissionais.length) return item.totalProfissionais > 1 ? `${item.totalProfissionais} profissionais habilitados` : PROFISSIONAL_NEUTRO;
+  return `Com ${item.profissionais.join(", ").replace(/, ([^,]*)$/, " e $1")}`;
+}
+
+function ofertaDoCatalogo(item, ofertaEscolhida) {
+  const modalidade = item.modalidade === "online" ? "Online" : "Presencial";
+  const estado = !item.disponivel ? "indisponivel" : item.valor ? "com-valor" : "sem-valor";
+  const descricao = `${item.servico}, ${modalidade}${item.disponivel ? `, ${quemAtende(item)}` : ""}, ${item.valorTexto}`;
+  const acao = !item.disponivel
+    ? `<p class="mp-oferta-indisponivel" data-servico-indisponivel>${e(ROTULO_INDISPONIVEL)}. <small>${e(TEXTO_SERVICO_INDISPONIVEL)}</small></p>`
+    : `<button class="mp-botao${item.valor ? "" : " mp-botao-secundario"}" type="button" data-acao="escolher-atendimento" data-id="${e(item.id)}" aria-label="${e(`${item.valor ? ROTULO_ESCOLHER : ROTULO_SOLICITAR_INFORMACOES}: ${descricao}`)}">${item.valor ? ROTULO_ESCOLHER : ROTULO_SOLICITAR_INFORMACOES}</button>`;
+  return `<li class="mp-oferta" data-servico-id="${e(item.id)}" data-servico-disponivel="${item.disponivel ? "1" : "0"}" data-servico-valor="${item.valor ? "definido" : "indefinido"}" data-oferta-estado="${estado}"${item.id === ofertaEscolhida ? ' aria-current="true"' : ""}>
+      <p class="mp-oferta-nome"><strong>${e(item.servico)}</strong> <span class="mp-oferta-modalidade">${modalidade}</span></p>
+      ${item.disponivel ? `<p class="mp-oferta-profissional" data-oferta-profissional>${e(quemAtende(item))}</p>` : ""}
+      <p class="mp-oferta-preco" data-oferta-preco${item.valor ? "" : " data-indefinido"}>${item.valor ? `<span class="mp-oferta-preco-rotulo">Valor</span> ${e(item.valor)}` : e(item.valorTexto)}</p>
+      <div class="mp-oferta-acao">${acao}</div>
+    </li>`;
+}
+
 function quadroDeServicos(catalogo, ofertaEscolhida = null) {
   if (!catalogo.length) return "";
-  const itens = catalogo.map((item) => `<li class="mp-servico-valor" data-servico-id="${e(item.id)}" data-servico-disponivel="${item.disponivel ? "1" : "0"}" data-servico-valor="${item.valor ? "definido" : "indefinido"}"${item.id === ofertaEscolhida ? ' aria-current="true"' : ""}>
-      <span><strong>${e(item.servico)}</strong> · ${item.modalidade === "online" ? "Online" : "Presencial"}</span>
-      <span class="mp-servico-preco">${e(item.valorTexto)}</span>
-      ${item.valor ? `<button class="mp-link-botao" type="button" ${atributosPixDemonstrativo({ tipo: "atendimento", item: item.servico, modalidade: item.modalidade === "online" ? "Online" : "Presencial", preco: item.valor })}>Visualizar pagamento Pix</button>` : ""}
-      ${item.disponivel ? "" : `<small class="mp-servico-aviso" data-servico-indisponivel>${e(TEXTO_SERVICO_INDISPONIVEL)}</small>`}
-    </li>`).join("");
-  return `<section class="mp-servicos-valores" data-servicos-valores aria-label="Serviços e valores">
-    <p class="mp-kicker">Serviços e valores</p>
-    <ul class="mp-lista-servicos">${itens}</ul>
+  const grupos = [
+    ["disponiveis", "Disponíveis para solicitar", catalogo.filter((i) => i.disponivel && i.valor), true],
+    ["valor-a-definir", "Disponíveis, com valor ainda não definido", catalogo.filter((i) => i.disponivel && !i.valor), true],
+    ["indisponiveis", "Indisponíveis no momento", catalogo.filter((i) => !i.disponivel), false],
+  ].filter(([, , itens]) => itens.length);
+  const corpo = grupos.map(([id, titulo, itens, aberto]) => {
+    const lista = `<ul class="mp-lista-ofertas">${itens.map((item) => ofertaDoCatalogo(item, ofertaEscolhida)).join("")}</ul>`;
+    return aberto
+      ? `<div class="mp-ofertas-grupo" data-ofertas-grupo="${id}"><h4 class="mp-ofertas-titulo">${titulo} <span class="mp-recolhido-total">${itens.length}</span></h4>${lista}</div>`
+      : `<details class="mp-recolhido mp-ofertas-grupo" data-ofertas-grupo="${id}"><summary>${titulo} <span class="mp-recolhido-total">${itens.length}</span></summary>${lista}</details>`;
+  }).join("");
+  return `<section class="mp-servicos-valores mp-catalogo" data-servicos-valores aria-labelledby="mp-catalogo-titulo">
+    <h3 class="mp-catalogo-titulo" id="mp-catalogo-titulo">${TITULO_CATALOGO}</h3>
+    <p class="mp-nota">${SUBTITULO_CATALOGO}</p>
+    ${corpo}
     <p class="mp-nota">O valor é o oficial do Instituto. Nenhuma cobrança é criada ao solicitar um atendimento.</p>
   </section>`;
 }
@@ -424,7 +483,7 @@ const vista = {
     });
     const aguardando = secao({
       id: "mp-atendimentos-pendentes", kicker: "Em análise pela equipe", titulo: "Aguardando confirmação",
-      corpo: listaDePedidos(pendentes, "Nenhuma solicitação aguarda retorno da equipe.", "pedido", referencia, pagamentosPix),
+      corpo: listaDePedidos(pendentes, "Nenhuma solicitação aguarda retorno da equipe.", "pedido", referencia, pagamentosPix, precoDoPedidoPeloCatalogo(catalogoDeServicos(opcoesAtendimento, selecaoAtendimento))),
     });
     const passados = anteriores.length + cancelados.length;
     const historico = `<details class="mp-recolhido"${passados ? "" : " data-vazio"}>
@@ -459,10 +518,10 @@ const vista = {
     const atalho = temAlgoVivo
       ? "<p class=\"mp-atalho\"><a class=\"mp-botao\" href=\"#mp-atendimentos-novo\">Solicitar outro atendimento</a></p>"
       : "";
-    if (semHistorico) return `${boasVindas(true)}${novo}${painelPixDemonstrativo("atendimento")}`;
+    if (semHistorico) return `${boasVindas(true)}${novo}`;
     return temAlgoVivo
-      ? `${resumo}${atalho}${vivos}${novo}${painelPixDemonstrativo("atendimento")}${historico}`
-      : `${resumo}${novo}${vivos}${painelPixDemonstrativo("atendimento")}${historico}`;
+      ? `${resumo}${atalho}${vivos}${novo}${historico}`
+      : `${resumo}${novo}${vivos}${historico}`;
   },
 };
 

@@ -20,7 +20,7 @@ import { mensagemDoErro } from "../mensagens.js";
 import { notificacoesPermitidas } from "../leituras.js";
 import { TIPOS_DE_NOTIFICACAO, criarCompromisso, criarPreferencia } from "../modelos.js";
 import { criarRoteador } from "./roteador.js";
-import { aplicarSelecaoNoFormulario } from "./selecao-atendimento.js";
+import { aplicarSelecaoNoFormulario, escolherAtendimento } from "./selecao-atendimento.js";
 import { confirmacaoMuitoRapida, emRevisao, entrarNaRevisao, linhasDaRevisaoSemHorario, sairDaRevisao } from "./revisao-solicitacao.js";
 import { criarGuardaDeDestino } from "./destino-admin.js";
 import { manterAbaAtivaVisivel, renderizarCabecalho, renderizarCarregando, renderizarNaoEncontrada, renderizarVisitante } from "./vistas/comum.js";
@@ -376,6 +376,8 @@ export async function montarMeuPotala({ documento = document, janela = window } 
   const ACOES = {
     "abrir-pix-demo": (botao) => abrirPixDemonstrativo(palco, botao),
     "fechar-pix-demo": (botao) => fecharPixDemonstrativo(palco, botao),
+    /* PAG-UX-03: so prepara o formulario existente (dispara "change", que descarta revisao e chave anteriores). Nunca envia. */
+    "escolher-atendimento": (botao) => { escolherAtendimento(palco, botao); },
     "menu-mais": (botao) => alternarMenu(botao),
     "remover-salvo": (botao, id) => {
       const item = acharEm("salvos", id);
