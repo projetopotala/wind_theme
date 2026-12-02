@@ -186,8 +186,9 @@ test("compatível com a linha do tempo da PR #139 e com o Pix demonstrativo", ()
   const pedido = { id: "11111111-1111-4111-8111-111111111111", servico: "Meditação", modalidade: "online", status: "recebida", dataPreferida: "2099-01-10", periodoPreferido: "manha", horarioId: null, inicio: null, reservaId: null };
   const html = render({ atendimentos: [pedido] });
   assert.match(html, /class="mp-jornada"/);
-  assert.match(html, /data-demo-selecao/);
-  assert.match(html, /Visualizar pagamento Pix/);
+  /* PAG-UX-03: o link/botão "Visualizar pagamento Pix" saiu do resumo e do catálogo; o Pix demonstrativo aparece no contexto do pedido. */
+  assert.doesNotMatch(html, /data-demo-selecao/);
+  assert.doesNotMatch(html, /Visualizar pagamento Pix/);
   assert.match(html, /data-form="atendimento"/);
 });
 

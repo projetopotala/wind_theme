@@ -24,7 +24,8 @@ const SELECAO = [
   { offering_id: "of-c", professionals: [], price_cents: null, currency: null },
 ];
 const render = (extra = {}) => vista.renderizar({ atendimentoDisponivel: true, opcoesAtendimento: OPCOES, horariosAtendimento: [], selecaoAtendimento: SELECAO, agora: AGORA, ...extra });
-const quadro = (html) => (html.match(/<section class="mp-servicos-valores"[\s\S]*?<\/section>/) || [""])[0];
+/* PAG-UX-03: o quadro virou o catálogo "Escolha seu atendimento" (mesmo marcador data-servicos-valores). */
+const quadro = (html) => (html.match(/<section class="mp-servicos-valores mp-catalogo"[\s\S]*?<\/section>/) || [""])[0];
 
 test("catalogo: valor oficial, valor nao definido (nunca gratuito) e indisponivel; ignora o que o servidor nao reconhece", () => {
   const c = catalogoDeServicos([...OPCOES, OPCOES[0], { id: "desconhecida", service: "X", modality: "online" }], SELECAO);
