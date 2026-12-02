@@ -4,6 +4,7 @@ import { aulasDoProfessor as secaoAulasDoProfessor } from "./aulas-do-professor.
 import { pixDemonstrativoCompacto } from "../../pagamentos/pix-demonstracao.js";
 import { caminhoDaSala } from "../../../sala/estado-sala.js";
 import { jornadaDeAtendimento, renderizarJornada } from "../jornada-pedido.js";
+import { linhaDoVinculo, precoOficialDoVinculo } from "../vinculo-pedido.js";
 import { PROXIMOS_PASSOS_COM_HORARIO, PROXIMOS_PASSOS_SEM_HORARIO, ROTULO_REVISAR, VALOR_NAO_DEFINIDO } from "../revisao-solicitacao.js";
 import { painelPix, painelPixInformativo } from "../../pagamentos/painel-pix.js";
 import { SEM_NOME, TEXTO_SERVICO_INDISPONIVEL, catalogoDeServicos, duracaoLegivel, estadoDaSelecao, horarioInicialDaOferta, montarSelecao, ofertasParaPedidoSemHorario, precoLegivel, quandoLegivel } from "../selecao-atendimento.js";
@@ -100,7 +101,9 @@ export function precoDoPedidoPeloCatalogo(catalogo = []) {
 
 function pixDemonstrativoDoPedido(pedido, tipo, painelReal, precoDe) {
   if (painelReal || tipo !== "pedido" || !["recebida", "em_contato"].includes(pedido.status) || typeof precoDe !== "function") return "";
-  const valor = precoDe(pedido);
+  /* Com contexto oficial nunca se infere preco pelo catalogo; so existe previa quando ainda nao ha cobranca real. */
+  if (pedido.vinculo && pedido.vinculo.payment_state && pedido.vinculo.payment_state !== "nenhum") return "";
+  const valor = pedido.vinculo ? precoOficialDoVinculo(pedido) : precoDe(pedido);
   return valor ? pixDemonstrativoCompacto({ servico: pedido.servico, valor, vinculo: AVISO_VINCULO_DEMO }) : "";
 }
 
@@ -124,6 +127,7 @@ function listaDePedidos(atendimentos, vazioTexto = "Você ainda não fez uma sol
         : pedido.status === "encerrada"
           ? "Este pedido foi encerrado. Consulte sua Agenda para compromissos confirmados."
           : "Este pedido foi cancelado."}</p>
+    ${tipo === "pedido" ? linhaDoVinculo(pedido) : ""}
     ${jornadaDoPedido(pedido, tipo, pix)}
     ${(() => { const real = painelDoPedido(pedido, tipo, pix); return real || pixDemonstrativoDoPedido(pedido, tipo, real, precoDe); })()}
   </li>`).join("")}</ol>`;

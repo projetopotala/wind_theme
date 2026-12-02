@@ -571,6 +571,16 @@ export function criarDadosSupabase({ client } = {}) {
       return Array.isArray(data) ? data : [];
     },
 
+    /* PAG-UX-04: oferta, profissional, horario e valor oficial de cada pedido desta conta (leitura; nao cria cobranca). */
+    async contextoPedidos() {
+      const { data, error } = await client.rpc("my_appointment_request_context");
+      if (error) {
+        if (FUNCAO_AUSENTE.has(String(error.code))) return [];
+        throw falhouDados(error);
+      }
+      return Array.isArray(data) ? data : [];
+    },
+
     /* PAY-02: unica chamada que pode gerar cobranca; so acontece por clique do cliente. O servidor decide valor, servico e travas. */
     async criarPagamentoPix({ pedidoId, idempotencia, nome, documento }) {
       if (!UUID_DO_RECIBO.test(String(pedidoId)) || !UUID_DO_RECIBO.test(String(idempotencia))) throw new ErroDeConta("ATENDIMENTO_SEM_RECIBO");
