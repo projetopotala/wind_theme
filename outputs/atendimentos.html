@@ -15,6 +15,8 @@
   <link rel="stylesheet" href="css/atendimentos-hero-vivo.css">
   <script type="module" src="js/secoes.js"></script>
   <script type="module" src="js/sections/resource-hero.js"></script>
+  <script type="module" src="js/atendimentos/catalogo-publico.js"></script>
+  <script type="module" src="js/atendimentos/diretorio.js"></script>
   <script type="module" src="js/sections/movimento.js"></script>
   <script type="module" src="js/atendimentos/atendimentos-hero-vivo.js"></script>
 </head>
@@ -52,6 +54,11 @@
           <p class="care-subtitle" data-revelar="2">&amp; caminhos para cuidar</p>
           <p class="care-hero-statement" data-revelar="3">Cada pessoa chega com uma história diferente.</p>
           <p class="care-lead" data-revelar="4">Antes de indicar uma técnica, importa compreender o momento, escutar a necessidade e reconhecer possibilidades.</p>
+          <nav class="care-hero-diretorio" aria-label="Explorar atendimentos por tipo">
+            <a href="#tecnicas">Técnicas</a>
+            <a href="#lista-oraculos">Oráculos</a>
+            <a href="#astrologias">Astrologias</a>
+          </nav>
           <p class="care-hero-acao" data-revelar="4">
             <a class="care-hero-agendar" href="/meu-potala/atendimentos">Solicitar um atendimento <span aria-hidden="true">↗</span></a>
             <span class="care-hero-acao__nota">Escolha profissional e horário. É preciso entrar na sua conta; o Instituto confirma o pedido.</span>
@@ -61,6 +68,7 @@
         <nav class="care-indice" data-revelar="5" aria-label="Capítulos desta página">
           <p class="care-kicker">Nesta página</p>
           <ol>
+            <li><a href="#explorar-atendimentos">Técnicas, oráculos e astrologias</a></li>
             <li><a href="#caminhos" data-capitulo-link="caminhos"><span>01</span>Encontrar um caminho</a></li>
             <li><a href="#orientacao" data-capitulo-link="orientacao"><span>02</span>Antes da técnica</a></li>
             <li><a href="#possibilidades" data-capitulo-link="possibilidades"><span>03</span>Espectro do cuidado</a></li>
@@ -86,7 +94,318 @@
 
       <div class="care-caminhos-grade" data-revelar="0">
         <div class="care-resource-hero" data-resource-hero="atendimentos" data-resource-hide-prompt="true"
-          data-resource-secondary-label="Ver todos os atendimentos" data-resource-secondary-href="#possibilidades"></div>
+          data-resource-secondary-label="Ver ofertas publicadas" data-resource-secondary-href="#catalogo"></div>
+      </div>
+    </section>
+
+    <section class="care-diretorio" id="explorar-atendimentos" aria-labelledby="diretorio-titulo" data-care-directory>
+      <div class="care-diretorio-intro">
+        <h2 id="diretorio-titulo">Técnicas, oráculos e astrologias</h2>
+        <p>Explore as práticas apresentadas pelo Instituto. Para saber quais têm profissional, modalidade e horário disponíveis, consulte as ofertas publicadas ou fale com a Recepção.</p>
+      </div>
+      <div class="care-diretorio-busca" data-care-directory-search hidden>
+        <label for="care-directory-query">Buscar técnicas, oráculos e astrologias</label>
+        <input id="care-directory-query" type="search" placeholder="Ex.: acupuntura, runas ou astrologia védica">
+        <p role="status" data-care-directory-status></p>
+      </div>
+      <div class="care-diretorio-grade">
+        <section id="tecnicas" aria-labelledby="tecnicas-titulo">
+          <h3 id="tecnicas-titulo">Técnicas</h3>
+          <ul>
+            <li>Acupuntura</li>
+            <li>Arteterapia</li>
+            <li>Massagem Terapêutica</li>
+            <li>Osteopatia</li>
+            <li>Psicanálise</li>
+            <li>Reiki Usui</li>
+          </ul>
+          <details data-busca-ignorar>
+            <summary>Ver mais técnicas (139)</summary>
+            <ul>
+            <li>Abordagem Integrativa Transpessoal</li>
+            <li>Alinhamento Energético com Cristais</li>
+            <li>Alongamento Funcional</li>
+            <li>Análise Transacional</li>
+            <li>Apometria Xamânica Estelar</li>
+            <li>Atendimento Xamânico</li>
+            <li>Barras de Access Consciousness</li>
+            <li>Benzimento</li>
+            <li>Biomagnetismo Emocional (DAM - Desativação e Ativação Magnética)</li>
+            <li>Biorressonância Quântica</li>
+            <li>Brainspotting</li>
+            <li>Calatonia</li>
+            <li>Cinesioterapia</li>
+            <li>Cristais Radiônicos</li>
+            <li>Cura Arcturiana</li>
+            <li>Cura Energética</li>
+            <li>Cura Reconectiva</li>
+            <li>Divórcio Energético Sistêmico</li>
+            <li>Dry Needling</li>
+            <li>Energy Healing</li>
+            <li>Estética Consciente e Cuidados Naturais</li>
+            <li>Facelift</li>
+            <li>Feng Shui Tradicional</li>
+            <li>Fitoterapia</li>
+            <li>Florais de Bach</li>
+            <li>Florais de Saint Germain</li>
+            <li>Frequência de Cura Arco-Íris</li>
+            <li>Hipnoterapia</li>
+            <li>Homeostase Quântica Informacional</li>
+            <li>Inventário das Sombras</li>
+            <li>Laserterapia</li>
+            <li>Leitura do Desenho Humano</li>
+            <li>Leitura do Registro Akáshico</li>
+            <li>Light Healing</li>
+            <li>Magnetoterapia</li>
+            <li>Mandalas de Ascensão</li>
+            <li>Massagem Calmaria</li>
+            <li>Massagem com Liberação Miofascial</li>
+            <li>Massagem Desportiva</li>
+            <li>Massagem Indian Head</li>
+            <li>Massagem nos Pés</li>
+            <li>Medicina Chinesa e Cuidados Integrativos</li>
+            <li>Medicina Taoísta</li>
+            <li>Mesa Radiônica, Psiônica, Portais e Afins</li>
+            <li>Musicoterapia</li>
+            <li>Nova Medicina Germânica</li>
+            <li>Numerologia Chinesa (Yue Shu Ming Li)</li>
+            <li>Numerologia Tântrica</li>
+            <li>Nutrição Ayurvédica</li>
+            <li>Pathwork</li>
+            <li>Processos Corporais do Access Consciousness®</li>
+            <li>Psicologia Positiva</li>
+            <li>Psicoterapia Energética</li>
+            <li>Psicoterapia Reencarnacionista</li>
+            <li>Quantum Touch</li>
+            <li>Quirologia</li>
+            <li>Radiestesia</li>
+            <li>Reeducação Postural Global (RPG)</li>
+            <li>Reflexologia Podal</li>
+            <li>Reiki Karuna</li>
+            <li>Renascimento</li>
+            <li>Sessão de Clareza</li>
+            <li>Sound Healing</li>
+            <li>Tameana</li>
+            <li>Terapia Craniossacal</li>
+            <li>Terapia Multidimensional</li>
+            <li>Theta Healing</li>
+            <li>Transmissão de Retorno à Fonte</li>
+            <li>Alinhamento Energético com Cromoterapia e Reiki</li>
+            <li>Ambulatório Etérico</li>
+            <li>Apometria Quântica</li>
+            <li>Aromaterapia</li>
+            <li>Auriculoterapia</li>
+            <li>Bênção e Cura do Útero</li>
+            <li>Bioenergia Magnética</li>
+            <li>Biomagnetismo Medicinal</li>
+            <li>Body Talk</li>
+            <li>Cabala Esotérica</li>
+            <li>Chama Cristalina</li>
+            <li>Cirurgia Espiritual</li>
+            <li>Cromoterapia</li>
+            <li>Cura Eletrônica</li>
+            <li>Cura Prânica</li>
+            <li>Desenho Sistêmico</li>
+            <li>Drenagem Linfática</li>
+            <li>Emotional Freedom Technique (EFT)</li>
+            <li>Escuta Espiritual e Harmonização Energética</li>
+            <li>Eteriatria Quântica</li>
+            <li>Feng Shui Sistêmico</li>
+            <li>Fitoenergética</li>
+            <li>Florais Alquímicos de Joel Aleixo</li>
+            <li>Florais de Minas</li>
+            <li>Florais do Sistema Deuseluz</li>
+            <li>Harmonização Energética</li>
+            <li>Homeopatia</li>
+            <li>Iniciação de Cura</li>
+            <li>Iridologia</li>
+            <li>Leitura da Onda Encantada</li>
+            <li>Leitura do Kin Maia</li>
+            <li>Liberação Radiestésica Homeopática</li>
+            <li>Magia das 7 Chamas Sagradas</li>
+            <li>Magnified Healing</li>
+            <li>Massagem Ayurvédica - Abhyanga</li>
+            <li>Massagem Chinesa (Tui Ná)</li>
+            <li>Massagem com Pedras Quentes</li>
+            <li>Massagem Facial</li>
+            <li>Massagem Modeladora</li>
+            <li>Massagem Relaxante</li>
+            <li>Medicina Chinesa</li>
+            <li>Medicina Ortomolecular</li>
+            <li>Merkabah do Coração</li>
+            <li>Microfisioterapia</li>
+            <li>Naturopatia</li>
+            <li>Numerologia Cabalística</li>
+            <li>Numerologia Pitagórica</li>
+            <li>Nutrição</li>
+            <li>Oitavas Ascendentes</li>
+            <li>Ozonioterapia</li>
+            <li>Plano de Alma</li>
+            <li>Programação Neurolinguística</li>
+            <li>Psicologia Cognitiva-Comportamental</li>
+            <li>Psicologia Transpessoal</li>
+            <li>Psicoterapia Fenomenológica-Existencial</li>
+            <li>Quantum DNA Technique</li>
+            <li>Quick Massage</li>
+            <li>Quiropraxia</li>
+            <li>Recalibração Interdimensional</li>
+            <li>Reflexologia Palmar</li>
+            <li>Regeneração Celular</li>
+            <li>Reiki Sekhem</li>
+            <li>Reiki Xamânico Estelar</li>
+            <li>Seitai</li>
+            <li>Shiatsu</li>
+            <li>Sushô</li>
+            <li>Terapia com Rosas</li>
+            <li>Terapia das Flores</li>
+            <li>Terapia Sistêmica Fenomenológica Integrativa</li>
+            <li>Three in One Concepts</li>
+            <li>Yoga Massagem Ayurvédica</li>
+            </ul>
+          </details>
+          <p><a href="recepcao.html#fale-conosco">Consultar disponibilidade na Recepção</a></p>
+        </section>
+        <section id="lista-oraculos" aria-labelledby="lista-oraculos-titulo">
+          <h3 id="lista-oraculos-titulo">Oráculos</h3>
+          <ul>
+            <li><a href="oraculos.html#baralho-cigano">Baralho Cigano</a></li>
+            <li><a href="oraculos.html#buzios">Búzios</a></li>
+            <li><a href="oraculos.html#i-ching">I-Ching</a></li>
+            <li><a href="oraculos.html#runas-nordicas">Runas Nórdicas</a></li>
+            <li><a href="oraculos.html#taro-de-marselha">Tarô de Marselha</a></li>
+            <li><a href="oraculos.html#taro-de-waite">Tarô de Waite</a></li>
+          </ul>
+          <details data-busca-ignorar>
+            <summary>Ver mais oráculos (71)</summary>
+            <ul>
+            <li><a href="oraculos.html#baralho-da-vovo-cigana">Baralho da Vovó Cigana</a></li>
+            <li><a href="oraculos.html#baralho-do-ze-pelintra">Baralho do Zé Pelintra</a></li>
+            <li><a href="oraculos.html#cartas-da-bruxa-cigana">Cartas da Bruxa Cigana</a></li>
+            <li><a href="oraculos.html#cartas-do-caminho-sagrado">Cartas do Caminho Sagrado</a></li>
+            <li><a href="oraculos.html#cartas-xamanicas">Cartas Xamânicas</a></li>
+            <li><a href="oraculos.html#oraculo-da-deusa">Oráculo da Deusa</a></li>
+            <li><a href="oraculos.html#oraculo-da-mulher-selvagem">Oráculo da Mulher Selvagem</a></li>
+            <li><a href="oraculos.html#oraculo-da-vida">Oráculo da Vida</a></li>
+            <li><a href="oraculos.html#oraculo-de-hekate">Oráculo de Hekate</a></li>
+            <li><a href="oraculos.html#sibila-da-estrada">Sibila da Estrada</a></li>
+            <li><a href="oraculos.html#baralho-das-almas">Baralho das Almas</a></li>
+            <li><a href="oraculos.html#baralho-de-maria-padilha">Baralho de Maria Padilha</a></li>
+            <li><a href="oraculos.html#baralho-mineiro">Baralho Mineiro</a></li>
+            <li><a href="oraculos.html#cartas-das-navalhas-malandras">Cartas das Navalhas &amp; Malandras</a></li>
+            <li><a href="oraculos.html#cartas-do-portal-de-sirius">Cartas do Portal de Sírius</a></li>
+            <li><a href="oraculos.html#jardim-dos-anjos">Jardim dos Anjos</a></li>
+            <li><a href="oraculos.html#oraculo-da-alma">Oráculo da Alma</a></li>
+            <li><a href="oraculos.html#oraculo-da-iluminacao">Oráculo da Iluminação</a></li>
+            <li><a href="oraculos.html#oraculo-da-onda-encantada">Oráculo da Onda Encantada</a></li>
+            <li><a href="oraculos.html#oraculo-da-wicca">Oráculo da Wicca</a></li>
+            <li><a href="oraculos.html#oraculo-de-kwan-yin">Oráculo de Kwan Yin</a></li>
+            <li><a href="oraculos.html#selos-oraculares">Selos Oraculares</a></li>
+            <li><a href="oraculos.html#sibila-italiana">Sibila Italiana</a></li>
+            <li><a href="oraculos.html#tabua-dos-reis">Tábua dos Reis</a></li>
+            <li><a href="oraculos.html#taro-adivinhatorio">Tarô Adivinhatório</a></li>
+            <li><a href="oraculos.html#taro-cabalistico">Tarô Cabalístico</a></li>
+            <li><a href="oraculos.html#taro-das-bruxas">Tarô das Bruxas</a></li>
+            <li><a href="oraculos.html#taro-de-papus">Tarô de Papus</a></li>
+            <li><a href="oraculos.html#taro-do-osho">Tarô do Osho</a></li>
+            <li><a href="oraculos.html#taro-dos-duendes">Tarô dos Duendes</a></li>
+            <li><a href="oraculos.html#taro-dourado-kat-black">Tarô Dourado (Kat Black)</a></li>
+            <li><a href="oraculos.html#taro-egipcio-de-kier">Tarô Egípcio de Kier</a></li>
+            <li><a href="oraculos.html#taro-junguiano">Tarô Junguiano</a></li>
+            <li><a href="oraculos.html#taro-magico-dos-gatos">Tarô Mágico dos Gatos</a></li>
+            <li><a href="oraculos.html#taro-mitologico">Tarô Mitológico</a></li>
+            <li><a href="oraculos.html#taro-russo">Tarô Russo</a></li>
+            <li><a href="oraculos.html#taro-terapeutico-metodo-veet-pramad">Tarô Terapêutico (Método Veet Pramad)</a></li>
+            <li><a href="oraculos.html#taro-transparente">Tarô Transparente</a></li>
+            <li><a href="oraculos.html#taro-atlante">Tarô Atlante</a></li>
+            <li><a href="oraculos.html#taro-da-fraternidade-branca">Tarô da Fraternidade Branca</a></li>
+            <li><a href="oraculos.html#taro-de-balbi">Tarô de Balbi</a></li>
+            <li><a href="oraculos.html#taro-de-morgan-greer">Tarô de Morgan-Greer</a></li>
+            <li><a href="oraculos.html#taro-de-thoth">Tarô de Thoth</a></li>
+            <li><a href="oraculos.html#taro-do-amor">Tarô do Amor</a></li>
+            <li><a href="oraculos.html#taro-dos-anjos">Tarô dos Anjos</a></li>
+            <li><a href="oraculos.html#taro-dos-guardioes">Tarô dos Guardiões</a></li>
+            <li><a href="oraculos.html#taro-dourado-liz-dean">Tarô Dourado (Liz Dean)</a></li>
+            <li><a href="oraculos.html#taro-golden-dawn">Tarô Golden Dawn</a></li>
+            <li><a href="oraculos.html#taro-maconico">Tarô Maçônico</a></li>
+            <li><a href="oraculos.html#taro-mistico-das-fadas">Tarô Místico das Fadas</a></li>
+            <li><a href="oraculos.html#taro-psionico-de-acao-pulsada">Tarô Psiônico de Ação Pulsada</a></li>
+            <li><a href="oraculos.html#taro-sasuraibito">Tarô Sasuraibito</a></li>
+            <li><a href="oraculos.html#taro-tikal">Tarô Tikal</a></li>
+            <li><a href="oraculos.html#taro-visconti-sforza">Tarô Visconti-Sforza</a></li>
+            <li><a href="oraculos.html#dados">Dados</a></li>
+            <li><a href="oraculos.html#leitura-oracular-contextual">Leitura Oracular Contextual</a></li>
+            <li><a href="oraculos.html#mandala-da-vida">Mandala da Vida</a></li>
+            <li><a href="oraculos.html#ogham-celta">Ogham Celta</a></li>
+            <li><a href="oraculos.html#oraculo-de-mu">Oráculo de Mu</a></li>
+            <li><a href="oraculos.html#oraculoterapia-sistemica">Oraculoterapia Sistêmica</a></li>
+            <li><a href="oraculos.html#quiromancia-leitura-das-maos">Quiromancia (Leitura das Mãos)</a></li>
+            <li><a href="oraculos.html#sunakas-oraculo-das-moedas-ciganas">Sunakas (Oráculo das Moedas Ciganas)</a></li>
+            <li><a href="oraculos.html#teimancia-leitura-da-borra-do-cha">Teimancia (Leitura da Borra do Chá)</a></li>
+            <li><a href="oraculos.html#cafeomancia-leitura-da-borra-do-cafe">Cafeomancia (Leitura da Borra do Café)</a></li>
+            <li><a href="oraculos.html#ceromancia-leitura-da-cera-derretida">Ceromancia (Leitura da Cera Derretida)</a></li>
+            <li><a href="oraculos.html#geomancia-leitura-da-terra">Geomancia (Leitura da Terra)</a></li>
+            <li><a href="oraculos.html#maha-lilah-o-grande-jogo-divino">Maha Lilah (O Grande Jogo Divino)</a></li>
+            <li><a href="oraculos.html#moksha-patam-o-jogo-da-libertacao">Moksha Patam (O Jogo da Libertação)</a></li>
+            <li><a href="oraculos.html#oraculo-dos-cristais">Oráculo dos Cristais</a></li>
+            <li><a href="oraculos.html#podomancia-leitura-dos-pes">Podomancia (Leitura dos Pés)</a></li>
+            <li><a href="oraculos.html#runas-das-bruxas">Runas das Bruxas</a></li>
+            </ul>
+          </details>
+          <p><a href="oraculos.html">Abrir catálogo de Oráculos com busca</a></p>
+        </section>
+        <section id="astrologias" aria-labelledby="astrologias-titulo">
+          <h3 id="astrologias-titulo">Astrologias</h3>
+          <ul>
+            <li>Astrocartografia</li>
+            <li>Astrologia Cabalística</li>
+            <li>Astrologia Chinesa - Fases da Vida (Da Yun)</li>
+            <li>Astrologia Relacional</li>
+            <li>Astrologia Vocacional</li>
+            <li>Astrologia Védica (Indiana)</li>
+          </ul>
+          <details data-busca-ignorar>
+            <summary>Ver mais astrologias (21)</summary>
+            <ul>
+            <li>Astrologia Chinesa - Animais do Zodíaco Chinês (Ming Shu Ba Zi)</li>
+            <li>Astrologia Cigana</li>
+            <li>Astrologia de Investimento</li>
+            <li>Astrologia Eletiva</li>
+            <li>Astrologia Esotérica</li>
+            <li>Astrologia Humanista</li>
+            <li>Astrologia Médica</li>
+            <li>Astrologia Preditiva</li>
+            <li>Astrologia Transpessoal</li>
+            <li>Astrologia Arquetípica</li>
+            <li>Astrologia Cármica</li>
+            <li>Astrologia Chinesa - Trigrama do Destino (Ming Guá)</li>
+            <li>Astrologia Chinesa - Quatro Pilares do Destino (Zi Ping BaZi)</li>
+            <li>Astrologia Clássica</li>
+            <li>Astrologia Draconiana</li>
+            <li>Astrologia Empresarial</li>
+            <li>Astrologia Horária</li>
+            <li>Astrologia Infantil</li>
+            <li>Astrologia Moderna</li>
+            <li>Astrologia Pré-Natal</li>
+            <li>Astrologia Tradicional</li>
+            </ul>
+          </details>
+          <p><a href="recepcao.html#fale-conosco">Consultar disponibilidade na Recepção</a></p>
+        </section>
+      </div>
+    </section>
+
+    <section class="care-orientation care-catalogo" id="catalogo" aria-labelledby="care-catalog-title" data-care-catalog>
+      <div>
+        <h2 id="care-catalog-title">Atendimentos disponíveis</h2>
+        <p role="status" data-care-catalog-status>Consulte as ofertas no Meu Potala ou fale com a Recepção.</p>
+        <p class="care-catalogo-atalhos"><a href="/meu-potala/atendimentos">Consultar no Meu Potala</a> <a href="recepcao.html#fale-conosco">Falar com a Recepção</a></p>
+      </div>
+      <div>
+        <div class="care-catalogo-filtros" data-care-catalog-filters hidden>
+          <label>Buscar no catálogo<input type="search" placeholder="Técnica, profissional ou palavra-chave" data-care-query></label>
+          <label>Modalidade<select data-care-mode><option value="">Todas</option><option value="presencial">Presencial</option><option value="online">Online</option></select></label>
+        </div>
+        <ul class="care-catalogo-ofertas" data-care-catalog-list></ul>
       </div>
     </section>
 
@@ -153,7 +472,19 @@
       </div>
       <div class="care-oracles-copy">
         <h2 id="oracles-title" data-revelar="0">Oráculos e linguagens de autoconhecimento.</h2>
-        <p data-revelar="1">Astrologia, numerologia, mapas e outras leituras integram os Atendimentos como possibilidades de reflexão. Cada linguagem parte de uma pergunta diferente; nenhuma precisa ser escolhida sem orientação.</p>
+        <p data-revelar="1">Essas linguagens convidam à reflexão sobre perguntas e momentos de vida. A Recepção pode ajudar você a entender as diferenças e consultar a disponibilidade.</p>
+        <p><a href="oraculos.html">Explorar o catálogo de Oráculos →</a></p>
+        <div class="care-oraculos-opcoes">
+          <article><h3>Astrologia e mapa astral</h3><p>Parte da leitura simbólica do mapa de nascimento para refletir sobre ciclos e temas de vida.</p><a href="?busca=astrologia#catalogo">Consultar ofertas de astrologia</a></article>
+          <article><h3>Numerologia</h3><p>Explora significados simbólicos atribuídos a números associados ao nome ou à data de nascimento.</p><a href="?busca=numerologia#catalogo">Consultar ofertas de numerologia</a></article>
+        </div>
+        <div class="care-oraculos-duvidas">
+          <h3>Perguntas frequentes</h3>
+          <details><summary>Como escolho uma leitura?</summary><p>Comece pelo tipo de reflexão que procura. Em caso de dúvida, conte à Recepção o que gostaria de explorar.</p></details>
+          <details><summary>Como solicito uma leitura?</summary><p>Escolha uma oferta publicada para abrir a solicitação no Meu Potala. Se a modalidade que procura não aparecer, consulte a Recepção.</p></details>
+          <details><summary>Posso fazer a leitura online?</summary><p>A modalidade depende da oferta e do profissional. Consulte o catálogo para ver as opções online publicadas.</p></details>
+          <a href="recepcao.html#fale-conosco">Pedir orientação sobre Oráculos</a>
+        </div>
       </div>
     </section>
 

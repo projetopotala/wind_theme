@@ -446,7 +446,7 @@ export default Object.freeze({
    "tipo": "imagem",
    "secao": "Outras partes da página",
    "rotulo": "Imagem: Pessoas conversam em um jardim e compart",
-   "seletor": "#conteudo > section:nth-child(12) > figure:nth-child(1) > img:nth-child(1)",
+   "seletor": "[data-section-closing-trigger] > figure > img",
    "original": {
     "src": "media/profissionais-encontro.webp",
     "alt": "Pessoas conversam em um jardim e compartilham experiências"

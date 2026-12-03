@@ -1,0 +1,57 @@
+.oraculos {
+  background: #f3ede2;
+  color: #21352f;
+  min-height: 100vh;
+  font-family: Arial, sans-serif;
+}
+.oraculos a { color: inherit; text-underline-offset: .24em; }
+.oraculos-abertura {
+  background: #18332e;
+  color: #f8f1e3;
+  padding: clamp(3rem, 9vw, 7rem) 1.5rem;
+}
+.oraculos-abertura > div, .oraculos-conteudo { max-width: 72rem; margin-inline: auto; }
+.oraculos-abertura h1 {
+  margin: 1.15rem 0 .65rem;
+  font: 400 clamp(3.5rem, 10vw, 8rem)/.92 Georgia, serif;
+}
+.oraculos-abertura p { max-width: 39rem; line-height: 1.6; font-size: 1.125rem; }
+.oraculos-acao {
+  display: inline-block;
+  padding: .75rem 1rem;
+  margin-top: 1rem;
+  border: 1px solid currentColor;
+  border-radius: .3rem;
+}
+.oraculos-conteudo { padding: 2.5rem 1.5rem 4rem; }
+.oraculos-busca label { display: block; font-weight: bold; margin-bottom: .4rem; }
+.oraculos-busca input {
+  width: min(100%, 31rem);
+  padding: .75rem;
+  background: #fffaf3;
+  color: inherit;
+  border: 1px solid #52685d;
+  border-radius: .3rem;
+  font: inherit;
+}
+.oraculos-busca p { min-height: 1.5em; }
+.oraculos-conteudo section { margin-top: 2.5rem; }
+.oraculos-conteudo h2 { font: 400 clamp(1.8rem, 5vw, 2.8rem)/1.2 Georgia, serif; margin: 0 0 1rem; }
+.oraculos-conteudo ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: .9rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.oraculos-conteudo li {
+  padding: 1.15rem;
+  background: #fffaf3;
+  border-top: 2px solid #8b7653;
+  border-radius: .2rem;
+}
+.oraculos-conteudo h3 { margin: 0 0 .5rem; font: 400 1.32rem/1.2 Georgia, serif; }
+.oraculos-conteudo li p { margin: 0; line-height: 1.5; }
+.oraculos-retorno { margin-top: 3rem; line-height: 1.8; }
+.oraculos [hidden] { display: none; }
