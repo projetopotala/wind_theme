@@ -79,7 +79,8 @@ test("Programação orienta sem congelar agenda temporária", async () => {
     assert.match(html, new RegExp(`<h3 id="categoria-[a-z-]+">${categoria} `), `o índice perdeu ${categoria}`);
   }
 
-  assert.match(html, /institutopotala\.com\/programacao/);
+  assert.match(html, /href="atendimentos\.html"/);
+  assert.match(html, /href="cursos\.html"/);
   assert.doesNotMatch(html, /R\$\s*\d|\b\d{1,2}\/\d{1,2}\/2026\b/);
 });
 

@@ -301,7 +301,8 @@ export default Object.freeze({
    "original": {
     "text": "Tirar uma dúvida",
     "href": "#fale-conosco"
-   }
+   },
+   "fixo": ["href"]
   },
   {
    "chave": "o-que-voce-precisa-hoje-p-7",
