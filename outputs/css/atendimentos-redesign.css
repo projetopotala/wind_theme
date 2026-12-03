@@ -608,3 +608,18 @@ body[data-section="atendimentos"] .portal-header__nav a { padding-block: 16px; }
 .care-diretorio-grade li + li { margin-top: .35rem; }
 .care-diretorio-grade summary { cursor: pointer; font-weight: bold; }
 .care-diretorio-grade a { color: inherit; text-underline-offset: .2em; }
+
+.care-hero-diretorio { display: flex; flex-wrap: wrap; gap: .6rem 1rem; margin-block: .7rem; }
+.care-hero-diretorio a { color: inherit; font-weight: 600; text-underline-offset: .24em; }
+.care-diretorio-busca { max-width: 78rem; margin: 1.3rem auto 0; }
+.care-diretorio-busca label { display: block; margin-bottom: .4rem; font-weight: 600; }
+.care-diretorio-busca input {
+  width: min(100%, 31rem);
+  color: inherit;
+  background: #fffaf2;
+  border: 1px solid #52685d;
+  border-radius: .3rem;
+  padding: .65rem;
+  font: inherit;
+}
+.care-diretorio [hidden] { display: none; }

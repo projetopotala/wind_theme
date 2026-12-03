@@ -15,7 +15,8 @@
   <link rel="stylesheet" href="css/atendimentos-hero-vivo.css">
   <script type="module" src="js/secoes.js"></script>
   <script type="module" src="js/sections/resource-hero.js"></script>
-<script type="module" src="js/atendimentos/catalogo-publico.js"></script>
+  <script type="module" src="js/atendimentos/catalogo-publico.js"></script>
+  <script type="module" src="js/atendimentos/diretorio.js"></script>
   <script type="module" src="js/sections/movimento.js"></script>
   <script type="module" src="js/atendimentos/atendimentos-hero-vivo.js"></script>
 </head>
@@ -53,6 +54,11 @@
           <p class="care-subtitle" data-revelar="2">&amp; caminhos para cuidar</p>
           <p class="care-hero-statement" data-revelar="3">Cada pessoa chega com uma história diferente.</p>
           <p class="care-lead" data-revelar="4">Antes de indicar uma técnica, importa compreender o momento, escutar a necessidade e reconhecer possibilidades.</p>
+          <nav class="care-hero-diretorio" aria-label="Explorar atendimentos por tipo">
+            <a href="#tecnicas">Técnicas</a>
+            <a href="#lista-oraculos">Oráculos</a>
+            <a href="#astrologias">Astrologias</a>
+          </nav>
           <p class="care-hero-acao" data-revelar="4">
             <a class="care-hero-agendar" href="/meu-potala/atendimentos">Solicitar um atendimento <span aria-hidden="true">↗</span></a>
             <span class="care-hero-acao__nota">Escolha profissional e horário. É preciso entrar na sua conta; o Instituto confirma o pedido.</span>
@@ -92,10 +98,15 @@
       </div>
     </section>
 
-    <section class="care-diretorio" id="explorar-atendimentos" aria-labelledby="diretorio-titulo">
+    <section class="care-diretorio" id="explorar-atendimentos" aria-labelledby="diretorio-titulo" data-care-directory>
       <div class="care-diretorio-intro">
         <h2 id="diretorio-titulo">Técnicas, oráculos e astrologias</h2>
         <p>Explore as práticas apresentadas pelo Instituto. Para saber quais têm profissional, modalidade e horário disponíveis, consulte as ofertas publicadas ou fale com a Recepção.</p>
+      </div>
+      <div class="care-diretorio-busca" data-care-directory-search hidden>
+        <label for="care-directory-query">Buscar técnicas, oráculos e astrologias</label>
+        <input id="care-directory-query" type="search" placeholder="Ex.: acupuntura, runas ou astrologia védica">
+        <p role="status" data-care-directory-status></p>
       </div>
       <div class="care-diretorio-grade">
         <section id="tecnicas" aria-labelledby="tecnicas-titulo">
