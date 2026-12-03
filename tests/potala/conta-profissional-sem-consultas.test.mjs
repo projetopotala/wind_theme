@@ -57,7 +57,7 @@ test("migration: só a própria conta, perfil ativo, sem anon, e profissional de
 test("app lê os perfis profissionais e a demonstração devolve vazio", () => {
   const app = readFileSync(new URL("../../outputs/js/conta/spa/app.js", import.meta.url), "utf8");
   assert.match(app, /sessao\.perfisProfissionais\(\)/);
-  assert.match(app, /dados\.perfisProfissionais \|\|= \[\]/);
+  assert.match(app, /resultado\.perfisProfissionais \|\|= \[\]/);
   const demo = readFileSync(new URL("../../outputs/js/conta/adaptadores/demonstracao.js", import.meta.url), "utf8");
   assert.match(demo, /async perfisProfissionais\(\) \{ return \[\]; \}/);
 });

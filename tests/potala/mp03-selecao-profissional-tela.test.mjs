@@ -325,7 +325,7 @@ test("pedido sem horario legado: continua sem escolher profissional e avisa que 
 test("app: erro da selecao vira falha visivel (falhas) e nunca e engolido como modo anterior", () => {
   const app = readFileSync(new URL("../../outputs/js/conta/spa/app.js", import.meta.url), "utf8");
   assert.match(app, /nome: "selecaoAtendimento", lista: null, erro/);
-  assert.match(app, /dados\.falhas = respostas\.filter\(\(resposta\) => resposta\.erro\)/);
+  assert.match(app, /resultado\.falhas = respostas\.filter\(\(resposta\) => resposta\.erro\)/);
   const vistaFonte = readFileSync(new URL("../../outputs/js/conta/spa/vistas/atendimentos.js", import.meta.url), "utf8");
   assert.match(vistaFonte, /leituraFalhou\(falhas, "selecaoAtendimento"\)/);
 });

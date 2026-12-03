@@ -135,7 +135,7 @@ test("nome de serviço e de cliente vêm escapados", () => {
 test("o painel carrega a agenda de quem atende pela sessão e a demonstração não inventa profissional", async () => {
   const app = await readFile(new URL("../../outputs/js/conta/spa/app.js", import.meta.url), "utf8");
   assert.match(app, /sessao\.agendaProfissional\(\)/);
-  assert.match(app, /dados\.agendaProfissional \|\|= \[\]/);
+  assert.match(app, /resultado\.agendaProfissional \|\|= \[\]/);
   const { criarDadosDemonstracao } = await import("../../outputs/js/conta/adaptadores/demonstracao.js").catch(() => ({}));
   const demo = await readFile(new URL("../../outputs/js/conta/adaptadores/demonstracao.js", import.meta.url), "utf8");
   assert.match(demo, /async agendaProfissional\(\) \{ return \[\]; \}/);
