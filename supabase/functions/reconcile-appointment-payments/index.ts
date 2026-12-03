@@ -39,6 +39,30 @@ Deno.serve((request: Request) => {
       if (error) throw new Error("falha_orfas");
       return data ?? [];
     },
+    // PAY-12. Banco SEM a migration 202612040001 responde PGRST202/42883: devolvemos 'ausente' e o reconciliador
+    // segue como antes, sem lease e sem backoff. Nenhuma outra falha vira 'ausente'.
+    execucaoId: () => crypto.randomUUID(),
+    adquirirLease: async (holder, ttl) => {
+      const { data, error } = await admin.rpc("pay_reconcile_begin", { p_holder: holder, p_ttl: `${ttl} seconds` });
+      if (error) {
+        const c = (error as { code?: string }).code ?? "";
+        if (c === "PGRST202" || c === "42883") return { ok: false, ausente: true };
+        return { ok: false, erro: true };
+      }
+      return { ok: data === true, ocupado: data !== true };
+    },
+    encerrarLease: async (holder) => { await admin.rpc("pay_reconcile_end", { p_holder: holder }); },
+    registrarTentativa: async (id, ok, motivo) => { await admin.rpc("pay_reconcile_note_attempt", { p_payment_id: id, p_ok: ok, p_reason: motivo }); },
+    // PAG-UX-04: reservas sem nenhuma cobranca. Banco sem a 202612030001 responde PGRST202/42883 e a etapa e pulada.
+    varrerReservasSemCobranca: async () => {
+      const { data, error } = await admin.rpc("pay_release_unpaid_prepayment_holds", {});
+      if (error) {
+        const c = (error as { code?: string }).code ?? "";
+        if (c === "PGRST202" || c === "42883") return 0;
+        throw new Error("falha_varredura");
+      }
+      return Number(data ?? 0);
+    },
     log: (linha) => console.log(JSON.stringify(linha)),
   });
   return handler(request);

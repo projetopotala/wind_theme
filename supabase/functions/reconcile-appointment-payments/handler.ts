@@ -32,11 +32,27 @@ export type ReconciliadorDeps = {
   liberarReserva(pagamentoId: string): Promise<string>;
   desconhecidas(itens: Array<{ id: string; ref: string | null }>): Promise<Array<{ id: string; ref: string | null }>>;
   log?(linha: Record<string, unknown>): void;
+  // PAY-12. Opcionais de proposito: com um banco SEM a migration 202612040001 (ou sem estas dependencias ligadas)
+  // o reconciliador roda exatamente como antes. 'ausente' = a RPC nao existe no banco; 'ocupado' = outra execucao.
+  execucaoId?(): string;
+  // Prazo do lease em segundos (30 a 1800). So existe para teste; em producao vale o padrao.
+  leaseTtlSegundos?(): number;
+  adquirirLease?(holder: string, ttlSegundos: number): Promise<{ ok: boolean; ocupado?: boolean; ausente?: boolean; erro?: boolean }>;
+  encerrarLease?(holder: string): Promise<void>;
+  registrarTentativa?(pagamentoId: string, ok: boolean, motivo: string | null): Promise<void>;
+  // Reservas que exigem pre-pagamento e NUNCA tiveram cobranca (PAG-UX-04). Quem tem cobranca segue pela etapa B,
+  // que cancela no Asaas antes de liberar. Roda na mesma execucao e sob o mesmo lease, para as duas varreduras
+  // nunca disputarem o mesmo horario.
+  varrerReservasSemCobranca?(): Promise<number>;
 };
 
 const MAX_POR_EXECUCAO = 50;
 const PAGINAS_ORFAS = 5;
 const PREFIXO_REFERENCIA = "appointment:";
+// PAY-12: prazo do lease e margem para renovar antes de expirar. Dentro da margem, a execucao tenta renovar; se nao
+// conseguir, para por aqui em vez de seguir trabalhando sem dono (outra execucao ja pode ter assumido a rodada).
+const LEASE_TTL_S = 240;
+const LEASE_MARGEM_MS = 60_000;
 
 // estado interno -> evento equivalente do Asaas (o mesmo que o webhook aplicaria).
 const EVENTO_DO_ESTADO: Partial<Record<EstadoPagamento, string>> = {
@@ -63,8 +79,43 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
     const recebido = request.headers.get("x-reconcile-token") ?? "";
     if (!iguais(recebido, segredo)) return responder(401, { message: "Não autorizado." });
 
+    // PAY-12: identificador unico desta execucao. Nenhuma outra o reutiliza, entao o lease sempre tem dono conhecido.
+    const execucaoId = (deps.execucaoId?.() ?? crypto.randomUUID()).slice(0, 120);
+    const ttlS = Math.min(1800, Math.max(30, Math.trunc(deps.leaseTtlSegundos?.() ?? LEASE_TTL_S)));
+    let leaseAte = 0, comLease = false, leasePerdido = false;
+    if (deps.adquirirLease) {
+      const r = await deps.adquirirLease(execucaoId, ttlS).catch(() => ({ ok: false, erro: true }));
+      if (r.ausente) {
+        // Banco sem a PAY-12: segue como antes, sem lease. A seguranca aqui continua sendo a idempotencia de cada escrita.
+        deps.log?.({ evento: "recon_sem_lease", motivo: "rpc_ausente" });
+      } else if (!r.ok) {
+        // Outra execucao esta na rodada (ou a RPC falhou): nao processa nada. Nao e erro, e a protecao funcionando.
+        deps.log?.({ evento: "recon_pulado", motivo: r.ocupado ? "lease_ocupado" : "lease_indisponivel", execucaoId });
+        return responder(200, { ok: true, ambiente: config.ambiente, pulado: r.ocupado ? "lease_ocupado" : "lease_indisponivel" });
+      } else {
+        comLease = true; leaseAte = Date.now() + ttlS * 1000;
+      }
+    }
+    // Perto de expirar, renova. Se a renovacao falhar, o lease ja e de outro: esta execucao PARA, em vez de seguir
+    // trabalhando sem dono. Tambem e a checagem de "ainda sou eu" antes de cada item.
+    const aindaDono = async (): Promise<boolean> => {
+      if (!comLease || leasePerdido) return !leasePerdido;
+      if (Date.now() < leaseAte - LEASE_MARGEM_MS) return true;
+      const r = await deps.adquirirLease!(execucaoId, ttlS).catch(() => ({ ok: false, erro: true }));
+      if (r.ok) { leaseAte = Date.now() + ttlS * 1000; return true; }
+      leasePerdido = true;
+      deps.log?.({ evento: "recon_lease_perdido", execucaoId });
+      return false;
+    };
+
     const asaas = criarClienteAsaas({ baseUrl: config.baseUrl, apiKey: config.apiKey, fetch: deps.fetch, log: deps.log, permitirProducao: config.ambiente === "production" });
-    const n = { asaas_autenticado: false, vinculadas: 0, qr_recuperados: 0, eventos_aplicados: 0, revisoes_abertas: 0, canceladas_no_asaas: 0, reservas_liberadas: 0, erros: 0, orfas: 0 };
+    const n = { asaas_autenticado: false, vinculadas: 0, qr_recuperados: 0, eventos_aplicados: 0, revisoes_abertas: 0, canceladas_no_asaas: 0, reservas_liberadas: 0, erros: 0, orfas: 0, tentativas_registradas: 0, interrompido: null as string | null, reservas_sem_cobranca_liberadas: null as number | null };
+    // Sucesso = o item chegou a um desfecho automatico nesta rodada. Resposta inconclusiva do Asaas, erro de RPC e
+    // item mandado para revisao contam como FALHA: entram no backoff e, no teto de 24 h, viram revisao propria.
+    const anotar = async (pagamentoId: string, ok: boolean, motivo: string | null) => {
+      if (!deps.registrarTentativa) return;
+      await deps.registrarTentativa(pagamentoId, ok, motivo).then(() => { n.tentativas_registradas++; }).catch(() => {});
+    };
     const revisar = async (pagId: string | null, asaasId: string | null, tipo: TipoRevisao, detalhe: Record<string, unknown>) => {
       await deps.abrirRevisao(pagId, asaasId, tipo, detalhe).then(() => { n.revisoes_abertas++; }).catch(() => { n.erros++; });
     };
@@ -78,43 +129,49 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
     // A) Cobrancas sem id, sem QR ou paradas: recupera pelo identificador externo; nunca cria.
     const linhas = (await deps.listarConferir(10).catch(() => { n.erros++; return [] as LinhaConferir[]; })).slice(0, MAX_POR_EXECUCAO);
     for (const l of linhas) {
+      if (!(await aindaDono())) { n.interrompido = "lease_perdido"; break; }
       try {
         if (l.motivo === "sem_id") {
           const achadas = await asaas.listarCobrancasPorReferencia(l.external_reference);
-          if (achadas.length === 0) { await revisar(l.payment_id, null, "sem_id_no_provedor", { acao: "nenhuma_cobranca_encontrada_nao_cancelar" }); continue; }
-          if (achadas.length > 1) { await revisar(l.payment_id, null, "multiplas_no_provedor", { quantidade: achadas.length }); continue; }
+          if (achadas.length === 0) { await revisar(l.payment_id, null, "sem_id_no_provedor", { acao: "nenhuma_cobranca_encontrada_nao_cancelar" }); await anotar(l.payment_id, false, "sem_id_no_provedor"); continue; }
+          if (achadas.length > 1) { await revisar(l.payment_id, null, "multiplas_no_provedor", { quantidade: achadas.length }); await anotar(l.payment_id, false, "multiplas_no_provedor"); continue; }
           const c = achadas[0];
-          if (c.valorCentavos !== l.amount_cents || c.referenciaExterna !== l.external_reference) { await revisar(l.payment_id, c.id, "divergencia_financeira", { campo: "valor_ou_referencia" }); continue; }
+          if (c.valorCentavos !== l.amount_cents || c.referenciaExterna !== l.external_reference) { await revisar(l.payment_id, c.id, "divergencia_financeira", { campo: "valor_ou_referencia" }); await anotar(l.payment_id, false, "divergencia_financeira"); continue; }
           const reg = await deps.registrarId(l.payment_id, c.id, null);
-          if (reg.error) { n.erros++; continue; }
+          if (reg.error) { n.erros++; await anotar(l.payment_id, false, "registro_falhou"); continue; }
           n.vinculadas++;
           l.provider_payment_id = c.id; l.pix_ready = false; l.motivo = "sem_qr";
         }
         if (l.motivo === "sem_qr" && l.provider_payment_id) {
           const qr = await asaas.obterPixQrCode(l.provider_payment_id);
           const reg = await deps.registrarId(l.payment_id, l.provider_payment_id, { copiaECola: qr.copiaECola, expiraEm: qr.expiraEm });
-          if (reg.error) n.erros++; else n.qr_recuperados++;
+          if (reg.error) { n.erros++; await anotar(l.payment_id, false, "registro_qr_falhou"); } else { n.qr_recuperados++; await anotar(l.payment_id, true, null); }
           continue;
         }
         if (l.motivo === "conferir" && l.provider_payment_id) {
           const c = await asaas.obterCobranca(l.provider_payment_id);
-          if (c.valorCentavos !== l.amount_cents) await revisar(l.payment_id, c.id, "divergencia_financeira", { campo: "valor" });
-          if (c.removida) { if (l.status !== "cancelado") await aplicar(l, c, "PAYMENT_DELETED"); continue; }
-          if (c.status === "REFUND_REQUESTED" || c.status === "REFUND_IN_PROGRESS") { await aplicar(l, c, "PAYMENT_REFUND_IN_PROGRESS"); continue; }
+          if (c.valorCentavos !== l.amount_cents) { await revisar(l.payment_id, c.id, "divergencia_financeira", { campo: "valor" }); await anotar(l.payment_id, false, "divergencia_financeira"); }
+          if (c.removida) { if (l.status !== "cancelado") { const r = await aplicar(l, c, "PAYMENT_DELETED"); await anotar(l.payment_id, r !== null, r === null ? "aplicar_falhou" : null); } continue; }
+          if (c.status === "REFUND_REQUESTED" || c.status === "REFUND_IN_PROGRESS") { const r = await aplicar(l, c, "PAYMENT_REFUND_IN_PROGRESS"); await anotar(l.payment_id, r !== null, r === null ? "aplicar_falhou" : null); continue; }
           const estado = STATUS_ASAAS_PARA_ESTADO[c.status];
-          if (!estado) { deps.log?.({ evento: "recon_status_desconhecido", status: c.status }); continue; }
+          // Status que nao sabemos traduzir e INCONCLUSIVO: nunca conta como sucesso financeiro.
+          if (!estado) { deps.log?.({ evento: "recon_status_desconhecido", status: c.status }); await anotar(l.payment_id, false, "status_desconhecido"); continue; }
           const evento = EVENTO_DO_ESTADO[estado];
-          if (estado !== l.status && evento) await aplicar(l, c, evento);
+          if (estado !== l.status && evento) { const r = await aplicar(l, c, evento); await anotar(l.payment_id, r !== null, r === null ? "aplicar_falhou" : null); }
+          else await anotar(l.payment_id, true, null); // conferido e ja em dia: desfecho conclusivo
         }
       } catch (e) {
+        // Timeout e 5xx do Asaas sao inconclusivos: falha para o backoff, nunca sucesso.
         n.erros++;
+        await anotar(l.payment_id, false, e instanceof AsaasErro ? e.tipo : "erro");
         deps.log?.({ evento: "recon_item_falhou", pagamentoId: l.payment_id, tipo: e instanceof AsaasErro ? e.tipo : "erro" });
       }
     }
 
     // B) Reservas vencidas e nao pagas: cancela a cobranca viva no Asaas, so entao libera o horario.
-    const expirados = (await deps.listarExpirados().catch(() => { n.erros++; return [] as Expirado[]; })).slice(0, MAX_POR_EXECUCAO);
+    const expirados = n.interrompido ? [] : (await deps.listarExpirados().catch(() => { n.erros++; return [] as Expirado[]; })).slice(0, MAX_POR_EXECUCAO);
     for (const x of expirados) {
+      if (!(await aindaDono())) { n.interrompido = "lease_perdido"; break; }
       try {
         if (x.status !== "cancelado") {
           if (!x.provider_payment_id) { await revisar(x.payment_id, null, "hold_expirado_sem_id", { acao: "horario_mantido_ate_revisao" }); continue; }
@@ -141,7 +198,7 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
     }
 
     // C) Cobrancas orfas: existem no Asaas com a nossa referencia e o banco nao as conhece. So registra; nao mexe.
-    try {
+    if (!n.interrompido) try {
       const desde = new Date(deps.agora().getTime() - 2 * 24 * 3600 * 1000).toISOString().slice(0, 10);
       let offset = 0; const vistas: Array<{ id: string; ref: string | null }> = [];
       for (let p = 0; p < PAGINAS_ORFAS; p++) {
@@ -158,6 +215,20 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
       }
     } catch { n.erros++; }
 
-    return responder(200, { ok: true, ambiente: config.ambiente, ...n });
+    // D) Reservas sem NENHUMA cobranca, vencido o prazo de retencao. A propria funcao e inerte com as cobrancas
+    // globais desligadas e ignora pedido com qualquer cobranca, em_contato, legado e politica alterada depois.
+    if (deps.varrerReservasSemCobranca && !n.interrompido && await aindaDono()) {
+      await deps.varrerReservasSemCobranca()
+        .then((q) => { n.reservas_sem_cobranca_liberadas = q; })
+        .catch(() => { n.erros++; });
+    }
+
+    // Solta o lease ao final, inclusive quando a execucao parou no meio. Se ja e de outro, pay_reconcile_end recusa
+    // sozinho (so o dono solta), entao nunca liberamos a rodada alheia. Falhar aqui nao derruba a resposta: o lease
+    // expira pelo prazo.
+    if (comLease && !leasePerdido && deps.encerrarLease) {
+      await deps.encerrarLease(execucaoId).catch(() => { deps.log?.({ evento: "recon_lease_nao_solto", execucaoId }); });
+    }
+    return responder(200, { ok: true, ambiente: config.ambiente, execucao: execucaoId, com_lease: comLease, ...n });
   };
 }
