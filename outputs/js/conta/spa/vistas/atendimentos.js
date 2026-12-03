@@ -15,6 +15,10 @@ import { SEM_NOME, TEXTO_SERVICO_INDISPONIVEL, catalogoDeServicos, duracaoLegive
  */
 export function ligacaoDaSala(pedido, tipo, agora = new Date()) {
   if (tipo !== "confirmada" || pedido?.modalidade !== "online" || !pedido.id) return "";
+  try { caminhoDaSala(pedido.id); } catch { return ""; }
+  if (pedido.salaCliente === "payment_required") return '<p class="mp-atendimento-sala mp-aviso">O servidor ainda exige pagamento para liberar esta sala. Fale com a equipe.</p>';
+  if (pedido.salaCliente === "expired" || pedido.salaCliente === "closed") return '<p class="mp-atendimento-sala mp-nota">Esta sala não está mais aberta.</p>';
+  if (pedido.salaCliente !== "open" && pedido.salaCliente !== "too_early") return '<p class="mp-atendimento-sala mp-nota">A disponibilidade da sala não pôde ser confirmada agora. Atualize a página.</p>';
   const inicio = new Date(pedido.inicio || "");
   const referencia = agora instanceof Date ? agora : new Date(agora);
   /* Espelho da janela do banco, só para a tela: antes de abrir diz quando abre; o acesso real é decidido na sala. */
@@ -22,6 +26,7 @@ export function ligacaoDaSala(pedido, tipo, agora = new Date()) {
     const abre = new Date(inicio.valueOf() - 15 * 60 * 1000);
     return `<p class="mp-atendimento-sala"><span class="mp-nota">A sala abre ${e(quandoAbre(abre, referencia))}, 15 minutos antes do horário. Atualize a página nesse horário.</span></p>`;
   }
+  if (pedido.salaCliente !== "open") return '<p class="mp-atendimento-sala mp-nota">A sala ainda não foi liberada pelo servidor. Atualize a página no horário do atendimento.</p>';
   try {
     return `<p class="mp-atendimento-sala"><a class="mp-botao" href="${e(caminhoDaSala(pedido.id))}">Entrar na sala</a> <span class="mp-nota">A sala abre 15 minutos antes do horário.</span></p>`;
   } catch { return ""; }

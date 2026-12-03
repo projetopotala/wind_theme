@@ -3,8 +3,8 @@
  *
  * Módulo puro: sem rede, sem DOM, sem storage e sem relógio implícito. Recebe os dados que a
  * tela já carregou e devolve etapas + HTML escapado. Nunca calcula valores, nunca cria estado de
- * pagamento e nunca decide acesso: "liberado" só aparece quando o pedido já traz a confirmação
- * operacional (horário reservado) e, se houver cobrança, o pagamento está `recebido`.
+ * pagamento e não decide acesso: "liberado" só espelha a resposta `open` do
+ * appointment_room_context para consulta confirmada.
  * O Pix demonstrativo não passa por aqui, portanto nunca influencia o resultado.
  */
 
@@ -29,29 +29,28 @@ const escapar = (valor) => String(valor ?? "").replace(/[&<>"']/g, (c) => ESCAPE
 
 const passo = (id, nome, estado, texto) => ({ id, nome, estado, texto });
 
-function temValor(opcao) {
-  return Number.isFinite(opcao?.amount_cents) && opcao.amount_cents > 0;
-}
+const ETAPAS_DE_PAGAMENTO = new Set(["pagamento_indisponivel", "pagamento_disponivel", "criando_pagamento", "aguardando_pagamento", "pagamento_em_processamento", "pagamento_identificado", "pago_aguardando_confirmacao", "pagamento_em_conferencia", "pagamento_vencido", "pagamento_cancelado", "pagamento_estornado", "pagamento_em_contestacao"]);
 
-/* A etapa de pagamento só existe quando há contexto adequado: cobrança autorizada, linha de pagamento ou valor definido. */
-function pagamentoAplicavel({ pagamentoVisivel, pagamento, opcao }) {
-  if (pagamento?.status) return true; /* linha de pagamento do próprio pedido é evidência de obrigação, mesmo com o painel oculto */
-  return pagamentoVisivel === true && temValor(opcao);
+/* Preço é informativo. A obrigação vem do estado oficial do pedido ou da decisão da sala. */
+function pagamentoAplicavel({ pedido, pagamento }) {
+  if (pedido.salaCliente === "payment_required") return true;
+  if (pedido.reservaId && pedido.salaCliente && pedido.salaCliente !== "unavailable") return pagamento?.status === "recebido";
+  return Boolean(pagamento?.status) || ETAPAS_DE_PAGAMENTO.has(pedido.vinculo?.stage);
 }
 
 /**
  * Jornada de um pedido de atendimento.
  * @returns {{ passos: object[], resumo: string, proximaAcao: string, acessoLiberado: boolean } | null}
  */
-export function jornadaDeAtendimento({ pedido, pagamento = null, opcao = null, pagamentoVisivel = false } = {}) {
+export function jornadaDeAtendimento({ pedido, pagamento = null } = {}) {
   if (!pedido || typeof pedido !== "object" || !pedido.status) return null;
   const status = pedido.status;
   const cancelado = status === "cancelada";
   const horarioConfirmado = status === "encerrada" && Boolean(pedido.reservaId);
   const encerradoSemHorario = status === "encerrada" && !pedido.reservaId;
-  const cobra = !cancelado && !encerradoSemHorario && pagamentoAplicavel({ pagamentoVisivel, pagamento, opcao });
+  const cobra = !cancelado && !encerradoSemHorario && pagamentoAplicavel({ pedido, pagamento });
   const statusPagamento = pagamento?.status ?? null;
-  const pago = statusPagamento === "recebido";
+  const pago = statusPagamento === "recebido" && pedido.salaCliente !== "payment_required";
 
   const solicitacao = passo("solicitacao", "Solicitação", "feito", "Pedido enviado.");
 
@@ -67,6 +66,7 @@ export function jornadaDeAtendimento({ pedido, pagamento = null, opcao = null, p
   let pagamentoPasso = null;
   if (cobra) {
     if (pago) pagamentoPasso = passo("pagamento", "Pagamento", "feito", "Pagamento recebido.");
+    else if (horarioConfirmado && pedido.salaCliente === "payment_required" && statusPagamento === "recebido") pagamentoPasso = passo("pagamento", "Pagamento", "falhou", "Pagamento em conferência. Fale com a equipe.");
     else if (PAGAMENTO_COM_PROBLEMA.includes(statusPagamento)) pagamentoPasso = passo("pagamento", "Pagamento", "falhou", "O pagamento precisa de atenção. Fale com a equipe.");
     else if (statusPagamento === "confirmado") pagamentoPasso = passo("pagamento", "Pagamento", "atual", "Pagamento identificado. Aguardando a confirmação final.");
     else if (PAGAMENTO_EM_ANDAMENTO.includes(statusPagamento)) pagamentoPasso = passo("pagamento", "Pagamento", "atual", "Pagamento em andamento.");
@@ -75,12 +75,16 @@ export function jornadaDeAtendimento({ pedido, pagamento = null, opcao = null, p
     else pagamentoPasso = passo("pagamento", "Pagamento", "bloqueado", "Disponível depois que o horário estiver reservado.");
   }
 
-  /* Só há "liberado" com evidência financeira positiva: sem contexto de pagamento não se presume gratuidade. */
-  const acessoLiberado = horarioConfirmado && cobra && pago;
+  /* A sala só aparece liberada quando o servidor devolve open; preço ou pagamento isolados não bastam. */
+  const acessoLiberado = horarioConfirmado && pedido.salaCliente === "open";
   let liberacao;
   if (cancelado || encerradoSemHorario) liberacao = passo("liberacao", "Liberação", "nao_se_aplica", "Sem acesso a liberar.");
   else if (acessoLiberado) liberacao = passo("liberacao", "Liberação", "feito", "Atendimento liberado. Os detalhes estão na sua Agenda.");
-  else if (horarioConfirmado && !cobra) liberacao = passo("liberacao", "Liberação", "pendente", "Consulta confirmada na Agenda. A confirmação financeira não é exibida aqui.");
+  else if (horarioConfirmado && pedido.modalidade !== "online" && !cobra) liberacao = passo("liberacao", "Liberação", "feito", "Consulta presencial confirmada. Confira os detalhes na Agenda.");
+  else if (horarioConfirmado && pedido.salaCliente === "too_early") liberacao = passo("liberacao", "Liberação", "pendente", "Consulta confirmada. A sala abre no horário informado.");
+  else if (horarioConfirmado && ["expired", "closed"].includes(pedido.salaCliente)) liberacao = passo("liberacao", "Liberação", "nao_se_aplica", "A sala deste atendimento não está mais aberta.");
+  else if (horarioConfirmado && pedido.salaCliente === "unavailable") liberacao = passo("liberacao", "Liberação", "bloqueado", "Não foi possível conferir a liberação da sala. Atualize a página.");
+  else if (horarioConfirmado && !cobra) liberacao = passo("liberacao", "Liberação", "pendente", "Consulta confirmada na Agenda. A disponibilidade da sala depende da decisão do servidor.");
   else liberacao = passo("liberacao", "Liberação", "bloqueado", cobra ? "Acontece depois do horário confirmado e do pagamento." : "Acontece depois da confirmação do horário.");
 
   const passos = [solicitacao, horario, ...(pagamentoPasso ? [pagamentoPasso] : []), liberacao];

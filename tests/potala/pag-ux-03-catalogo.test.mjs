@@ -136,12 +136,12 @@ test("sem valor único e oficial para o serviço, o pedido não recebe Pix demon
 
 test("consulta confirmada antes do pré-pagamento (legado): acesso e linha do tempo preservados, sem cobrança retroativa nem Pix", () => {
   const futuro = new Date(AGORA.valueOf() + 60 * 60 * 1000).toISOString();
-  const legado = { ...PEDIDO, status: "encerrada", reservaId: "r1", inicio: futuro, fim: new Date(AGORA.valueOf() + 2 * 60 * 60 * 1000).toISOString() };
+  const legado = { ...PEDIDO, status: "encerrada", reservaId: "r1", salaCliente: "open", inicio: futuro, fim: new Date(AGORA.valueOf() + 2 * 60 * 60 * 1000).toISOString() };
   const html = render({ atendimentos: [legado] });
   assert.match(html, /Consulta confirmada/);
   assert.match(html, /class="mp-jornada"/);
   assert.equal(html.includes("data-pix-demo-compacto"), false, "confirmada não ganha demonstração de cobrança");
-  /* A regra de acesso à sala não mudou nesta PR: online e dentro da janela continua com o link. */
+  /* O servidor reconheceu a consulta legada e abriu a sala. */
   const dentro = ligacaoDaSala({ ...legado, inicio: new Date(AGORA.valueOf() + 5 * 60 * 1000).toISOString() }, "confirmada", AGORA);
   assert.match(dentro, /Entrar na sala/);
 });

@@ -580,6 +580,14 @@ export function criarDadosSupabase({ client } = {}) {
       }
       return Array.isArray(data) ? data : [];
     },
+    async contextosSalaCliente(pedidos) {
+      const confirmados = (Array.isArray(pedidos) ? pedidos : []).filter((pedido) =>
+        pedido?.status === "encerrada" && pedido?.reservaId && pedido?.modalidade === "online" && UUID_DO_RECIBO.test(String(pedido.id || "")));
+      return Promise.all(confirmados.map(async (pedido) => {
+        const { data, error } = await client.rpc("appointment_room_context", { p_request_id: pedido.id });
+        return { request_id: pedido.id, state: error ? "unavailable" : data?.role === "client" && typeof data.state === "string" ? data.state : "unavailable" };
+      }));
+    },
 
     /* PAY-02: unica chamada que pode gerar cobranca; so acontece por clique do cliente. O servidor decide valor, servico e travas. */
     async criarPagamentoPix({ pedidoId, idempotencia, nome, documento }) {

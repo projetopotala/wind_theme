@@ -151,7 +151,7 @@ export async function montarMeuPotala({ documento = document, janela = window } 
     /* "Para você" só recomenda texto do Blog confirmado no ar; sem confirmação, nenhum. */
     leituras.push(lerArtigosPublicados().then((lista) => ({ nome: "textosDoBlog", lista: lista || [] })));
     const promessa = Promise.all(leituras)
-      .then((respostas) => {
+      .then(async (respostas) => {
         if (sessao.obter().usuario?.id !== usuarioId) return null;
         dados = Object.fromEntries(respostas.map(({ nome, lista }) => [nome, lista]));
         dados.atendimentos ||= [];
@@ -168,6 +168,13 @@ export async function montarMeuPotala({ documento = document, janela = window } 
         dados.opcoesPagamentoPix ||= [];
         dados.contextoPedidos ||= [];
         dados.falhas = respostas.filter((resposta) => resposta.erro).map((resposta) => resposta.nome);
+        try {
+          dados.contextosSalaCliente = await sessao.contextosSalaCliente(dados.atendimentos);
+        } catch {
+          dados.contextosSalaCliente = [];
+          dados.falhas.push("contextosSalaCliente");
+        }
+        if (sessao.obter().usuario?.id !== usuarioId) return null;
         dono = usuarioId;
         return dados;
       })
@@ -299,7 +306,7 @@ export async function montarMeuPotala({ documento = document, janela = window } 
     const opcoesPix = Object.fromEntries((dados.opcoesPagamentoPix || []).filter((item) => item?.request_id).map((item) => [item.request_id, item]));
     const pedidosOperacionais = Object.values(opcoesPix).filter((item) => item.mode === "normal" && item.charge_allowed === true).map((item) => item.request_id);
     const temPagamentoPiloto = (dados.pagamentosPix || []).length > 0;
-    const contexto = { ...dados, atendimentos: comVinculo(dados.atendimentos, dados.contextoPedidos), estado: atual, agora: new Date(), parametros: new URLSearchParams(janela.location.search), atendimentoDisponivel: APPOINTMENT_REQUESTS_ENABLED,
+    const contexto = { ...dados, atendimentos: comVinculo(dados.atendimentos, dados.contextoPedidos).map((item) => ({ ...item, salaCliente: dados.contextosSalaCliente?.find((sala) => sala.request_id === item.id)?.state ?? "unavailable" })), estado: atual, agora: new Date(), parametros: new URLSearchParams(janela.location.search), atendimentoDisponivel: APPOINTMENT_REQUESTS_ENABLED,
       pagamentosPix: PAGAMENTOS_PIX_ATIVO ? { ativo: true, porPedido: pagamentosPorPedido(dados.pagamentosPix), resultados: resultadosPix }
         : (pedidosPiloto.length || pedidosOperacionais.length || temPagamentoPiloto || Object.keys(opcoesPix).length) ? { ativo: false, pedidosAutorizados: [...pedidosPiloto, ...pedidosOperacionais], opcoes: opcoesPix, porPedido: pagamentosPorPedido(dados.pagamentosPix), resultados: resultadosPix }
           : PAGAMENTOS_PIX_INFORMATIVO ? { ativo: false, informativo: true, leituraFalhou: dados.falhas.includes("pagamentosPix"), porPedido: pagamentosPorPedido(dados.pagamentosPix) } : null };

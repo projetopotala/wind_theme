@@ -48,14 +48,14 @@ test("status de pedido desconhecido: mensagem conservadora, sem inferir horário
   assert.doesNotMatch(renderizarJornada(j), /liberado/i);
 });
 
-test("com preço e sem horário reservado: pagamento bloqueado", () => {
-  const j = jornadaDeAtendimento({ pedido: base, ...visivel });
+test("obrigação oficial e sem horário reservado: pagamento bloqueado", () => {
+  const j = jornadaDeAtendimento({ pedido: { ...base, vinculo: { stage: "pagamento_indisponivel" } }, ...visivel });
   assert.equal(estados(j).pagamento, "bloqueado");
   assert.equal(j.acessoLiberado, false);
 });
 
-test("com preço e horário escolhido: pagamento pendente, liberação bloqueada", () => {
-  const j = jornadaDeAtendimento({ pedido: { ...base, status: "em_contato", horarioId: "h1" }, ...visivel });
+test("obrigação oficial e horário escolhido: pagamento pendente, liberação bloqueada", () => {
+  const j = jornadaDeAtendimento({ pedido: { ...base, status: "em_contato", horarioId: "h1", vinculo: { stage: "pagamento_disponivel" } }, ...visivel });
   assert.equal(estados(j).pagamento, "pendente");
   assert.equal(estados(j).liberacao, "bloqueado");
 });
@@ -69,8 +69,8 @@ test("pagamento em andamento e 'confirmado' (identificado) nunca contam como pag
   }
 });
 
-test("pagamento recebido + horário confirmado: único caso de liberação com cobrança", () => {
-  const j = jornadaDeAtendimento({ pedido: { ...base, status: "encerrada", reservaId: "r1", horarioId: "h1" }, pagamento: { status: "recebido" }, ...visivel });
+test("pagamento recebido + sala aberta pelo servidor: liberação com cobrança", () => {
+  const j = jornadaDeAtendimento({ pedido: { ...base, status: "encerrada", reservaId: "r1", horarioId: "h1", salaCliente: "open" }, pagamento: { status: "recebido" }, ...visivel });
   assert.deepEqual(estados(j), { solicitacao: "feito", horario: "feito", pagamento: "feito", liberacao: "feito" });
   assert.equal(j.acessoLiberado, true);
 });
@@ -169,6 +169,28 @@ test("integração: valor de outro pedido não aparece como pagamento deste; sem
   const semEtapa = atendimentos.renderizar({ atendimentos: [pedido], pagamentosPix: pix, agora: new Date("2098-01-01T00:00:00Z") });
   assert.doesNotMatch(semEtapa, /mp-jornada-nome">Pagamento/);
   const comEtapa = atendimentos.renderizar({ atendimentos: [pedido], pagamentosPix: { ...pix, opcoes: { [ID]: COM_PRECO } }, agora: new Date("2098-01-01T00:00:00Z") });
-  assert.match(comEtapa, /mp-jornada-nome">Pagamento/);
+  assert.doesNotMatch(comEtapa, /mp-jornada-nome">Pagamento/, "preço sozinho não exige pagamento");
   assert.doesNotMatch(comEtapa, /Pagamento recebido/);
+});
+
+test("decisão oficial da sala prevalece sobre o preço e a consulta legada não ganha cobrança retroativa", () => {
+  const confirmado = { ...base, status: "encerrada", reservaId: "r1", salaCliente: "open" };
+  for (const opcao of [null, COM_PRECO]) {
+    const j = jornadaDeAtendimento({ pedido: confirmado, opcao, pagamentoVisivel: true });
+    assert.equal(j.acessoLiberado, true);
+    assert.equal(estados(j).pagamento, undefined);
+  }
+});
+
+test("servidor bloqueia sala por pagamento, mesmo com consulta confirmada", () => {
+  const pedido = { ...base, status: "encerrada", reservaId: "r1", salaCliente: "payment_required" };
+  const j = jornadaDeAtendimento({ pedido });
+  assert.equal(estados(j).pagamento, "pendente");
+  assert.equal(j.acessoLiberado, false);
+});
+
+test("sala cedo ou leitura indisponível não afirma acesso", () => {
+  const pedido = { ...base, status: "encerrada", reservaId: "r1" };
+  assert.equal(jornadaDeAtendimento({ pedido: { ...pedido, salaCliente: "too_early" } }).acessoLiberado, false);
+  assert.equal(jornadaDeAtendimento({ pedido: { ...pedido, salaCliente: "unavailable" }, pagamento: { status: "recebido" } }).acessoLiberado, false);
 });
