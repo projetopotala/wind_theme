@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="css/atendimentos-hero-vivo.css">
   <script type="module" src="js/secoes.js"></script>
   <script type="module" src="js/sections/resource-hero.js"></script>
+<script type="module" src="js/atendimentos/catalogo-publico.js"></script>
   <script type="module" src="js/sections/movimento.js"></script>
   <script type="module" src="js/atendimentos/atendimentos-hero-vivo.js"></script>
 </head>
@@ -86,7 +87,22 @@
 
       <div class="care-caminhos-grade" data-revelar="0">
         <div class="care-resource-hero" data-resource-hero="atendimentos" data-resource-hide-prompt="true"
-          data-resource-secondary-label="Ver todos os atendimentos" data-resource-secondary-href="#possibilidades"></div>
+          data-resource-secondary-label="Ver ofertas publicadas" data-resource-secondary-href="#catalogo"></div>
+      </div>
+    </section>
+
+    <section class="care-orientation care-catalogo" id="catalogo" aria-labelledby="care-catalog-title" data-care-catalog>
+      <div>
+        <h2 id="care-catalog-title">Atendimentos disponíveis</h2>
+        <p role="status" data-care-catalog-status>Consulte as ofertas no Meu Potala ou fale com a Recepção.</p>
+        <p class="care-catalogo-atalhos"><a href="/meu-potala/atendimentos">Consultar no Meu Potala</a> <a href="recepcao.html#fale-conosco">Falar com a Recepção</a></p>
+      </div>
+      <div>
+        <div class="care-catalogo-filtros" data-care-catalog-filters hidden>
+          <label>Buscar no catálogo<input type="search" placeholder="Técnica, profissional ou palavra-chave" data-care-query></label>
+          <label>Modalidade<select data-care-mode><option value="">Todas</option><option value="presencial">Presencial</option><option value="online">Online</option></select></label>
+        </div>
+        <ul class="care-catalogo-ofertas" data-care-catalog-list></ul>
       </div>
     </section>
 
@@ -153,7 +169,18 @@
       </div>
       <div class="care-oracles-copy">
         <h2 id="oracles-title" data-revelar="0">Oráculos e linguagens de autoconhecimento.</h2>
-        <p data-revelar="1">Astrologia, numerologia, mapas e outras leituras integram os Atendimentos como possibilidades de reflexão. Cada linguagem parte de uma pergunta diferente; nenhuma precisa ser escolhida sem orientação.</p>
+        <p data-revelar="1">Essas linguagens convidam à reflexão sobre perguntas e momentos de vida. A Recepção pode ajudar você a entender as diferenças e consultar a disponibilidade.</p>
+        <div class="care-oraculos-opcoes">
+          <article><h3>Astrologia e mapa astral</h3><p>Parte da leitura simbólica do mapa de nascimento para refletir sobre ciclos e temas de vida.</p><a href="?busca=astrologia#catalogo">Consultar ofertas de astrologia</a></article>
+          <article><h3>Numerologia</h3><p>Explora significados simbólicos atribuídos a números associados ao nome ou à data de nascimento.</p><a href="?busca=numerologia#catalogo">Consultar ofertas de numerologia</a></article>
+        </div>
+        <div class="care-oraculos-duvidas">
+          <h3>Perguntas frequentes</h3>
+          <details><summary>Como escolho uma leitura?</summary><p>Comece pelo tipo de reflexão que procura. Em caso de dúvida, conte à Recepção o que gostaria de explorar.</p></details>
+          <details><summary>Como solicito uma leitura?</summary><p>Escolha uma oferta publicada para abrir a solicitação no Meu Potala. Se a modalidade que procura não aparecer, consulte a Recepção.</p></details>
+          <details><summary>Posso fazer a leitura online?</summary><p>A modalidade depende da oferta e do profissional. Consulte o catálogo para ver as opções online publicadas.</p></details>
+          <a href="recepcao.html#fale-conosco">Pedir orientação sobre Oráculos</a>
+        </div>
       </div>
     </section>
 
