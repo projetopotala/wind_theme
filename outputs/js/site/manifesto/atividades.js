@@ -279,17 +279,6 @@ export default Object.freeze({
    }
   },
   {
-   "chave": "experimente-antes-de-decidir-botao-1",
-   "tipo": "botao",
-   "secao": "Experimente antes de decidir",
-   "rotulo": "Botão: Ver atividades atuais ↗",
-   "seletor": "#primeira-vez > div:nth-child(2) > a:nth-child(2)",
-   "original": {
-    "text": "Ver atividades atuais ↗",
-    "href": "https://www.institutopotala.com/atividadescorporais"
-   }
-  },
-  {
    "chave": "posso-ajudar-voce-p-1",
    "tipo": "texto",
    "secao": "Posso ajudar você?",

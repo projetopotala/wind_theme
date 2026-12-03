@@ -291,16 +291,5 @@ export default Object.freeze({
     "href": "travessia.html"
    }
   },
-  {
-   "chave": "rodape-botao-2",
-   "tipo": "botao",
-   "secao": "Rodapé",
-   "rotulo": "Botão: Conhecer o site oficial",
-   "seletor": "#conteudo > footer:nth-child(10) > a:nth-child(3)",
-   "original": {
-    "text": "Conhecer o site oficial",
-    "href": "https://www.institutopotala.com/quemsomos"
-   }
-  }
  ]
 });

@@ -307,20 +307,6 @@ export default Object.freeze({
    }
   },
   {
-   "chave": "oraculos-e-linguagens-de-autoconhecimento-botao-1",
-   "tipo": "botao",
-   "secao": "Oráculos e linguagens de autoconhecimento",
-   "rotulo": "Botão: Conhecer os oráculos",
-   "seletor": "#oraculos > div:nth-child(3) > a:nth-child(3)",
-   "original": {
-    "text": "Conhecer os oráculos",
-    "href": "https://www.institutopotala.com/oraculos"
-   },
-   "fixo": [
-    "href"
-   ]
-  },
-  {
    "chave": "apresentacao-p-9",
    "tipo": "texto",
    "secao": "Apresentação",
@@ -453,17 +439,6 @@ export default Object.freeze({
    "original": {
     "text": "Falar com a Recepção",
     "href": "recepcao.html"
-   }
-  },
-  {
-   "chave": "voce-nao-precisa-escolher-sozinho-botao-3",
-   "tipo": "botao",
-   "secao": "Você não precisa escolher sozinho",
-   "rotulo": "Botão: Ver todas as terapias",
-   "seletor": "#primeiro-passo > div:nth-child(3) > div:nth-child(3) > a:nth-child(3)",
-   "original": {
-    "text": "Ver todas as terapias",
-    "href": "https://www.institutopotala.com/terapias"
    }
   },
   {
