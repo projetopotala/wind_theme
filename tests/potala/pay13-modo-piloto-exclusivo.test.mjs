@@ -402,5 +402,3 @@ test("rollback | recusa com cobrancas ligadas, devolve os textos anteriores e re
   await db.exec("update public.pay_runtime_settings set charges_enabled = true where singleton");
   assert.equal(await podeCobrar(U.B, ids.clienteB.req), true, "sem PAY-13, o caminho normal volta a abrir");
 }));
-
-

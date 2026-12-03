@@ -53,4 +53,3 @@ drop function if exists public.pay_pilot_only();
 alter table public.pay_runtime_settings drop column if exists pilot_only;
 
 commit;
-
