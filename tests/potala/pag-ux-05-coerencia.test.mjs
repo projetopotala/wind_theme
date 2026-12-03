@@ -69,6 +69,8 @@ test("resposta atrasada não publica dados após logout, troca de conta ou nova 
   const autenticado = { status: "autenticado", usuario: { id: "cliente-a" } };
   assert.equal(leituraAindaPertenceASessao(requisicao, requisicao, autenticado), true);
   assert.equal(leituraAindaPertenceASessao(requisicao, requisicao, { status: "visitante", usuario: null }), false);
+  assert.equal(leituraAindaPertenceASessao(requisicao, requisicao, { status: "carregando", usuario: { id: "cliente-a" } }), false);
   assert.equal(leituraAindaPertenceASessao(requisicao, requisicao, { status: "autenticado", usuario: { id: "cliente-b" } }), false);
+  assert.equal(leituraAindaPertenceASessao(requisicao, null, autenticado), false);
   assert.equal(leituraAindaPertenceASessao(requisicao, { usuarioId: "cliente-a" }, autenticado), false);
 });
