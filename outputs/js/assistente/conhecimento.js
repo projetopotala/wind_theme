@@ -22,6 +22,7 @@ export const PAGINAS_DO_ASSISTENTE = Object.freeze([
   "quem-somos.html",
   "recepcao.html",
   "atendimentos.html",
+  "oraculos.html",
   "atendimentos-conceito.html",
   "saude-integrativa.html",
   "especialistas.html",

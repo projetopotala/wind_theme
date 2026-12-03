@@ -53,6 +53,7 @@ export const PAGINAS_INDEXADAS = [
   "quem-somos.html",
   "recepcao.html",
   "atendimentos.html",
+  "oraculos.html",
   "cursos.html",
   "atividades.html",
   "profissionais.html",
