@@ -37,6 +37,7 @@ export function extrairTextoDaPagina(html) {
     /* `script` e `style` têm texto que não é texto: código e seletores. */
     .replace(/<script[\s\S]*?<\/script>/gi, " ")
     .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<details data-busca-ignorar>[\s\S]*?<\/details>/gi, " ")
     /* O `alt` das imagens ENTRA: ele descreve o que se vê, e quem procura pelo
        que viu numa foto está procurando conteúdo da página. */
     .replace(/<img\b[^>]*\balt="([^"]*)"[^>]*>/gi, " $1 ")

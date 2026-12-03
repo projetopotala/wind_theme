@@ -587,3 +587,24 @@ body[data-section="atendimentos"] .portal-header__nav a { padding-block: 16px; }
 .care-oraculos-opcoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1.25rem; margin: 1.5rem 0; }
 .care-oraculos-opcoes article, .care-oraculos-duvidas details { border-top: 1px solid currentColor; padding: .9rem 0; }
 .care-oraculos-duvidas summary { cursor: pointer; }
+.care-diretorio {
+  background: #f5eee1;
+  color: #21372e;
+  padding: clamp(2.5rem, 6vw, 5rem) max(1.25rem, 6vw);
+  scroll-margin-top: 1rem;
+}
+.care-diretorio-intro, .care-diretorio-grade { max-width: 78rem; margin-inline: auto; }
+.care-diretorio-intro p { max-width: 44rem; }
+.care-diretorio-grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  align-items: start;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+.care-diretorio-grade section { background: #fffaf2; border-top: 2px solid #7f6747; padding: 1rem 1.25rem; }
+.care-diretorio-grade h3 { margin: 0; font: 400 1.8rem/1.15 Georgia, serif; }
+.care-diretorio-grade ul { padding-inline-start: 1.2rem; line-height: 1.55; }
+.care-diretorio-grade li + li { margin-top: .35rem; }
+.care-diretorio-grade summary { cursor: pointer; font-weight: bold; }
+.care-diretorio-grade a { color: inherit; text-underline-offset: .2em; }
