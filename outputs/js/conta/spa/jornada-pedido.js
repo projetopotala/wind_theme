@@ -34,7 +34,6 @@ const ETAPAS_DE_PAGAMENTO = new Set(["pagamento_indisponivel", "pagamento_dispon
 /* Preço é informativo. A obrigação vem do estado oficial do pedido ou da decisão da sala. */
 function pagamentoAplicavel({ pedido, pagamento }) {
   if (pedido.salaCliente === "payment_required") return true;
-  if (pedido.reservaId && pedido.salaCliente && pedido.salaCliente !== "unavailable") return pagamento?.status === "recebido";
   return Boolean(pagamento?.status) || ETAPAS_DE_PAGAMENTO.has(pedido.vinculo?.stage);
 }
 
@@ -50,7 +49,8 @@ export function jornadaDeAtendimento({ pedido, pagamento = null } = {}) {
   const encerradoSemHorario = status === "encerrada" && !pedido.reservaId;
   const cobra = !cancelado && !encerradoSemHorario && pagamentoAplicavel({ pedido, pagamento });
   const statusPagamento = pagamento?.status ?? null;
-  const pago = statusPagamento === "recebido" && pedido.salaCliente !== "payment_required";
+  const emConferencia = pedido.vinculo?.stage === "pagamento_em_conferencia" || pedido.salaCliente === "payment_required";
+  const pago = statusPagamento === "recebido" && !emConferencia;
 
   const solicitacao = passo("solicitacao", "Solicitação", "feito", "Pedido enviado.");
 
@@ -66,7 +66,7 @@ export function jornadaDeAtendimento({ pedido, pagamento = null } = {}) {
   let pagamentoPasso = null;
   if (cobra) {
     if (pago) pagamentoPasso = passo("pagamento", "Pagamento", "feito", "Pagamento recebido.");
-    else if (horarioConfirmado && pedido.salaCliente === "payment_required" && statusPagamento === "recebido") pagamentoPasso = passo("pagamento", "Pagamento", "falhou", "Pagamento em conferência. Fale com a equipe.");
+    else if (statusPagamento === "recebido" && emConferencia) pagamentoPasso = passo("pagamento", "Pagamento", "falhou", "Pagamento em conferência. Fale com a equipe.");
     else if (PAGAMENTO_COM_PROBLEMA.includes(statusPagamento)) pagamentoPasso = passo("pagamento", "Pagamento", "falhou", "O pagamento precisa de atenção. Fale com a equipe.");
     else if (statusPagamento === "confirmado") pagamentoPasso = passo("pagamento", "Pagamento", "atual", "Pagamento identificado. Aguardando a confirmação final.");
     else if (PAGAMENTO_EM_ANDAMENTO.includes(statusPagamento)) pagamentoPasso = passo("pagamento", "Pagamento", "atual", "Pagamento em andamento.");

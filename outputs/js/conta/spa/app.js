@@ -66,6 +66,9 @@ export const VISTAS = Object.freeze({ inicio, perfil, cursos, agenda, atendiment
 const COLECOES_DA_AREA = Object.freeze(["salvos", "historico", "acompanhando", "inscricoes", "progressos", "agenda", "notificacoes", "preferencias",
   ...(APPOINTMENT_REQUESTS_ENABLED ? ["atendimentos"] : [])]);
 
+export const leituraAindaPertenceASessao = (requisicao, atual, estado) => atual === requisicao
+  && estado.status === "autenticado" && estado.usuario?.id === requisicao.usuarioId;
+
 export async function montarMeuPotala({ documento = document, janela = window } = {}) {
   const palco = documento.querySelector("[data-meu-potala]");
   if (!palco) return null;
@@ -150,38 +153,41 @@ export async function montarMeuPotala({ documento = document, janela = window } 
       .catch((erro) => ({ nome: "cursosPublicos", lista: [], erro })));
     /* "Para você" só recomenda texto do Blog confirmado no ar; sem confirmação, nenhum. */
     leituras.push(lerArtigosPublicados().then((lista) => ({ nome: "textosDoBlog", lista: lista || [] })));
+    const requisicao = { usuarioId, promessa: null };
     const promessa = Promise.all(leituras)
       .then(async (respostas) => {
-        if (sessao.obter().usuario?.id !== usuarioId) return null;
-        dados = Object.fromEntries(respostas.map(({ nome, lista }) => [nome, lista]));
-        dados.atendimentos ||= [];
-        dados.inscricoesCursos ||= [];
-        dados.cursosPublicos ||= [];
-        dados.opcoesAtendimento ||= [];
-        dados.horariosAtendimento ||= [];
-        if (!Array.isArray(dados.selecaoAtendimento)) dados.selecaoAtendimento = null;
-        dados.agendaProfissional ||= [];
-        dados.aulasDoProfessor ||= [];
-        dados.perfisProfissionais ||= [];
-        dados.pagamentosPix ||= [];
-        dados.pilotosPix ||= [];
-        dados.opcoesPagamentoPix ||= [];
-        dados.contextoPedidos ||= [];
-        dados.falhas = respostas.filter((resposta) => resposta.erro).map((resposta) => resposta.nome);
+        if (!leituraAindaPertenceASessao(requisicao, pedido, sessao.obter())) return null;
+        const resultado = Object.fromEntries(respostas.map(({ nome, lista }) => [nome, lista]));
+        resultado.atendimentos ||= [];
+        resultado.inscricoesCursos ||= [];
+        resultado.cursosPublicos ||= [];
+        resultado.opcoesAtendimento ||= [];
+        resultado.horariosAtendimento ||= [];
+        if (!Array.isArray(resultado.selecaoAtendimento)) resultado.selecaoAtendimento = null;
+        resultado.agendaProfissional ||= [];
+        resultado.aulasDoProfessor ||= [];
+        resultado.perfisProfissionais ||= [];
+        resultado.pagamentosPix ||= [];
+        resultado.pilotosPix ||= [];
+        resultado.opcoesPagamentoPix ||= [];
+        resultado.contextoPedidos ||= [];
+        resultado.falhas = respostas.filter((resposta) => resposta.erro).map((resposta) => resposta.nome);
         try {
-          dados.contextosSalaCliente = await sessao.contextosSalaCliente(dados.atendimentos);
+          resultado.contextosSalaCliente = await sessao.contextosSalaCliente(resultado.atendimentos);
         } catch {
-          dados.contextosSalaCliente = [];
-          dados.falhas.push("contextosSalaCliente");
+          resultado.contextosSalaCliente = [];
+          resultado.falhas.push("contextosSalaCliente");
         }
-        if (sessao.obter().usuario?.id !== usuarioId) return null;
+        if (!leituraAindaPertenceASessao(requisicao, pedido, sessao.obter())) return null;
+        dados = resultado;
         dono = usuarioId;
         return dados;
       })
       .finally(() => {
         if (pedido?.promessa === promessa) pedido = null;
       });
-    pedido = { usuarioId, promessa };
+    requisicao.promessa = promessa;
+    pedido = requisicao;
     return promessa;
   }
 
@@ -687,6 +693,7 @@ export async function montarMeuPotala({ documento = document, janela = window } 
     if (agora.usuarioId !== dono) {
       dados = null;
       dono = null;
+      pedido = null;
     }
     const mudouPessoa = agora.status !== anterior.status || agora.usuarioId !== anterior.usuarioId;
     const mudouPerfil = agora.perfil !== anterior.perfil;

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { criarDadosSupabase } from "../../outputs/js/conta/adaptadores/supabase.js";
 import { ligacaoDaSala } from "../../outputs/js/conta/spa/vistas/atendimentos.js";
 import { jornadaDeAtendimento } from "../../outputs/js/conta/spa/jornada-pedido.js";
+import { leituraAindaPertenceASessao } from "../../outputs/js/conta/spa/app.js";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const pedido = { id: ID, status: "encerrada", modalidade: "online", reservaId: "r1", inicio: "2099-01-01T15:00:00Z" };
@@ -38,8 +39,36 @@ test("preço não exige pagamento; decisão do servidor controla a sala", () => 
   assert.doesNotMatch(ligacaoDaSala({ ...pedido, salaCliente: "payment_required" }, "confirmada"), /Entrar na sala/);
 });
 
+test("pagamento recebido elegível e em conferência preservam estados distintos", () => {
+  const recebido = { status: "recebido" };
+  const elegivel = jornadaDeAtendimento({ pedido: { ...pedido, salaCliente: "too_early", vinculo: { stage: "pago_aguardando_confirmacao" } }, pagamento: recebido });
+  assert.equal(elegivel.passos.find((etapa) => etapa.id === "pagamento")?.estado, "feito");
+  assert.equal(elegivel.acessoLiberado, false);
+  const conferencia = jornadaDeAtendimento({ pedido: { ...pedido, salaCliente: "payment_required", vinculo: { stage: "pagamento_em_conferencia" } }, pagamento: recebido });
+  assert.equal(conferencia.passos.find((etapa) => etapa.id === "pagamento")?.estado, "falhou");
+  assert.equal(conferencia.acessoLiberado, false);
+});
+
+test("estorno e contestação continuam visíveis em consulta confirmada, sem entrada na sala", () => {
+  for (const status of ["estornado", "em_contestacao", "divergente"]) {
+    const atual = { ...pedido, salaCliente: "payment_required" };
+    const jornada = jornadaDeAtendimento({ pedido: atual, pagamento: { status } });
+    assert.equal(jornada.passos.find((etapa) => etapa.id === "pagamento")?.estado, "falhou");
+    assert.doesNotMatch(ligacaoDaSala(atual, "confirmada"), /Entrar na sala/);
+  }
+});
+
 test("adaptador preguiçoso encaminha as duas leituras oficiais", () => {
   const fonte = readFileSync(new URL("../../outputs/js/conta/conta.js", import.meta.url), "utf8");
   assert.match(fonte, /contextoPedidos: delegar\("contextoPedidos"\)/);
   assert.match(fonte, /contextosSalaCliente: delegar\("contextosSalaCliente"\)/);
+});
+
+test("resposta atrasada não publica dados após logout, troca de conta ou nova leitura", () => {
+  const requisicao = { usuarioId: "cliente-a" };
+  const autenticado = { status: "autenticado", usuario: { id: "cliente-a" } };
+  assert.equal(leituraAindaPertenceASessao(requisicao, requisicao, autenticado), true);
+  assert.equal(leituraAindaPertenceASessao(requisicao, requisicao, { status: "visitante", usuario: null }), false);
+  assert.equal(leituraAindaPertenceASessao(requisicao, requisicao, { status: "autenticado", usuario: { id: "cliente-b" } }), false);
+  assert.equal(leituraAindaPertenceASessao(requisicao, { usuarioId: "cliente-a" }, autenticado), false);
 });
