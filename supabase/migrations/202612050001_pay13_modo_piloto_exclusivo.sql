@@ -13,10 +13,12 @@
 --      charges_enabled. Enquanto ela estiver ligada, o caminho normal por oferta nao cria cobranca para ninguem.
 --      Ela nao cai sozinha: nem o vencimento, nem a revogacao da autorizacao a desligam, so o Owner.
 --   2) pay_pilot_charge_available(): no modo exclusivo a autorizacao vale por UMA cobranca. Depois que existe
---      cobranca criada a partir dela, nem cancelamento, nem vencimento, nem estorno abrem a segunda; so uma
---      autorizacao nova e expressa do Owner (que move updated_at) libera outra. Fora do modo exclusivo a
+--      cobranca criada a partir dela, nem cancelamento, nem vencimento, nem estorno abrem a segunda; nem uma atualizacao administrativa reabre o direito. Fora do modo exclusivo a
 --      autorizacao segue valendo como na PAY-08, sem esse teto.
 --   3) pay_charge_allowed passa a consultar as duas. Mesma assinatura, mesmos privilegios.
+--   3b) pay_pilot_one_active(): no modo exclusivo, no maximo uma autorizacao vigente no banco inteiro.
+--   3c) admin_pay_set_pilot_only recusa sair do modo com as cobrancas ligadas: a ordem de desligamento e imposta
+--       pelo servidor, e nao confiada ao roteiro.
 --   4) pay_pilot_running() existe apenas como LEITURA para o painel do Owner, para que ele veja se ha piloto
 --      vigente. Ela nao entra na decisao de cobranca: fechar o caminho normal so porque existe uma autorizacao
 --      mudaria, por efeito colateral, o comportamento atual de ofertas com politica ligada. A autoridade e a
@@ -57,12 +59,29 @@ $$;
 
 create function public.admin_pay_set_pilot_only(p_pilot_only boolean) returns jsonb
 language plpgsql security definer set search_path = '' as $$
+declare v_charges boolean; v_previous boolean; v_active integer;
 begin
   if not public.course_payment_is_owner() then
     raise exception 'Somente o Owner altera o modo piloto.' using errcode = '42501';
   end if;
   if p_pilot_only is null then
     raise exception 'Valor invalido.' using errcode = '22023';
+  end if;
+  -- Serializa a troca de modo com as escritas das autorizacoes. O lock da linha de settings tambem
+  -- serializa a leitura de charges_enabled com uma mudanca concorrente da trava global.
+  perform pg_catalog.pg_advisory_xact_lock(8713001);
+  select pilot_only, charges_enabled into v_previous, v_charges
+    from public.pay_runtime_settings where singleton for update;
+  if not found then raise exception 'Configuracao financeira ausente.' using errcode = 'PT409'; end if;
+  if not p_pilot_only and v_charges then
+    raise exception 'Desligue as cobrancas antes de sair do modo piloto exclusivo.' using errcode = 'PT409';
+  end if;
+  if p_pilot_only and not v_previous then
+    select count(*) into v_active from public.pay_pilot_authorizations
+      where enabled and expires_at > now();
+    if v_active > 1 then
+      raise exception 'Revogue autorizacoes excedentes antes de ativar o modo piloto exclusivo.' using errcode = 'PT409';
+    end if;
   end if;
   update public.pay_runtime_settings set pilot_only = p_pilot_only, updated_at = now() where singleton;
   return jsonb_build_object('pilot_only', public.pay_pilot_only());
@@ -76,9 +95,30 @@ language sql stable security definer set search_path = '' as $$
                   where a.enabled and a.expires_at > now())
 $$;
 
--- 2) NO MODO EXCLUSIVO, a autorizacao do piloto vale por UMA cobranca: qualquer cobranca criada a partir da
---    autorizacao vigente (created_at >= updated_at dela) consome o direito, e nem cancelamento, nem vencimento,
---    nem estorno abrem a segunda — so uma autorizacao nova e expressa do Owner, que move updated_at.
+-- 1c) NO MODO EXCLUSIVO, no maximo UMA autorizacao vigente no banco inteiro. A PAY-08 tem request_id como chave
+--     primaria, logo garante uma autorizacao por solicitacao, mas nada impedia autorizar duas solicitacoes ao
+--     mesmo tempo. O gatilho vale para qualquer caminho de escrita, inclusive DML direto do service_role.
+--     O lock consultivo serializa as escritas: sem ele, duas autorizacoes concorrentes nao veem uma a outra.
+create function public.pay_pilot_one_active() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare v_pilot_only boolean;
+begin
+  perform pg_catalog.pg_advisory_xact_lock(8713001);
+  select pilot_only into v_pilot_only from public.pay_runtime_settings where singleton for share;
+  if new.enabled and new.expires_at > now() and v_pilot_only then
+    if exists (select 1 from public.pay_pilot_authorizations a
+                where a.request_id <> new.request_id and a.enabled and a.expires_at > now()) then
+      raise exception 'No modo piloto exclusivo so pode haver uma autorizacao vigente.' using errcode = 'PT409';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+create trigger pay_pilot_one_active before insert or update on public.pay_pilot_authorizations
+  for each row execute function public.pay_pilot_one_active();
+
+-- 2) NO MODO EXCLUSIVO, a autorizacao do piloto vale por UMA cobranca: qualquer cobranca criada para o pedido consome o direito, e nem cancelamento, nem vencimento,
+--    nem estorno abrem a segunda — uma atualizacao de validade ou reenvio nao reabre o direito.
 --    Fora do modo exclusivo a autorizacao do piloto continua valendo como na PAY-08, sem esse teto.
 create function public.pay_pilot_charge_available(p_user_id uuid, p_request_id uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
@@ -90,7 +130,13 @@ language sql stable security definer set search_path = '' as $$
               join public.appointment_payments p
                 on p.request_id = a.request_id and p.client_id = a.user_id
              where a.request_id = p_request_id and a.user_id = p_user_id
-               and p.created_at >= a.updated_at
+               -- failure_reason e escrito SOMENTE por pay_fail_creation, que a Edge Function so chama com PROVA de
+               -- que nenhuma cobranca foi criada no Asaas (falha antes do POST, cliente ambiguo, pagador sem
+               -- documento, ou 4xx conclusivo do proprio POST) e que exige provider_payment_id nulo. Esses casos
+               -- NAO consomem a autorizacao: sem isso, um cliente sem CPF cadastrado queimaria a autorizacao do
+               -- Owner sem nunca ter gerado um Pix. Tentativa INCONCLUSIVA e o oposto: fica 'criando' com
+               -- failure_reason nulo, consome a autorizacao e continua bloqueada pelo indice de cobranca aberta.
+               and (p.failure_reason is null or p.provider_payment_id is not null)
           ))
 $$;
 
@@ -133,6 +179,7 @@ revoke all on function public.pay_pilot_running() from public, anon, authenticat
 revoke all on function public.admin_pay_set_pilot_only(boolean) from public, anon;
 grant execute on function public.admin_pay_set_pilot_only(boolean) to authenticated;
 revoke all on function public.pay_pilot_charge_available(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.pay_pilot_one_active() from public, anon, authenticated;
 do $$ begin
   if exists (select 1 from pg_roles where rolname = 'service_role') then
     execute 'grant execute on function public.pay_pilot_only() to service_role';

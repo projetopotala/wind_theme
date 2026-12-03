@@ -44,6 +44,8 @@ begin
 end;
 $$;
 
+drop trigger if exists pay_pilot_one_active on public.pay_pilot_authorizations;
+drop function if exists public.pay_pilot_one_active();
 drop function if exists public.admin_pay_set_pilot_only(boolean);
 drop function if exists public.pay_pilot_charge_available(uuid, uuid);
 drop function if exists public.pay_pilot_running();

@@ -217,15 +217,39 @@ test("K | depois de cancelada, vencida ou estornada, a MESMA autorizacao nao abr
   const r = await cobrar(U.A, ids.pilotoA.req);
   assert.equal(r.ok, false); assert.equal(r.code, "PT503");
   assert.equal((await um("select count(*)::int n from public.appointment_payments")).n, 1, "continua uma so");
-  // Nova autorizacao EXPRESSA do Owner reabre exatamente uma. Na operacao real a reautorizacao vem DEPOIS da
-  // cobranca; aqui o PGlite congela now() dentro da transacao, entao a cobranca e envelhecida para refletir isso.
-  await db.query("update public.appointment_payments set created_at = created_at - interval '10 minutes' where id = $1", [pay]);
-  await autorizar(ids.pilotoA.req, U.A, 3);
-  assert.equal(await podeCobrar(U.A, ids.pilotoA.req), true, "reautorizar libera a proxima");
+  // Reenvio administrativo ou mudanca de validade nao reabre uma segunda cobranca neste pedido.
+  await db.query("update public.pay_pilot_authorizations set expires_at = expires_at + interval '1 hour' where request_id = $1", [ids.pilotoA.req]);
+  assert.equal(await podeCobrar(U.A, ids.pilotoA.req), false, "alterar validade nao reinicia o consumo");
   const r2 = await cobrar(U.A, ids.pilotoA.req);
-  assert.equal(r2.ok, true, r2.message);
-  assert.equal((await um("select count(*)::int n from public.appointment_payments")).n, 2);
-  assert.equal(await podeCobrar(U.A, ids.pilotoA.req), false, "e consome de novo");
+  assert.equal(r2.ok, false); assert.equal(r2.code, "PT503");
+  assert.equal((await um("select count(*)::int n from public.appointment_payments")).n, 1);
+
+}));
+
+test("P | ativar modo exclusivo recusa duas autorizacoes anteriores e preserva a trava", () => tx(async () => {
+  const ids = await cenario({ exclusivo: false });
+  await autorizar(ids.pilotoA.req, U.A);
+  await autorizar(ids.clienteB.req, U.B);
+  await db.exec("update public.pay_runtime_settings set charges_enabled = false where singleton");
+  const r = await como("authenticated", "select public.admin_pay_set_pilot_only(true)", [], U.OWNER);
+  assert.equal(r.ok, false); assert.equal(r.code, "PT409");
+  assert.equal((await um("select public.pay_pilot_only() v")).v, false);
+  assert.equal((await um("select public.pay_charges_enabled() v")).v, false);
+}));
+
+test("Q | reenvio e revogacao da mesma autorizacao nao reabrem cobranca consumida", () => tx(async () => {
+  const ids = await cenario();
+  await autorizar(ids.pilotoA.req, U.A);
+  const pay = (await cobrar(U.A, ids.pilotoA.req)).rows[0].id;
+  await db.exec("set session_replication_role=replica");
+  await db.query("update public.appointment_payments set status = 'cancelado' where id = $1", [pay]);
+  await db.exec("set session_replication_role=origin");
+  await autorizar(ids.pilotoA.req, U.A, 2, false);
+  await autorizar(ids.pilotoA.req, U.A, 3, true);
+  assert.equal(await podeCobrar(U.A, ids.pilotoA.req), false);
+  const r = await cobrar(U.A, ids.pilotoA.req);
+  assert.equal(r.ok, false); assert.equal(r.code, "PT503");
+  assert.equal((await um("select count(*)::int n from public.appointment_payments")).n, 1);
 }));
 
 test("L | encerrar o piloto nao impede webhook, estorno nem liberacao de reserva da cobranca existente", () => tx(async () => {
@@ -245,6 +269,83 @@ test("L | encerrar o piloto nao impede webhook, estorno nem liberacao de reserva
   assert.ok(typeof lib.v === "string", "a liberacao de reserva segue executavel");
 }));
 
+test("M | a chave do Owner nao desliga enquanto as cobrancas estiverem ligadas", () => tx(async () => {
+  const ids = await cenario();
+  await autorizar(ids.pilotoA.req, U.A);
+  assert.equal((await um("select public.pay_charges_enabled() v")).v, true);
+  await db.query("select set_config('test.uid', $1, true)", [U.OWNER]);
+  const r = await como("authenticated", "select public.admin_pay_set_pilot_only(false)", [], U.OWNER);
+  assert.equal(r.ok, false, "sair do modo com cobrancas ligadas reabriria o caminho normal no mesmo instante");
+  assert.equal(r.code, "PT409");
+  assert.equal((await um("select public.pay_pilot_only() v")).v, true, "a chave continua ligada");
+  assert.equal(await podeCobrar(U.B, ids.clienteB.req), false, "e o caminho normal segue fechado");
+  // A ordem correta de encerramento passa: primeiro as cobrancas, depois a chave.
+  await db.exec("update public.pay_runtime_settings set charges_enabled = false where singleton");
+  await modoPiloto(false);
+  assert.equal((await um("select public.pay_pilot_only() v")).v, false);
+}));
+
+test("N | no modo exclusivo so existe UMA autorizacao vigente; fora dele a PAY-08 segue como era", () => tx(async () => {
+  const ids = await cenario();
+  await autorizar(ids.pilotoA.req, U.A);
+  await db.query("select set_config('test.uid', $1, true)", [U.OWNER]);
+  const r = await como("authenticated",
+    "select public.admin_set_pay_pilot_authorization($1,$2, now() + interval '2 hours', true)", [ids.clienteB.req, U.B], U.OWNER);
+  assert.equal(r.ok, false, "uma segunda solicitacao autorizada ampliaria o piloto sem o Owner perceber");
+  assert.equal(r.code, "PT409");
+  assert.equal((await um("select count(*)::int n from public.pay_pilot_authorizations where enabled and expires_at > now()")).n, 1);
+  // O gatilho vale tambem para DML direto do service_role, nao so pela porta administrativa.
+  const d = await como("service_role",
+    "insert into public.pay_pilot_authorizations(request_id,user_id,expires_at,enabled,created_by) values ($1,$2, now() + interval '1 hour', true, $3)",
+    [ids.clienteB.req, U.B, U.OWNER]);
+  assert.equal(d.ok, false); assert.equal(d.code, "PT409");
+  // Revogar a primeira libera a vez da segunda: continua UMA.
+  await autorizar(ids.pilotoA.req, U.A, 2, false);
+  const r2 = await autorizar(ids.clienteB.req, U.B);
+  assert.equal(r2.rows[0].v.enabled, true, "com a primeira revogada, a segunda entra");
+  assert.equal((await um("select count(*)::int n from public.pay_pilot_authorizations where enabled and expires_at > now()")).n, 1);
+  // Fora do modo exclusivo o teto nao se aplica: a PAY-08 nao muda de comportamento.
+  await db.exec("update public.pay_runtime_settings set charges_enabled = false where singleton");
+  await modoPiloto(false);
+  await db.exec("update public.pay_runtime_settings set charges_enabled = true where singleton");
+  const r3 = await autorizar(ids.pilotoA.req, U.A);
+  assert.equal(r3.rows[0].v.enabled, true, "sem o modo exclusivo, duas autorizacoes coexistem como na PAY-08");
+  assert.equal((await um("select count(*)::int n from public.pay_pilot_authorizations where enabled and expires_at > now()")).n, 2);
+}));
+
+test("O | prova de que nada foi criado no Asaas NAO consome a autorizacao; inconclusiva consome", () => tx(async () => {
+  const ids = await cenario();
+  await autorizar(ids.pilotoA.req, U.A);
+  // Pagador sem CPF: a Edge Function chama pay_fail_creation ANTES de qualquer POST de cobranca.
+  const pay = (await cobrar(U.A, ids.pilotoA.req)).rows[0].id;
+  assert.equal(await podeCobrar(U.A, ids.pilotoA.req), false, "enquanto a linha esta 'criando' a autorizacao esta consumida");
+  await como("service_role", "select public.pay_fail_creation($1,'cliente_sem_documento')", [pay]);
+  const f = await um("select status, failure_reason, provider_payment_id from public.appointment_payments where id = $1", [pay]);
+  assert.equal(f.status, "cancelado"); assert.equal(f.failure_reason, "cliente_sem_documento"); assert.equal(f.provider_payment_id, null);
+  assert.equal(await podeCobrar(U.A, ids.pilotoA.req), true,
+    "nada foi criado no Asaas: o cliente informa o CPF e repete, sem o Owner ter de reautorizar");
+  const r = await cobrar(U.A, ids.pilotoA.req);
+  assert.equal(r.ok, true, r.message);
+  assert.equal((await um("select count(*)::int n from public.appointment_payments")).n, 2, "a segunda linha nasce; a primeira fica como historico cancelado");
+
+  // Tentativa INCONCLUSIVA e o oposto: sem failure_reason, consome e nao devolve a vez.
+  const pay2 = (await um("select id from public.appointment_payments where id <> $1 and request_id = $2", [pay, ids.pilotoA.req])).id;
+  assert.equal(await podeCobrar(U.A, ids.pilotoA.req), false, "inconclusiva mantem a autorizacao consumida");
+  await db.exec("set session_replication_role=replica");
+  await db.query("update public.appointment_payments set status = 'cancelado' where id = $1", [pay2]);
+  await db.exec("set session_replication_role=origin");
+  assert.equal(await podeCobrar(U.A, ids.pilotoA.req), false,
+    "cancelar sem prova (failure_reason nulo) nao reabre: o Asaas pode ter criado a cobranca");
+  const r2 = await cobrar(U.A, ids.pilotoA.req);
+  assert.equal(r2.ok, false); assert.equal(r2.code, "PT503");
+
+  // Com id externo gravado, a prova nao vale: a cobranca existe la fora.
+  await db.exec("set session_replication_role=replica");
+  await db.query("update public.appointment_payments set provider_payment_id = 'pay_ext_1', failure_reason = 'cliente_sem_documento' where id = $1", [pay2]);
+  await db.exec("set session_replication_role=origin");
+  assert.equal(await podeCobrar(U.A, ids.pilotoA.req), false, "id externo presente: consome mesmo com failure_reason");
+}));
+
 test("modo normal | com a chave desligada o caminho por oferta vale como hoje, mesmo havendo piloto autorizado", () => tx(async () => {
   const ids = await cenario({ exclusivo: false });
   assert.equal(await podeCobrar(U.B, ids.clienteB.req), true, "sem a chave: a politica da oferta autoriza, como hoje");
@@ -256,7 +357,10 @@ test("modo normal | com a chave desligada o caminho por oferta vale como hoje, m
   await modoPiloto(true);
   assert.equal(await podeCobrar(U.B, ids.clienteB.req), false, "ligada a chave, so o par autorizado segue");
   assert.equal(await podeCobrar(U.A, ids.pilotoA.req), true);
+  // Para sair do modo a ordem imposta pelo servidor vale: cobrancas primeiro, chave depois (teste M).
+  await db.exec("update public.pay_runtime_settings set charges_enabled = false where singleton");
   await modoPiloto(false);
+  await db.exec("update public.pay_runtime_settings set charges_enabled = true where singleton");
   assert.equal(await podeCobrar(U.B, ids.clienteB.req), true, "desligada a chave, o caminho normal volta");
 }));
 
