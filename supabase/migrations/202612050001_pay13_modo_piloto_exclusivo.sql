@@ -12,9 +12,9 @@
 --      aplicar a migration NAO muda em nada o comportamento de hoje; o roteiro liga esta chave ANTES de ligar
 --      charges_enabled. Enquanto ela estiver ligada, o caminho normal por oferta nao cria cobranca para ninguem.
 --      Ela nao cai sozinha: nem o vencimento, nem a revogacao da autorizacao a desligam, so o Owner.
---   2) pay_pilot_charge_available(): no modo exclusivo a autorizacao vale por UMA cobranca. Depois que existe
---      cobranca criada a partir dela, nem cancelamento, nem vencimento, nem estorno abrem a segunda; nem uma atualizacao administrativa reabre o direito. Fora do modo exclusivo a
---      autorizacao segue valendo como na PAY-08, sem esse teto.
+--   2) pay_pilot_charge_available(): no modo exclusivo o portal permite UMA nova cobranca no total.
+--      Cancelamento, vencimento, estorno, revogacao ou mudanca de validade nao liberam outra.
+--      Fora do modo exclusivo a autorizacao segue valendo como na PAY-08, sem esse teto.
 --   3) pay_charge_allowed passa a consultar as duas. Mesma assinatura, mesmos privilegios.
 --   3b) pay_pilot_one_active(): no modo exclusivo, no maximo uma autorizacao vigente no banco inteiro.
 --   3c) admin_pay_set_pilot_only recusa sair do modo com as cobrancas ligadas: a ordem de desligamento e imposta
@@ -117,7 +117,7 @@ $$;
 create trigger pay_pilot_one_active before insert or update on public.pay_pilot_authorizations
   for each row execute function public.pay_pilot_one_active();
 
--- 2) NO MODO EXCLUSIVO, a autorizacao do piloto vale por UMA cobranca: qualquer cobranca criada para o pedido consome o direito, e nem cancelamento, nem vencimento,
+-- 2) NO MODO EXCLUSIVO, a janela piloto vale por UMA cobranca no portal: qualquer cobranca criada consome o direito, e nem cancelamento, nem vencimento,
 --    nem estorno abrem a segunda — uma atualizacao de validade ou reenvio nao reabre o direito.
 --    Fora do modo exclusivo a autorizacao do piloto continua valendo como na PAY-08, sem esse teto.
 create function public.pay_pilot_charge_available(p_user_id uuid, p_request_id uuid) returns boolean
@@ -125,18 +125,11 @@ language sql stable security definer set search_path = '' as $$
   select public.pay_pilot_authorized(p_user_id, p_request_id)
      and (not public.pay_pilot_only()
           or not exists (
-            select 1
-              from public.pay_pilot_authorizations a
-              join public.appointment_payments p
-                on p.request_id = a.request_id and p.client_id = a.user_id
-             where a.request_id = p_request_id and a.user_id = p_user_id
-               -- failure_reason e escrito SOMENTE por pay_fail_creation, que a Edge Function so chama com PROVA de
-               -- que nenhuma cobranca foi criada no Asaas (falha antes do POST, cliente ambiguo, pagador sem
-               -- documento, ou 4xx conclusivo do proprio POST) e que exige provider_payment_id nulo. Esses casos
-               -- NAO consomem a autorizacao: sem isso, um cliente sem CPF cadastrado queimaria a autorizacao do
-               -- Owner sem nunca ter gerado um Pix. Tentativa INCONCLUSIVA e o oposto: fica 'criando' com
-               -- failure_reason nulo, consome a autorizacao e continua bloqueada pelo indice de cobranca aberta.
-               and (p.failure_reason is null or p.provider_payment_id is not null)
+            select 1 from public.appointment_payments p
+             -- O primeiro piloto autoriza UMA nova cobranca no portal inteiro. Revogar o primeiro
+             -- pedido e autorizar outro nao reinicia o contador. Falhas conclusivas antes de
+             -- criar cobranca externa nao consomem a janela; resultado inconclusivo consome.
+             where p.failure_reason is null or p.provider_payment_id is not null
           ))
 $$;
 

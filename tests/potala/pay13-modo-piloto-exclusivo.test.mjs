@@ -252,6 +252,21 @@ test("Q | reenvio e revogacao da mesma autorizacao nao reabrem cobranca consumid
   assert.equal((await um("select count(*)::int n from public.appointment_payments")).n, 1);
 }));
 
+test("R | revogar o primeiro pedido e autorizar outro nao libera segunda cobranca", () => tx(async () => {
+  const ids = await cenario();
+  await autorizar(ids.pilotoA.req, U.A);
+  const pay = (await cobrar(U.A, ids.pilotoA.req)).rows[0].id;
+  await db.exec("set session_replication_role=replica");
+  await db.query("update public.appointment_payments set status = 'cancelado' where id = $1", [pay]);
+  await db.exec("set session_replication_role=origin");
+  await autorizar(ids.pilotoA.req, U.A, 2, false);
+  await autorizar(ids.clienteB.req, U.B);
+  assert.equal(await podeCobrar(U.B, ids.clienteB.req), false, "o piloto ja consumiu sua unica cobranca");
+  const r = await cobrar(U.B, ids.clienteB.req);
+  assert.equal(r.ok, false); assert.equal(r.code, "PT503");
+  assert.equal((await um("select count(*)::int n from public.appointment_payments")).n, 1);
+}));
+
 test("L | encerrar o piloto nao impede webhook, estorno nem liberacao de reserva da cobranca existente", () => tx(async () => {
   const ids = await cenario();
   await autorizar(ids.pilotoA.req, U.A);
