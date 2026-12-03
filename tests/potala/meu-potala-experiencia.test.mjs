@@ -27,7 +27,7 @@ const base = (extra = {}) => ({
   parametros: new URLSearchParams(), agora: AGORA, ...extra,
 });
 const pendente = { id: "a1", servico: "Acupuntura", modalidade: "presencial", status: "recebida", dataPreferida: "2026-11-28", periodoPreferido: "tarde" };
-const confirmada = { id: "c3d1a4f2-0000-4000-8000-000000000001", servico: "Psicoterapia", modalidade: "online", status: "encerrada", reservaId: "r1", inicio: "2026-11-24T18:00:00Z", fim: "2026-11-24T19:00:00Z" };
+const confirmada = { id: "c3d1a4f2-0000-4000-8000-000000000001", servico: "Psicoterapia", modalidade: "online", status: "encerrada", reservaId: "r1", salaCliente: "too_early", inicio: "2026-11-24T18:00:00Z", fim: "2026-11-24T19:00:00Z" };
 const aula = { id: "g1", tipo: "aula", titulo: "Meditação — aula 8", inicio: "2026-11-25T22:00:00Z", fim: "2026-11-25T23:00:00Z", local: "Online", origem: "instituto" };
 
 test("navegação: quatro abas principais, biblioteca e conta no 'Mais', nenhuma rota perdida", () => {
