@@ -226,59 +226,6 @@ body.chapters-leaving .chapters-page-transition { opacity: .92; visibility: visi
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition-duration: .01ms !important; } .chapters-landscape, .chapters-refined-landscape { transform: none !important; } .chapters-mist { display: none; } .chapters-road-light { filter: none; } .chapter-card, .chapter-image, .chapter::before { transform: none !important; } .chapters-page-transition { display: none; } }
 
-/* Seda da abertura: só as marcas, por cima da paisagem e por baixo do texto. */
-.prologue-ondas { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
-.prologue-ondas canvas { display: block; width: 100%; height: 100%; pointer-events: none; }
-.journey-prologue .prologue-copy { position: relative; z-index: 1; }
-
-/* Contraste da abertura: o texto claro precisa vencer a paisagem e a seda. */
-.journey-prologue .prologue-copy p {
-  color: #fff6d4;
-  text-shadow: 0 0 2px rgba(8, 6, 4, 1), 0 1px 2px rgba(8, 6, 4, 1), 0 0 14px rgba(8, 6, 4, .95), 0 8px 22px rgba(8, 6, 4, .7);
-}
-.journey-prologue .prologue-copy > span {
-  color: #fff;
-  font-weight: 600;
-  text-shadow: 0 0 2px rgba(8, 6, 4, 1), 0 1px 2px rgba(8, 6, 4, 1), 0 0 16px rgba(8, 6, 4, .95), 0 6px 18px rgba(8, 6, 4, .75);
-}
-.journey-prologue .prologue-copy .journey-home-link--secondary {
-  color: #fff;
-  text-decoration: underline;
-  text-decoration-color: rgba(255, 255, 255, .85);
-  text-underline-offset: 4px;
-  text-shadow: 0 0 2px rgba(8, 6, 4, 1), 0 1px 2px rgba(8, 6, 4, 1), 0 0 14px rgba(8, 6, 4, .95);
-}
-.journey-prologue .prologue-copy .journey-home-link--secondary:hover { color: #fff6d4; }
-
-/* Foco do título: herda a tipografia e só desenha os colchetes. */
-.journey-prologue .prologue-copy h1.focus-container { position: relative; }
-.journey-prologue .focus-word {
-  position: relative;
-  display: inline-block;
-  font: inherit;
-  letter-spacing: inherit;
-  color: inherit;
-  white-space: nowrap;
-  text-shadow: 0 0 2px rgba(8, 6, 4, 1), 0 2px 4px rgba(8, 6, 4, .95), 0 12px 28px rgba(8, 6, 4, .6);
-}
-.journey-prologue .focus-frame { position: absolute; inset: 0; pointer-events: none; }
-.journey-prologue .corner {
-  position: absolute;
-  top: 0;
-  left: 0;
-  box-sizing: border-box;
-  width: var(--corner-size, 16px);
-  height: var(--corner-size, 16px);
-  border: var(--border-width, 3px) solid var(--border-color, #5227ff);
-  border-radius: 3px;
-  opacity: 0;
-  filter: drop-shadow(0 1px 1px rgba(10, 7, 5, .9));
-}
-.journey-prologue .corner.top-left { border-right: 0; border-bottom: 0; }
-.journey-prologue .corner.top-right { border-left: 0; border-bottom: 0; }
-.journey-prologue .corner.bottom-left { border-right: 0; border-top: 0; }
-.journey-prologue .corner.bottom-right { border-left: 0; border-top: 0; }
-
 /* A foto do card respira e entorta dentro do próprio quadro. */
 .chapter-image .decay-card { position: absolute; inset: 0; }
 .chapter-image .decay-card__canvas {

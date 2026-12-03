@@ -18,6 +18,14 @@ test("a rota demonstrativa declara a Travessia canônica", () => {
   assert.match(demo, /rel="canonical" href="\/travessia\.html"/);
 });
 
+test("a abertura conserva o título original sem seda ou foco animado", () => {
+  assert.match(canonical, /<h1 id="chapters-title">Bem-vindo ao Potala\.<\/h1>/);
+  assert.doesNotMatch(canonical, /prologue-ondas|foco-titulo|focus-container|focus-word|focus-frame/);
+  const css = read("css/ux02-chapters.css");
+  assert.doesNotMatch(css, /\.prologue-ondas|\.focus-word|\.focus-frame|\.corner/);
+  assert.match(canonical, /\/js\/site\/decay-card\.js/);
+});
+
 test("Chegada, caminhos rápidos e capítulos preservam destinos públicos reais", () => {
   assert.match(read("transcender.html"), /travessia\.html/);
   for (const destination of ["recepcao.html", "atendimentos.html", "cursos.html", "atividades.html", "profissionais.html", "programacao.html", "cultura.html", "marketplace.html"]) {
