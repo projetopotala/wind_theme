@@ -44,4 +44,3 @@ try{
  if(p1.code!==0||p2.code!==0||rows!=="1"||!ids[0]||ids[0]!==ids[1])throw Error("payment race failed: "+JSON.stringify({p1,p2,rows,ids}));
  console.log("PASS concurrent preparation: one row, same payment id");
 }finally{if(started)run("pg_ctl",["-D",data,"-m","fast","-w","stop"]);console.log("Disposable PostgreSQL stopped; artifacts in "+tmp)}
-
