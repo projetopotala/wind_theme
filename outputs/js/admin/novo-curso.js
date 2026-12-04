@@ -8,7 +8,7 @@
  * (regra no banco: list_public_courses / list_public_course_definitions).
  */
 import { enderecoDoSite } from "../shared/endereco-do-site.js";
-import { executarPlano, idsPorColecao, participantesDaAula, professoresAdequados, simularPlano, turmasDoCurso, validarAula } from "./organizar-curso.js";
+import { aulasDaTurma, executarPlano, idsPorColecao, participantesDaAula, professoresAdequados, simularPlano, turmasDoCurso, validarAula } from "./organizar-curso.js";
 
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const e = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
@@ -45,12 +45,15 @@ export function dadosDoCurso(s, cursoId) {
     precoTipo: preco === 0 ? "gratuito" : (Number.isInteger(preco) ? "pago" : ""),
     valor: centavosParaReais(preco),
     comTurma: Boolean(t), capacidade: t?.capacity ?? "", publicar: d.published === true,
+    /* O que decide a vitrine: list_public_courses exige turma publicada E aula com termino futuro.
+       Sem isso o curso publicado aparece apenas com "Tenho interesse". */
+    turmaPublicada: t?.published === true, aulasFuturas: t ? aulasDaTurma(s, t.id).length : 0,
     aula: { data: "", inicio: "", fim: "", salaId: "", link: "" },
   };
 }
 
 export function novoFormulario() {
-  return { cursoId: "", turmaId: "", nome: "", nomeOriginal: "", precoTipo: "", descricao: "", imagem: "", professorId: "", modalidade: "online", valor: "", comTurma: false, capacidade: "", publicar: false, aula: { data: "", inicio: "", fim: "", salaId: "", link: "" } };
+  return { cursoId: "", turmaId: "", nome: "", nomeOriginal: "", precoTipo: "", descricao: "", imagem: "", professorId: "", modalidade: "online", valor: "", comTurma: false, capacidade: "", publicar: false, turmaPublicada: false, aulasFuturas: 0, aula: { data: "", inicio: "", fim: "", salaId: "", link: "" } };
 }
 
 export function validarNovoCurso(dados, s, agora = Date.now()) {
@@ -76,6 +79,11 @@ export function validarNovoCurso(dados, s, agora = Date.now()) {
       if (problema) erros.push(problema);
       else if (Date.parse(`${dados.aula.data}T${dados.aula.inicio}:00-03:00`) <= agora) erros.push("A primeira aula precisa ser no futuro.");
     } else if (dados.publicar && !dados.turmaId) erros.push("Para abrir inscrições, informe a data e o horário da primeira aula.");
+    /* Turma JA existente: sem aula futura ela nao entra no catalogo como aberta, por mais que tudo esteja
+       publicado. Era o caso real de producao, e a Central anunciava inscricao aberta de qualquer forma. */
+    else if (dados.publicar && dados.turmaId && !temAula && aulasDaTurma(s, dados.turmaId, agora).length === 0) {
+      erros.push("Esta turma não tem aula futura: informe a data e o horário da próxima aula para abrir inscrições.");
+    }
   }
   return erros;
 }
@@ -146,6 +154,24 @@ export function cursosParecidos(s, nome, cursoId = "") {
 }
 
 export const situacaoDoCurso = (d) => (d?.published === true ? "Publicado" : "Rascunho");
+
+/*
+ * Confirmacao do salvamento. Recebe os dados RELIDOS do banco (dadosDoCurso depois de gravar), nunca a
+ * intencao do clique: so afirma o que o site realmente vai mostrar. "Inscricao aberta" exige turma
+ * publicada com aula futura, que e o que list_public_courses cobra.
+ */
+export function mensagemDoSalvamento(dados) {
+  if (dados?.publicar !== true) return "Rascunho salvo. O curso não aparece no site.";
+  const aberta = dados.comTurma === true && dados.turmaPublicada === true && Number(dados.aulasFuturas) > 0;
+  if (aberta) return "Curso publicado com inscrição aberta: o site já mostra a turma e o botão de inscrição.";
+  if (dados.comTurma === true && Number(dados.aulasFuturas) === 0) {
+    return "Curso publicado, mas a turma não tem aula futura: o site mostra apenas “Tenho interesse”. Informe a data da próxima aula para abrir inscrições.";
+  }
+  if (dados.comTurma === true && dados.turmaPublicada !== true) {
+    return "Curso publicado, mas a turma ainda não foi divulgada: o site mostra apenas “Tenho interesse”.";
+  }
+  return "Curso publicado. Sem turma aberta, o site mostra o curso com o botão “Tenho interesse”.";
+}
 const finalDoId = (id) => String(id || "").slice(-6);
 
 function seletorDeImagem(dados, imagens) {
@@ -196,6 +222,9 @@ export function renderizarNovoCurso(dados, s, { erros = [], interessados = [], m
       <label>Professor responsável<select name="professorId">${opt("", "Escolha o professor", !dados.professorId)}${profs.map((p) => opt(p.id, p.display_name, p.id === dados.professorId)).join("")}</select></label>
       <label>Modalidade<select name="modalidade">${opt("online", "Online", dados.modalidade === "online")}${opt("presencial", "Presencial", dados.modalidade !== "online")}</select></label>
       <label>Vagas<input name="capacidade" type="number" min="1" value="${e(dados.capacidade)}"></label>
+      ${dados.turmaId ? `<p class="nc-turma-estado${dados.aulasFuturas > 0 ? "" : " nc-turma-estado--alerta"}" role="note">${dados.aulasFuturas > 0
+    ? `Turma com ${dados.aulasFuturas === 1 ? "1 aula futura" : `${dados.aulasFuturas} aulas futuras`}${dados.turmaPublicada ? "" : " · turma ainda não divulgada"}.`
+    : "Esta turma está <strong>sem aula futura</strong>: enquanto isso o site mostra apenas “Tenho interesse”. Informe a data da próxima aula para abrir inscrições."}</p>` : ""}
       <p class="op-field-hint">${dados.turmaId ? "Para acrescentar uma aula, preencha abaixo. As aulas já marcadas continuam na Agenda." : "Primeira aula:"}</p>
       <div class="nc-linha">
         <label>Data<input name="aulaData" type="date" value="${e(dados.aula.data)}"></label>
@@ -298,7 +327,7 @@ export function createNovoCurso({ root, operations, client = null, onSalvo = () 
       return;
     }
     dados = dadosDoCurso(s(), r.refs.curso || dados.cursoId);
-    desenhar({ mensagem: dados.publicar ? "Curso publicado. Ele já aparece no site." : "Rascunho salvo. O curso não aparece no site." });
+    desenhar({ mensagem: mensagemDoSalvamento(dados) });
     onSalvo(r.refs);
   });
   root.addEventListener("click", (ev) => {
