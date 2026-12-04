@@ -15,7 +15,6 @@
   <link rel="stylesheet" href="css/atendimentos-hero-vivo.css">
   <script type="module" src="js/secoes.js"></script>
   <script type="module" src="js/sections/resource-hero.js"></script>
-  <script type="module" src="js/atendimentos/catalogo-publico.js"></script>
   <script type="module" src="js/atendimentos/diretorio.js"></script>
   <script type="module" src="js/sections/movimento.js"></script>
   <script type="module" src="js/atendimentos/atendimentos-hero-vivo.js"></script>
@@ -106,7 +105,14 @@
       <div class="care-diretorio-busca" data-care-directory-search hidden>
         <label for="care-directory-query">Buscar técnicas, oráculos e astrologias</label>
         <input id="care-directory-query" type="search" placeholder="Ex.: acupuntura, runas ou astrologia védica">
+        <div class="care-catalogo-filtros">
+          <label>Categoria<select data-care-category><option value="">Todas</option><option value="tecnicas">Técnicas</option><option value="lista-oraculos">Oráculos</option><option value="astrologias">Astrologias</option></select></label>
+          <label>Modalidade<select data-care-mode disabled><option value="">Todas</option><option value="presencial">Presencial</option><option value="online">Online</option></select></label>
+          <label>Profissional<select data-care-professional disabled><option value="">Todos</option></select></label>
+        </div>
         <p role="status" data-care-directory-status></p>
+        <p data-care-mode-fallback hidden>Consulte a Recepção para confirmar atendimento presencial ou online.</p>
+        <ul class="care-busca-caminhos" data-care-directory-links></ul>
       </div>
       <div class="care-diretorio-grade">
         <section id="tecnicas" aria-labelledby="tecnicas-titulo">
@@ -401,10 +407,7 @@
         <p class="care-catalogo-atalhos"><a href="/meu-potala/atendimentos">Consultar no Meu Potala</a> <a href="recepcao.html#fale-conosco">Falar com a Recepção</a></p>
       </div>
       <div>
-        <div class="care-catalogo-filtros" data-care-catalog-filters hidden>
-          <label>Buscar no catálogo<input type="search" placeholder="Técnica, profissional ou palavra-chave" data-care-query></label>
-          <label>Modalidade<select data-care-mode><option value="">Todas</option><option value="presencial">Presencial</option><option value="online">Online</option></select></label>
-        </div>
+        <p><a href="#explorar-atendimentos">Alterar busca e filtros</a></p>
         <ul class="care-catalogo-ofertas" data-care-catalog-list></ul>
       </div>
     </section>
@@ -418,6 +421,14 @@
       <div class="care-prose">
         <p data-revelar="0">Algumas necessidades são físicas; outras atravessam emoções, relações ou perguntas sobre a própria vida. Nem sempre quem chega já sabe nomear aquilo que procura.</p>
         <p data-revelar="1">Por isso, esta página não começa como um catálogo. Ela apresenta famílias de cuidado e oferece uma conversa inicial para que a escolha possa acontecer com mais clareza.</p>
+        <details class="care-roteiro">
+          <summary>Quero ajuda para escolher</summary>
+          <ol>
+            <li>Pense no que você procura agora. Pode ser conversar, conhecer uma prática ou entender os formatos de atendimento.</li>
+            <li><a href="recepcao.html#primeiro-passo">Veja como funciona uma primeira visita</a> ou <a href="#explorar-atendimentos">explore os nomes das práticas</a>.</li>
+            <li>Se preferir conversar antes de escolher, conheça o <a href="recepcao.html#aconselhamento-holistico">Aconselhamento Holístico</a>.</li>
+          </ol>
+        </details>
         <a class="care-text-link" href="recepcao.html" data-revelar="2">Começar pela Recepção <span aria-hidden="true">↗</span></a>
       </div>
     </section>
@@ -475,8 +486,8 @@
         <p data-revelar="1">Essas linguagens convidam à reflexão sobre perguntas e momentos de vida. A Recepção pode ajudar você a entender as diferenças e consultar a disponibilidade.</p>
         <p><a href="oraculos.html">Explorar o catálogo de Oráculos →</a></p>
         <div class="care-oraculos-opcoes">
-          <article><h3>Astrologia e mapa astral</h3><p>Parte da leitura simbólica do mapa de nascimento para refletir sobre ciclos e temas de vida.</p><a href="?busca=astrologia#catalogo">Consultar ofertas de astrologia</a></article>
-          <article><h3>Numerologia</h3><p>Explora significados simbólicos atribuídos a números associados ao nome ou à data de nascimento.</p><a href="?busca=numerologia#catalogo">Consultar ofertas de numerologia</a></article>
+          <article><h3>Astrologia e mapa astral</h3><p>Parte da leitura simbólica do mapa de nascimento para refletir sobre ciclos e temas de vida.</p><a href="?busca=astrologia#explorar-atendimentos">Consultar ofertas de astrologia</a></article>
+          <article><h3>Numerologia</h3><p>Explora significados simbólicos atribuídos a números associados ao nome ou à data de nascimento.</p><a href="?busca=numerologia#explorar-atendimentos">Consultar ofertas de numerologia</a></article>
         </div>
         <div class="care-oraculos-duvidas">
           <h3>Perguntas frequentes</h3>
@@ -511,6 +522,18 @@
       </div>
     </section>
 
+    <section class="care-diretorio care-relacionados" aria-labelledby="care-relacionados-titulo">
+      <div class="care-diretorio-intro">
+        <h2 id="care-relacionados-titulo">Outros caminhos de cuidado</h2>
+        <ul>
+          <li>Para conhecer práticas corporais e de convivência, veja <a href="atividades.html">Atividades</a>.</li>
+          <li>Para aprofundar um tema, explore <a href="cursos.html">Cursos</a> e as leituras do <a href="blog.html">Blog</a>.</li>
+          <li>Para consultar oficinas e encontros, veja a <a href="programacao.html#orientacao">Programação</a>.</li>
+          <li>Para conhecer profissionais, veja <a href="especialistas.html">Especialistas</a>. A <a href="recepcao.html#fale-conosco">Recepção</a> informa sobre ambulatórios, cuidado solidário e aulas abertas.</li>
+        </ul>
+      </div>
+    </section>
+
     <section class="care-closing" id="primeiro-passo" data-capitulo="primeiro-passo" aria-labelledby="closing-title">
       <div class="care-closing-atmosfera" aria-hidden="true">
         <img src="media/profissionais-encontro.webp" alt=""
@@ -523,6 +546,19 @@
       <div class="care-closing-copy">
         <h2 id="closing-title" data-revelar="0">Você não precisa escolher sozinho.</h2>
         <p data-revelar="1">Uma conversa pode ajudar a compreender possibilidades, disponibilidade e o tipo de acompanhamento que faz sentido para o seu momento.</p>
+        <form class="care-feedback" data-care-feedback>
+          <fieldset>
+            <legend>Você encontrou o que procurava?</legend>
+            <label><input type="radio" name="resposta" value="yes" required> Sim</label>
+            <label><input type="radio" name="resposta" value="partial"> Em parte</label>
+            <label><input type="radio" name="resposta" value="no"> Ainda não</label>
+            <label class="care-feedback-sugestao">Que prática você gostaria de encontrar? (opcional)
+              <textarea name="sugestao" maxlength="500" rows="3" placeholder="Escreva sem incluir dados pessoais"></textarea>
+            </label>
+            <button type="submit">Enviar retorno</button>
+          </fieldset>
+          <p role="status" data-care-feedback-status></p>
+        </form>
         <div class="care-closing-actions" data-revelar="2">
           <a href="/meu-potala/atendimentos">Solicitar um atendimento <span aria-hidden="true">↗</span></a>
           <a href="recepcao.html">Falar com a Recepção <span aria-hidden="true">↗</span></a>

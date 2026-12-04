@@ -55,3 +55,8 @@
 .oraculos-conteudo li p { margin: 0; line-height: 1.5; }
 .oraculos-retorno { margin-top: 3rem; line-height: 1.8; }
 .oraculos [hidden] { display: none; }
+
+.oraculos-comparar dl { display: grid; gap: .45rem; }
+.oraculos-comparar dt { font-weight: 600; }
+.oraculos-comparar dd { margin: 0 0 .6rem; }
+.oraculos-conteudo li .oraculos-oferta { margin-top: .75rem; }
