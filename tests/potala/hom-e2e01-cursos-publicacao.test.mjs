@@ -71,3 +71,19 @@ test("o plano de uma turma existente sem aula futura inclui a aula informada ago
   const chaves = montarPlanoNovoCurso(dados, S).map((p) => p.chave);
   assert.deepEqual(chaves, ["curso", "turma", "aula:1", "publicar:curso", "publicar:turma"]);
 });
+
+/* Interface da Central Financeira: a turma inelegivel explica o motivo e nao oferece a acao. */
+test("Pix dos cursos: a turma inelegivel diz o motivo e o botao fica desabilitado", async () => {
+  const { motivoDaTurma, renderizarCursosPix } = await import("../../outputs/js/admin/pagamentos-pix-admin.js");
+  const bloqueada = { offering_id: "of-1", title: "Curso X", price_cents: 15000, published: true, enabled: false, eligible: false, blocker: "Turma sem aula futura ou sem vagas: ela não está aberta no catálogo." };
+  const html = renderizarCursosPix({ policies: [bloqueada], payments: [] });
+  assert.match(html, /sem aula futura/i, "o motivo do servidor aparece na tela");
+  assert.match(html, /data-pg-course-toggle[^>]*disabled/, "e a acao impossivel fica desabilitada");
+  const aberta = { offering_id: "of-2", title: "Curso Y", price_cents: 15000, published: true, enabled: false, eligible: true, blocker: null };
+  const html2 = renderizarCursosPix({ policies: [aberta], payments: [] });
+  assert.doesNotMatch(html2, /data-pg-course-blocker/, "turma elegivel nao mostra impedimento");
+  assert.doesNotMatch(html2, /data-pg-course-toggle[^>]*disabled/, "e o botao fica ativo");
+  /* Banco anterior a 202612070001 (sem blocker): nao oferece acao impossivel. */
+  assert.match(motivoDaTurma({ offering_id: "x", published: false, price_cents: 15000, enabled: false }), /n[aã]o publicada/i);
+  assert.equal(motivoDaTurma({ offering_id: "x", published: true, price_cents: 15000, enabled: true }), "", "turma habilitada pode ser desativada");
+});
