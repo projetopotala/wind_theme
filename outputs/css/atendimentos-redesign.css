@@ -623,3 +623,24 @@ body[data-section="atendimentos"] .portal-header__nav a { padding-block: 16px; }
   font: inherit;
 }
 .care-diretorio [hidden] { display: none; }
+
+.care-catalogo-filtros { margin-top: .8rem; }
+.care-feedback { margin: 1.5rem 0; }
+.care-feedback fieldset { border: 1px solid currentColor; border-radius: .4rem; padding: 1rem; }
+.care-feedback legend { font-weight: 600; }
+.care-feedback label { margin-right: .6rem; }
+.care-feedback-sugestao { display: block; margin-top: .8rem; }
+.care-feedback textarea {
+  display: block;
+  width: 100%;
+  max-width: 32rem;
+  margin: .4rem 0 .75rem;
+  padding: .6rem;
+  background: #fffaf2;
+  color: #21372e;
+  font: inherit;
+}
+.care-feedback button { padding: .5rem .75rem; cursor: pointer; }
+.care-roteiro { margin-block: 1rem; }
+.care-roteiro summary { cursor: pointer; font-weight: 600; }
+.care-relacionados ul, .care-busca-caminhos { line-height: 1.65; }
