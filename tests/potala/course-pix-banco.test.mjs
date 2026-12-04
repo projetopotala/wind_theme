@@ -20,6 +20,19 @@ test("politica nasce fechada; nenhuma cobranca e criada", async () => {
   assert.equal(Number((await db.query("select count(*) n from public.course_pix_payments")).rows[0].n), 0);
 });
 
+test("politica Pix dos cursos so pode ser consultada e alterada pelo Owner", async () => {
+  const { como, db } = await cenario();
+  await assert.rejects(() => como(U.a1, "select public.admin_list_course_pix()"), /Owner|permission denied/i);
+  await assert.rejects(() => como(U.a1, "select public.admin_set_course_pix_policy('pix-curso',true)"), /Owner|permission denied/i);
+  await assert.rejects(() => como(null, "select public.admin_set_course_pix_policy('pix-curso',true)"), /Owner|permission denied/i);
+  const antes = (await como(U.owner, "select public.admin_list_course_pix() v")).rows[0].v;
+  assert.equal(antes.policies.find((p) => p.offering_id === "pix-curso").enabled, false);
+  await assert.rejects(() => como(U.owner, "select public.admin_set_course_pix_policy('pix-curso',true)"), /teste nao pode habilitar/i);
+  await como(U.owner, "select public.admin_set_course_pix_policy('pix-curso',false)");
+  assert.equal((await db.query("select enabled from public.course_pix_policies where offering_id='pix-curso'")).rows[0].enabled, false);
+  assert.equal(Number((await db.query("select count(*) n from public.course_pix_payments")).rows[0].n), 0);
+});
+
 test("oferta habilitada congela valor e repeticao nao duplica", async () => {
   const { db, como, req } = await cenario();
   await db.query("insert into public.course_pix_policies(offering_id,enabled) values('pix-curso',true)");

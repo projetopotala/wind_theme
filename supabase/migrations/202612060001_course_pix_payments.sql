@@ -343,9 +343,9 @@ begin
       where c->>'id'=v_offer.id and (c->>'price_cents') ~ '^[1-9][0-9]{0,8}$') then
     raise exception 'A turma precisa estar publicada, aberta e com preco positivo.' using errcode='22023';
   end if;
-  if v_offer.document->>'title' ~* '(teste|demo|demonstra)'
+  if p_enabled and (v_offer.document->>'title' ~* '(teste|demo|demonstra)'
      or exists(select 1 from public.op_records d where d.collection='activity_definitions'
-       and d.id=v_offer.document->>'definition_id' and d.document->>'title' ~* '(teste|demo|demonstra)') then
+       and d.id=v_offer.document->>'definition_id' and d.document->>'title' ~* '(teste|demo|demonstra)')) then
     raise exception 'Turma de teste nao pode habilitar Pix.' using errcode='22023';
   end if;
   select * into v_before from public.course_pix_policies where offering_id=v_offer.id for update;
