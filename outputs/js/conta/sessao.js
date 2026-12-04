@@ -306,6 +306,10 @@ export function criarSessao({ autenticacao, dados = null, agora = () => new Date
       exigirConta();
       return aposUsarDados(await dados.contextoPedidos());
     },
+    async contextosSalaCliente(pedidos) {
+      exigirConta();
+      return aposUsarDados(await dados.contextosSalaCliente(pedidos));
+    },
 
     async criarPagamentoPix(pedido) {
       exigirConta();

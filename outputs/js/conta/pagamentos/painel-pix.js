@@ -89,7 +89,7 @@ function blocoDoPix(pagamento, resultado) {
  * pagamento: linha lida do banco (RLS: so a propria) ou null
  * resultado: resposta da ultima tentativa nesta tela: { pix, needsPayer, payerInvalid, mensagem, carregando } ou undefined
  */
-export function painelPix({ pedido, pagamento = null, resultado = undefined } = {}) {
+export function painelPix({ pedido, pagamento = null, resultado = undefined, permitirCriacao = true } = {}) {
   const pedidoId = pedido?.id || "";
   const estado = pagamento?.status ?? (resultado?.pix ? "aguardando_pagamento" : null);
   const valor = Number.isInteger(pagamento?.amount_cents) ? formatarReais(pagamento.amount_cents) : null;
@@ -116,7 +116,7 @@ export function painelPix({ pedido, pagamento = null, resultado = undefined } = 
     ? `<p class="mp-aviso" role="alert" data-pix-erro>${esc(resultado.mensagem)} ${esc(AJUDA_EM_CASO_DE_ERRO)}</p>` : "";
   // Prazo encerrado: o servidor ainda considera a cobranca aberta (e nunca cria outra para a mesma solicitacao); repetir o pedido
   // so induziria tentativas inuteis. O navegador nao cancela nada: apenas deixa de oferecer o formulario ate o servidor atualizar o status.
-  const formulario = podeGerar && !prazoEncerrado ? `<form class="mp-form mp-pix-form" data-form="pagar-pix" data-pedido="${esc(pedidoId)}" novalidate>
+  const formulario = permitirCriacao && podeGerar && !prazoEncerrado ? `<form class="mp-form mp-pix-form" data-form="pagar-pix" data-pedido="${esc(pedidoId)}" novalidate>
     ${resultado?.needsPayer || resultado?.payerInvalid ? formularioDoPagador(pedidoId, resultado.payerInvalid) : ""}
     <p class="mp-form-status" data-form-status role="status"></p>
     <button class="mp-botao" type="submit"${carregando ? " disabled aria-busy=\"true\"" : ""}>${resultado?.needsPayer || resultado?.payerInvalid ? "Gerar Pix" : "Pagar com Pix"}</button>

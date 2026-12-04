@@ -6,7 +6,8 @@ import { roomLink } from "../../outputs/js/admin/appointment-panel.js";
 const ID = "10000000-0000-4000-8000-000000000001";
 
 test("Meu Potala: link da sala só para consulta online confirmada", () => {
-  assert.match(ligacaoDaSala({ id: ID, modalidade: "online" }, "confirmada"), new RegExp(`href="/sala-atendimento.html\\?pedido=${ID}"`));
+  assert.match(ligacaoDaSala({ id: ID, modalidade: "online", salaCliente: "open" }, "confirmada"), new RegExp(`href="/sala-atendimento.html\\?pedido=${ID}"`));
+  assert.doesNotMatch(ligacaoDaSala({ id: ID, modalidade: "online", salaCliente: "payment_required" }, "confirmada"), /Entrar na sala/);
   assert.equal(ligacaoDaSala({ id: ID, modalidade: "presencial" }, "confirmada"), "");
   assert.equal(ligacaoDaSala({ id: ID, modalidade: "online" }, "anterior"), "");
   assert.equal(ligacaoDaSala({ id: ID, modalidade: "online" }, "pedido"), "");
