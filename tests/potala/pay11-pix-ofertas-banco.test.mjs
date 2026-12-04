@@ -56,7 +56,10 @@ test("trava global AND politica: outro cliente/pedido e consulta confirmada nunc
  await db.exec("set session_replication_role=replica");
  await db.query("insert into public.op_records(collection,id,document) values('schedule_items','pay11-agenda',jsonb_build_object('id','pay11-agenda','title','Atendimento','kind','appointment','status','booked'))");
  await db.exec("set session_replication_role=origin");
+ // PAG-SEC-01: o gatilho de confirmacao sai so aqui, para reproduzir uma consulta ja confirmada (estado pre-existente).
+ await db.exec("alter table public.appointment_requests disable trigger appointment_requests_pay_guard_confirm");
  await db.query("update public.appointment_requests set reservation_schedule_id='pay11-agenda',status='encerrada' where id=$1",[req]);
+ await db.exec("alter table public.appointment_requests enable trigger appointment_requests_pay_guard_confirm");
  assert.equal((await as(U.CLIENT,"select public.pay_charge_allowed($1,$2) v",[U.CLIENT,req],"service_role")).rows[0].v,false);
  const option=(await as(U.CLIENT,"select public.pay_my_appointment_payment_options() v")).rows[0].v[0];
  assert.equal(option.confirmed,true); assert.equal(option.charge_allowed,false); assert.match(option.reason,/confirmado/i);
@@ -87,6 +90,8 @@ test("cancelamento administrativo e bloqueado enquanto existe cobranca acompanha
  await db.exec("set session_replication_role=replica");
  await db.query("insert into public.op_records(collection,id,document) values('schedule_items','pay11-cancel',$1::jsonb)",[JSON.stringify(agenda)]);
  await db.exec("set session_replication_role=origin");
+ // PAG-SEC-01: a confirmacao agora exige cobranca recebida e elegivel quando a oferta exige pre-pagamento.
+ await db.query("update public.appointment_payments set status='recebido',reservation_outcome='elegivel',received_at=now() where request_id=$1",[req]);
  await db.query("update public.appointment_requests set reservation_schedule_id='pay11-cancel',professional_profile_id=$2,status='encerrada' where id=$1",[req,PROF]);
  await db.exec("savepoint cancelamento");
  let bloqueio=null; try { await db.exec("update public.op_records set document=jsonb_set(document,'{status}','\"cancelled\"') where collection='schedule_items' and id='pay11-cancel'"); }

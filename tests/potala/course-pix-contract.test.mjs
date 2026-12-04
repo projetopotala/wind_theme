@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { pedidosDeInscricao } from "../../outputs/js/conta/spa/vistas/cursos.js";
 
-const migration = readFileSync(new URL("../../supabase/migrations/202612010001_course_pix_payments.sql", import.meta.url), "utf8");
+const migration = readFileSync(new URL("../../supabase/migrations/202612060001_course_pix_payments.sql", import.meta.url), "utf8");
 const edge = readFileSync(new URL("../../supabase/functions/create-course-payment/index.ts", import.meta.url), "utf8");
 const webhook = readFileSync(new URL("../../supabase/functions/asaas-appointment-webhook/index.ts", import.meta.url), "utf8");
 

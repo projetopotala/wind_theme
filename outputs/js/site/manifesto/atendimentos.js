@@ -307,20 +307,6 @@ export default Object.freeze({
    }
   },
   {
-   "chave": "oraculos-e-linguagens-de-autoconhecimento-botao-1",
-   "tipo": "botao",
-   "secao": "Oráculos e linguagens de autoconhecimento",
-   "rotulo": "Botão: Conhecer os oráculos",
-   "seletor": "#oraculos > div:nth-child(3) > a:nth-child(3)",
-   "original": {
-    "text": "Conhecer os oráculos",
-    "href": "https://www.institutopotala.com/oraculos"
-   },
-   "fixo": [
-    "href"
-   ]
-  },
-  {
    "chave": "apresentacao-p-9",
    "tipo": "texto",
    "secao": "Apresentação",
@@ -456,22 +442,11 @@ export default Object.freeze({
    }
   },
   {
-   "chave": "voce-nao-precisa-escolher-sozinho-botao-3",
-   "tipo": "botao",
-   "secao": "Você não precisa escolher sozinho",
-   "rotulo": "Botão: Ver todas as terapias",
-   "seletor": "#primeiro-passo > div:nth-child(3) > div:nth-child(3) > a:nth-child(3)",
-   "original": {
-    "text": "Ver todas as terapias",
-    "href": "https://www.institutopotala.com/terapias"
-   }
-  },
-  {
    "chave": "outras-partes-da-pagina-imagem-1",
    "tipo": "imagem",
    "secao": "Outras partes da página",
    "rotulo": "Imagem: Pessoas conversam em um jardim e compart",
-   "seletor": "#conteudo > section:nth-child(12) > figure:nth-child(1) > img:nth-child(1)",
+   "seletor": "[data-section-closing-trigger] > figure > img",
    "original": {
     "src": "media/profissionais-encontro.webp",
     "alt": "Pessoas conversam em um jardim e compartilham experiências"

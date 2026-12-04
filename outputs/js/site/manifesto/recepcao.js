@@ -269,7 +269,7 @@ export default Object.freeze({
    "seletor": "#caminhos > div:nth-child(2) > article:nth-child(3) > a:nth-child(3)",
    "original": {
     "text": "Ver programação",
-    "href": "https://www.institutopotala.com/programacao"
+    "href": "programacao.html"
    }
   },
   {
@@ -300,8 +300,9 @@ export default Object.freeze({
    "seletor": "#perguntas > a:nth-child(3)",
    "original": {
     "text": "Tirar uma dúvida",
-    "href": "https://www.institutopotala.com/contato"
-   }
+    "href": "#fale-conosco"
+   },
+   "fixo": ["href"]
   },
   {
    "chave": "o-que-voce-precisa-hoje-p-7",
@@ -557,16 +558,5 @@ export default Object.freeze({
     "text": "Instituto Cultural Potala · Indaiatuba, SP"
    }
   },
-  {
-   "chave": "rodape-botao-1",
-   "tipo": "botao",
-   "secao": "Rodapé",
-   "rotulo": "Botão: Site oficial",
-   "seletor": "#conteudo > footer:nth-child(10) > a:nth-child(2)",
-   "original": {
-    "text": "Site oficial",
-    "href": "https://www.institutopotala.com/"
-   }
-  }
  ]
 });

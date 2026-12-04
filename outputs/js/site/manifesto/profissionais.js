@@ -307,17 +307,6 @@ export default Object.freeze({
    }
   },
   {
-   "chave": "conheca-o-trabalho-antes-de-escolher-botao-4",
-   "tipo": "botao",
-   "secao": "Conheça o trabalho antes de escolher",
-   "rotulo": "Botão: Site oficial ↗",
-   "seletor": "#conteudo > section:nth-child(6) > div:nth-child(2) > div:nth-child(2) > a:nth-child(4)",
-   "original": {
-    "text": "Site oficial ↗",
-    "href": "https://www.institutopotala.com/terapias"
-   }
-  },
-  {
    "chave": "rodape-p-1",
    "tipo": "texto",
    "secao": "Rodapé",

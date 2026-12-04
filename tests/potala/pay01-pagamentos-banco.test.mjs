@@ -426,7 +426,11 @@ test("reserva expirada | pagamento que chega depois do prazo ou apos cancelament
   assert.equal((await svc("select * from public.pay_list_expired_holds()")).rows.length, 0, "pago nao aparece como reserva sem pagamento");
   // horario liberado/cancelado antes do pagamento
   const q = await pagoAte("B", ids, ["PAYMENT_CREATED"]);
+  // PAG-SEC-01: hoje o banco barra cancelar com cobranca ativa; o gatilho sai so aqui para reproduzir o estado anterior
+  // (cancelamento ja ocorrido) e provar que o webhook continua tratando o pagamento como tardio.
+  await db.exec("alter table public.appointment_requests disable trigger appointment_requests_pay_guard_cancel");
   await db.query("update public.appointment_requests set status='cancelada' where id=$1", [ids.B.req]);
+  await db.exec("alter table public.appointment_requests enable trigger appointment_requests_pay_guard_cancel");
   await evento(q, "PAYMENT_RECEIVED");
   assert.equal((await estado(q.id)).reservation_outcome, "pagamento_tardio");
 }));

@@ -97,7 +97,7 @@ test("reconciliador | token errado, ausente ou parecido: 401 sem tocar em nada; 
 /* ---------------- A) Sem id ---------------- */
 test("sem_id | achou exatamente uma com valor e referencia certos: vincula e recupera o QR; nunca cria", async () => {
   const m = montar({ conferir: [linha({ provider_payment_id: null, pix_ready: false, motivo: "sem_id" })], rotas: {
-    "GET /payments": { data: [cob()] }, "GET /payments/pay_1/pixQrCode": { encodedImage: "aW1n", payload: "000201", expirationDate: "2026-12-01 10:00:00" } } });
+    "GET /payments": { data: [cob()] }, "GET /payments/pay_1/pixQrCode": { encodedImage: "aW1n", payload: "000201", expirationDate: "2099-12-01 10:00:00" } } });
   const corpo = await (await m.chamar()).json();
   assert.deepEqual([corpo.vinculadas, corpo.qr_recuperados, corpo.erros], [1, 1, 0]);
   assert.deepEqual(m.registros.map((r) => [r[0], r[1], r[2] === null ? "sem-qr" : "com-qr"]), [[PAG, "pay_1", "sem-qr"], [PAG, "pay_1", "com-qr"]]);
@@ -144,7 +144,7 @@ test("sem_id | falha ao gravar o vinculo: erro contado e nada mais acontece", as
 
 /* ---------------- A) Sem QR e conferencia de status ---------------- */
 test("sem_qr | busca o QR da cobranca ja vinculada e grava; falha no QR nunca cancela", async () => {
-  const ok = montar({ conferir: [linha({ motivo: "sem_qr", pix_ready: false })], rotas: { "GET /payments/pay_1/pixQrCode": { encodedImage: "aW1n", payload: "000201", expirationDate: "2026-12-01 10:00:00" } } });
+  const ok = montar({ conferir: [linha({ motivo: "sem_qr", pix_ready: false })], rotas: { "GET /payments/pay_1/pixQrCode": { encodedImage: "aW1n", payload: "000201", expirationDate: "2099-12-01 10:00:00" } } });
   assert.equal((await (await ok.chamar()).json()).qr_recuperados, 1);
   const ruim = montar({ conferir: [linha({ motivo: "sem_qr", pix_ready: false })], rotas: { "GET /payments/pay_1/pixQrCode": new Error("timeout") } });
   const corpo = await (await ruim.chamar()).json();
@@ -283,7 +283,7 @@ test("garantia | em nenhum cenario ha POST /payments nem POST /customers (o reco
   const m = montar({
     conferir: [linha({ provider_payment_id: null, motivo: "sem_id" }), linha({ payment_id: "b", motivo: "sem_qr", pix_ready: false }), linha({ payment_id: "c" })],
     expirados: [expirado({ payment_id: "d" }), expirado({ payment_id: "e", provider_payment_id: null })],
-    rotas: { "GET /payments": { data: [] }, "GET /payments/pay_1": cob({ status: "RECEIVED" }), "GET /payments/pay_1/pixQrCode": { encodedImage: "x", payload: "y", expirationDate: "2026-12-01 10:00:00" }, "DELETE /payments/pay_1": { deleted: true } } });
+    rotas: { "GET /payments": { data: [] }, "GET /payments/pay_1": cob({ status: "RECEIVED" }), "GET /payments/pay_1/pixQrCode": { encodedImage: "x", payload: "y", expirationDate: "2099-12-01 10:00:00" }, "DELETE /payments/pay_1": { deleted: true } } });
   await m.chamar();
   assert.equal(m.fetches.some((f) => f.chave.startsWith("POST ")), false);
   assert.equal(m.fetches.every((f) => f.url.startsWith("https://api-sandbox.asaas.com/v3/") || f.url.startsWith("https://sandbox.asaas.com/api/v3/")), true, m.fetches.map((f) => f.url).join(","));
@@ -295,4 +295,180 @@ test("sigilo | a chave so vai no header access_token; resposta, logs e revisoes 
   assert.equal(m.fetches.every((f) => f.headers.access_token === CHAVE), true);
   const tudo = JSON.stringify({ resposta, logs: m.logs, revisoes: m.revisoes });
   for (const proibido of [CHAVE, SEGREDO, TOKEN_WH, "cpf", "email"]) assert.equal(tudo.includes(proibido), false, proibido);
+});
+
+/* ---------------- PAY-12B | lease, backoff e registro de tentativas ---------------- */
+function montarLease({ lease = [], ttl = 30, conferir = [], rotas = {}, tentativaErro = false, encerrarErro = false } = {}) {
+  const pedidos = []; const anotacoes = []; const soltos = []; const logs = []; const eventos = [];
+  let i = 0;
+  const deps = {
+    env: (n) => ENV[n],
+    fetch: async (url, init) => {
+      const caminho = new URL(url).pathname.replace(/^\/v3/, "");
+      const r = rotas[`${init.method} ${caminho}`] ?? rotas[`${init.method} *`];
+      if (r === undefined) return new Response("{}", { status: 404 });
+      const v = typeof r === "function" ? r(url, init) : r;
+      if (v instanceof Error) throw v;
+      return v instanceof Response ? v.clone() : Response.json(v);
+    },
+    agora: () => new Date("2026-11-25T12:00:00Z"),
+    listarConferir: async () => conferir.map((l) => ({ ...l })),
+    listarExpirados: async () => [],
+    registrarId: async () => ({}),
+    aplicarEvento: async (e) => { eventos.push(e); return { resultado: "aplicado" }; },
+    abrirRevisao: async () => {},
+    liberarReserva: async () => "liberada",
+    desconhecidas: async () => [],
+    execucaoId: () => "exec-fixa-1",
+    leaseTtlSegundos: () => ttl,
+    adquirirLease: async (holder, t) => { pedidos.push({ holder, ttl: t }); const r = lease[Math.min(i, lease.length - 1)]; i += 1; return r ?? { ok: true }; },
+    encerrarLease: async (holder) => { if (encerrarErro) throw new Error("falhou"); soltos.push(holder); },
+    registrarTentativa: async (id, ok, motivo) => { if (tentativaErro) throw new Error("rpc fora"); anotacoes.push({ id, ok, motivo }); },
+    log: (l) => logs.push(l),
+  };
+  const handler = criarReconciliadorHandler(deps);
+  return { chamar: () => handler(new Request("https://edge.example", { method: "POST", headers: { "x-reconcile-token": SEGREDO } })), pedidos, anotacoes, soltos, logs, eventos };
+}
+
+test("PAY-12 | pega o lease antes de processar, com id proprio da execucao, e solta no fim", async () => {
+  const m = montarLease({ conferir: [], ttl: 600 });
+  const r = await (await m.chamar()).json();
+  assert.equal(r.ok, true); assert.equal(r.com_lease, true); assert.equal(r.execucao, "exec-fixa-1");
+  assert.deepEqual(m.pedidos[0], { holder: "exec-fixa-1", ttl: 600 }, "pede o lease uma vez, com o id da execucao");
+  assert.deepEqual(m.soltos, ["exec-fixa-1"], "solta ao final");
+  assert.equal(r.interrompido, null);
+});
+
+test("PAY-12 | lease ocupado por outra execucao: nao processa nada e devolve 200 sem erro", async () => {
+  const m = montarLease({ lease: [{ ok: false, ocupado: true }], conferir: [linha()], rotas: { "GET *": cob() } });
+  const resp = await m.chamar(); const r = await resp.json();
+  assert.equal(resp.status, 200); assert.equal(r.pulado, "lease_ocupado");
+  assert.equal(r.vinculadas, undefined, "nem comeca a rodada");
+  assert.deepEqual(m.anotacoes, []); assert.deepEqual(m.soltos, [], "nao solta o lease de quem o tem");
+  assert.ok(m.logs.some((l) => l.evento === "recon_pulado"));
+});
+
+test("PAY-12 | banco sem a migration (RPC ausente): roda como antes, sem lease", async () => {
+  const m = montarLease({ lease: [{ ok: false, ausente: true }], conferir: [linha({ status: "vencido" })], rotas: { "GET /payments/pay_1": cob({ status: "RECEIVED", value: 150 }) } });
+  const r = await (await m.chamar()).json();
+  assert.equal(r.ok, true); assert.equal(r.com_lease, false);
+  assert.equal(r.eventos_aplicados, 1, "o item foi processado normalmente");
+  assert.deepEqual(m.soltos, [], "nao havia lease para soltar");
+  assert.ok(m.logs.some((l) => l.evento === "recon_sem_lease"));
+});
+
+test("PAY-12 | falha da RPC do lease (nao e ausencia): nao processa, por seguranca", async () => {
+  const m = montarLease({ lease: [{ ok: false, erro: true }], conferir: [linha()], rotas: { "GET *": cob() } });
+  const r = await (await m.chamar()).json();
+  assert.equal(r.pulado, "lease_indisponivel"); assert.equal(r.eventos_aplicados, undefined);
+});
+
+test("PAY-12 | perdeu o lease no meio: para, marca interrompido e nao solta a rodada de outro", async () => {
+  // ttl 30 s com margem de 60 s: tenta renovar antes de cada item. A segunda renovacao falha.
+  const m = montarLease({
+    ttl: 30,
+    lease: [{ ok: true }, { ok: true }, { ok: false, ocupado: true }],
+    conferir: [linha({ payment_id: "p1" }), linha({ payment_id: "p2" }), linha({ payment_id: "p3" })],
+    rotas: { "GET /payments/pay_1": cob({ status: "RECEIVED", value: 150 }) },
+  });
+  const r = await (await m.chamar()).json();
+  assert.equal(r.interrompido, "lease_perdido");
+  assert.equal(m.anotacoes.length, 1, "so o primeiro item foi processado");
+  assert.equal(m.anotacoes[0].id, "p1");
+  assert.deepEqual(m.soltos, [], "quem perdeu o lease nao o solta");
+  assert.ok(m.logs.some((l) => l.evento === "recon_lease_perdido"));
+});
+
+test("PAY-12 | registra sucesso quando o item chega a desfecho e falha quando o Asaas e inconclusivo", async () => {
+  const ok = montarLease({ ttl: 600, conferir: [linha({ status: "vencido" })], rotas: { "GET /payments/pay_1": cob({ status: "RECEIVED", value: 150 }) } });
+  await ok.chamar();
+  assert.deepEqual(ok.anotacoes, [{ id: PAG, ok: true, motivo: null }]);
+
+  const timeout = montarLease({ ttl: 600, conferir: [linha()], rotas: { "GET /payments/pay_1": new Response("", { status: 503 }) } });
+  const r = await (await timeout.chamar()).json();
+  assert.equal(timeout.anotacoes.length, 1);
+  assert.equal(timeout.anotacoes[0].ok, false, "5xx e inconclusivo: nunca sucesso financeiro");
+  assert.ok(r.erros >= 1);
+});
+
+test("PAY-12 | status desconhecido e item mandado para revisao contam como falha, nao como sucesso", async () => {
+  const desconhecido = montarLease({ ttl: 600, conferir: [linha()], rotas: { "GET /payments/pay_1": cob({ status: "STATUS_QUE_NAO_CONHECEMOS" }) } });
+  await desconhecido.chamar();
+  assert.deepEqual(desconhecido.anotacoes, [{ id: PAG, ok: false, motivo: "status_desconhecido" }]);
+
+  const semId = montarLease({ ttl: 600, conferir: [linha({ provider_payment_id: null, motivo: "sem_id" })], rotas: { "GET /payments": { data: [], hasMore: false } } });
+  await semId.chamar();
+  assert.deepEqual(semId.anotacoes, [{ id: PAG, ok: false, motivo: "sem_id_no_provedor" }]);
+});
+
+test("PAY-12 | falha das RPCs de tentativa e de encerramento nao derruba a execucao", async () => {
+  const m = montarLease({ ttl: 600, tentativaErro: true, encerrarErro: true, conferir: [linha({ status: "vencido" })], rotas: { "GET /payments/pay_1": cob({ status: "RECEIVED", value: 150 }) } });
+  const resp = await m.chamar(); const r = await resp.json();
+  assert.equal(resp.status, 200); assert.equal(r.eventos_aplicados, 1);
+  assert.equal(r.tentativas_registradas, 0, "a anotacao falhou, mas o trabalho financeiro seguiu");
+  assert.ok(m.logs.some((l) => l.evento === "recon_lease_nao_solto"));
+});
+
+test("PAY-12 | idempotencia preservada: o id do evento continua deterministico por cobranca e status", async () => {
+  const m = montarLease({ ttl: 600, conferir: [linha({ status: "vencido" })], rotas: { "GET /payments/pay_1": cob({ status: "RECEIVED", value: 150 }) } });
+  await m.chamar();
+  assert.equal(m.eventos[0].eventId, "recon:pay_1:RECEIVED");
+});
+
+test("PAY-12 | varredor de reservas sem cobranca roda na mesma execucao, sob o mesmo lease", async () => {
+  let chamadas = 0;
+  const base = montarLease({ ttl: 600 });
+  // Reaproveita o molde, acrescentando a etapa D.
+  const deps = { ...base, };
+  const m = (() => {
+    const pedidos = []; const soltos = []; const logs = [];
+    const handler = criarReconciliadorHandler({
+      env: (n) => ENV[n], fetch: async () => new Response("{}", { status: 404 }), agora: () => new Date("2026-11-25T12:00:00Z"),
+      listarConferir: async () => [], listarExpirados: async () => [], registrarId: async () => ({}),
+      aplicarEvento: async () => ({ resultado: "aplicado" }), abrirRevisao: async () => {}, liberarReserva: async () => "liberada",
+      desconhecidas: async () => [], execucaoId: () => "exec-d", leaseTtlSegundos: () => 600,
+      adquirirLease: async (h, t) => { pedidos.push({ h, t }); return { ok: true }; },
+      encerrarLease: async (h) => { soltos.push(h); },
+      varrerReservasSemCobranca: async () => { chamadas += 1; return 2; },
+      log: (l) => logs.push(l),
+    });
+    return { chamar: () => handler(new Request("https://edge.example", { method: "POST", headers: { "x-reconcile-token": SEGREDO } })), pedidos, soltos, logs };
+  })();
+  const r = await (await m.chamar()).json();
+  assert.equal(chamadas, 1, "a varredura roda uma vez por execucao");
+  assert.equal(r.reservas_sem_cobranca_liberadas, 2);
+  assert.deepEqual(m.soltos, ["exec-d"], "o lease cobre a varredura e so e solto depois dela");
+  void deps;
+});
+
+test("PAY-12 | execucao interrompida nao chega a varrer reservas sem cobranca", async () => {
+  let chamadas = 0;
+  const handler = criarReconciliadorHandler({
+    env: (n) => ENV[n], fetch: async () => new Response("{}", { status: 404 }), agora: () => new Date("2026-11-25T12:00:00Z"),
+    listarConferir: async () => [linha({ payment_id: "p1" }), linha({ payment_id: "p2" })],
+    listarExpirados: async () => [], registrarId: async () => ({}),
+    aplicarEvento: async () => ({ resultado: "aplicado" }), abrirRevisao: async () => {}, liberarReserva: async () => "liberada",
+    desconhecidas: async () => [], execucaoId: () => "exec-e", leaseTtlSegundos: () => 30,
+    adquirirLease: (() => { let i = 0; return async () => { i += 1; return i === 1 ? { ok: true } : { ok: false, ocupado: true }; }; })(),
+    encerrarLease: async () => {},
+    varrerReservasSemCobranca: async () => { chamadas += 1; return 1; },
+  });
+  const r = await (await handler(new Request("https://edge.example", { method: "POST", headers: { "x-reconcile-token": SEGREDO } }))).json();
+  assert.equal(r.interrompido, "lease_perdido");
+  assert.equal(chamadas, 0, "sem lease, nenhuma reserva e liberada");
+  assert.equal(r.reservas_sem_cobranca_liberadas, null);
+});
+
+test("PAY-12 | falha da varredura conta erro e nao derruba a execucao", async () => {
+  const handler = criarReconciliadorHandler({
+    env: (n) => ENV[n], fetch: async () => new Response("{}", { status: 404 }), agora: () => new Date("2026-11-25T12:00:00Z"),
+    listarConferir: async () => [], listarExpirados: async () => [], registrarId: async () => ({}),
+    aplicarEvento: async () => ({ resultado: "aplicado" }), abrirRevisao: async () => {}, liberarReserva: async () => "liberada",
+    desconhecidas: async () => [], execucaoId: () => "exec-f", leaseTtlSegundos: () => 600,
+    adquirirLease: async () => ({ ok: true }), encerrarLease: async () => {},
+    varrerReservasSemCobranca: async () => { throw new Error("rpc fora"); },
+  });
+  const resp = await handler(new Request("https://edge.example", { method: "POST", headers: { "x-reconcile-token": SEGREDO } }));
+  const r = await resp.json();
+  assert.equal(resp.status, 200); assert.ok(r.erros >= 1); assert.equal(r.reservas_sem_cobranca_liberadas, null);
 });

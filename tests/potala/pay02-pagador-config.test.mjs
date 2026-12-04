@@ -154,7 +154,7 @@ function criar({ env = base(), clientes = [], cliente = { nome: "", email: null,
       if (fetchInterno) { const r = await fetchInterno(url, init); if (r) return r; }
       if (init.method === "GET" && url.includes("/customers?")) return Response.json({ data: clientes });
       if (init.method === "POST" && url.endsWith("/customers")) return Response.json({ id: "cus_novo" });
-      if (url.endsWith("/pixQrCode")) return Response.json({ encodedImage: "aW1n", payload: "000201", expirationDate: "2026-12-01 10:00:00" });
+      if (url.endsWith("/pixQrCode")) return Response.json({ encodedImage: "aW1n", payload: "000201", expirationDate: "2099-12-01 10:00:00" });
       return Response.json({ id: "pay_1", status: "PENDING", value: 150, externalReference: PREP.external_reference, dueDate: "2026-11-25" });
     },
     usuarioDoJwt: async () => ({ id: "user-a" }),

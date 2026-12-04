@@ -24,7 +24,8 @@ const SELECAO = [
   { offering_id: "of-c", professionals: [], price_cents: null, currency: null },
 ];
 const render = (extra = {}) => vista.renderizar({ atendimentoDisponivel: true, opcoesAtendimento: OPCOES, horariosAtendimento: [], selecaoAtendimento: SELECAO, agora: AGORA, ...extra });
-const quadro = (html) => (html.match(/<section class="mp-servicos-valores"[\s\S]*?<\/section>/) || [""])[0];
+/* PAG-UX-03: o quadro virou o catálogo "Escolha seu atendimento" (mesmo marcador data-servicos-valores). */
+const quadro = (html) => (html.match(/<section class="mp-servicos-valores mp-catalogo"[\s\S]*?<\/section>/) || [""])[0];
 
 test("catalogo: valor oficial, valor nao definido (nunca gratuito) e indisponivel; ignora o que o servidor nao reconhece", () => {
   const c = catalogoDeServicos([...OPCOES, OPCOES[0], { id: "desconhecida", service: "X", modality: "online" }], SELECAO);
@@ -144,13 +145,13 @@ test("campos de preco: editavel so para oferta ativa com profissional fixo e Own
 test("formulario: campo de preco por modalidade, preco atual e aviso de divergencia; bloqueado nao tem input", () => {
   const s = estadoAdmin();
   const html = renderizarServicos(s, { formulario: dadosForm(), precos: PRECOS, podeSalvarPreco: true });
-  assert.match(html, /name="preco:online"[^>]*value="150,00"/);
+  assert.match(html, /name="preco:ol"[^>]*value="150,00"/);
   assert.match(html, /Preço financeiro atual: <strong>R\$\s150,00/);
   assert.match(html, /data-serv-divergencia/);
   assert.match(html, /Não existe preço zero/);
   assert.match(html, /não habilita Pix nem cria cobrança/i);
   const multi = renderizarServicos(s, { formulario: dadosForm({ fixo: false }), precos: PRECOS, podeSalvarPreco: true });
-  assert.match(multi, /name="preco:online"/);
+  assert.match(multi, /name="preco:ol"/);
   assert.doesNotMatch(multi, /data-serv-preco-bloqueado/);
   const semOwner = renderizarServicos(s, { formulario: dadosForm(), precos: null, podeSalvarPreco: false });
   assert.doesNotMatch(semOwner, /name="preco:/);
@@ -166,12 +167,12 @@ test("validarServico: preco invalido bloqueia o salvamento; vazio passa", () => 
   assert.match(validarServico(dadosForm({ precos: { online: "abc" } }), s).join(" "), /Valor inválido/);
 });
 
-function montar({ precoDigitado = "180,00", precos = PRECOS, comando, salvar, snapExtra, fixo = true, status = "ativo" } = {}) {
+function montar({ precoDigitado = "180,00", digitados = null, precos = PRECOS, comando, salvar, snapExtra, fixo = true, status = "ativo" } = {}) {
   const ouvintes = {}; const ordem = []; const chamadas = [];
   const snap = estadoAdmin(snapExtra);
   const formEl = {
     elements: { nome: { value: "Acolhimento" }, descricao: { value: "" }, modalidade: { value: "online" }, duracao: { value: "50" }, status: { value: status }, fixo: { checked: fixo } },
-    querySelectorAll: (sel) => (sel.includes("preco") ? [{ dataset: { servPrecoCampo: "online" }, value: precoDigitado }] : [{ value: "p1" }]),
+    querySelectorAll: (sel) => (sel.includes("preco") ? Object.entries(digitados || { ol: precoDigitado }).map(([k, v]) => ({ dataset: { servPrecoCampo: k }, value: v })) : [{ value: "p1" }]),
   };
   const root = { innerHTML: "", addEventListener: (t, f) => { ouvintes[t] = f; }, removeEventListener() {}, querySelector: () => formEl };
   const operations = {
@@ -194,7 +195,7 @@ test("salvar: servico primeiro, preco depois; chamada atomica por modalidade com
   await aguardar(); await t.editar(); await t.salvarClick();
   assert.deepEqual(t.chamadas, [["ol", 18000]]);
   assert.ok(t.ordem.indexOf("preco") > t.ordem.lastIndexOf("cmd"), "preco so depois de todos os comandos do servico");
-  assert.match(t.root.innerHTML, /Preço oficial salvo \(online R\$\s180,00\)/);
+  assert.match(t.root.innerHTML, /Preço oficial salvo \(Online · Ana · oferta #ol R\$\s180,00\)/);
   t.c.destroy();
 });
 
@@ -221,7 +222,7 @@ test("falha parcial: preco recusado NAO desfaz o servico e a mensagem diz exatam
   const t = montar({ salvar: async () => { throw new Error("Somente o Owner administra precos de atendimentos."); } });
   await aguardar(); await t.editar(); await t.salvarClick();
   assert.ok(t.ordem.includes("cmd"), "servico gravado");
-  assert.match(t.root.innerHTML, /o serviço foi salvo, mas o preço NÃO foi salvo \(online: Somente o Owner/);
+  assert.match(t.root.innerHTML, /o serviço foi salvo, mas o preço NÃO foi salvo \(Online · Ana · oferta #ol: Somente o Owner/);
   assert.match(t.root.innerHTML, /Editar e tente de novo/);
   t.c.destroy();
 });
@@ -249,6 +250,13 @@ test("ofertaParaPreco acha a oferta ativa pelo servico existente ou, para servic
   assert.equal(ofertaParaPreco(s, dadosForm(), "presencial"), null);
   s.activity_offerings[0].active = false;
   assert.equal(ofertaParaPreco(s, dadosForm(), "online"), null, "oferta inativa nao recebe preco");
+});
+
+test("css mobile: item de servico em coluna sem quebra em colunas (aviso nao sai do quadro em 320px)", () => {
+  const css = readFileSync(new URL("../../outputs/css/conta.css", import.meta.url), "utf8");
+  const bloco = (css.match(/@media \(max-width: 520px\) \{ \.mp-servico-valor[^\n]*\}/) || [""])[0];
+  assert.match(bloco, /flex-direction: column; flex-wrap: nowrap/);
+  assert.match(bloco, /\.mp-servico-aviso \{ flex-basis: auto; \}/);
 });
 
 /* ---------- protecoes financeiras intactas ---------- */

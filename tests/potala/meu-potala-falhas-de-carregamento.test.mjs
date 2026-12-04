@@ -149,7 +149,7 @@ test("Atendimentos (profissional): agenda que não carregou não vira 'Nenhuma c
 
 test("app.js entrega as falhas às telas e o botão 'recarregar' refaz a leitura", () => {
   const app = readFileSync(new URL("../../outputs/js/conta/spa/app.js", import.meta.url), "utf8");
-  assert.match(app, /dados\.falhas = respostas\.filter\(\(resposta\) => resposta\.erro\)/);
+  assert.match(app, /resultado\.falhas = respostas\.filter\(\(resposta\) => resposta\.erro\)/);
   assert.match(app, /const contexto = \{ \.\.\.dados,/);
   assert.match(app, /recarregar: \(\) => \{\s*dados = null;\s*dono = null;\s*return desenhar\("atualizacao"\);/);
 });

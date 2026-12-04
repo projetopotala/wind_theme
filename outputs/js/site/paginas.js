@@ -45,7 +45,7 @@ export const DESTINOS_DO_PORTAL = Object.freeze({
   "cultura.html": "Cultura", "recepcao.html": "Recepção", "atendimentos.html": "Atendimentos", "cursos.html": "Cursos",
   "eventos.html": "Eventos", "workshops.html": "Workshops", "programacao.html": "Programação",
   "grupos-de-estudo.html": "Grupos de estudo", "mentorias.html": "Mentorias", "especialistas.html": "Especialistas",
-  "profissionais.html": "Profissionais", "revista.html": "Revista", "palacio.html": "Palácio",
+  "profissionais.html": "Profissionais", "cadastro-profissional.html": "Cadastro de profissionais", "revista.html": "Revista", "palacio.html": "Palácio",
   "experiencias-culturais.html": "Experiências culturais", "marketplace.html": "Marketplace",
   "atividades.html": "Atividades", "blog.html": "Blog",
 });

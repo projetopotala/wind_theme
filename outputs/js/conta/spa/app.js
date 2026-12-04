@@ -20,7 +20,8 @@ import { mensagemDoErro } from "../mensagens.js";
 import { notificacoesPermitidas } from "../leituras.js";
 import { TIPOS_DE_NOTIFICACAO, criarCompromisso, criarPreferencia } from "../modelos.js";
 import { criarRoteador } from "./roteador.js";
-import { aplicarSelecaoNoFormulario } from "./selecao-atendimento.js";
+import { aplicarSelecaoNoFormulario, escolherAtendimento } from "./selecao-atendimento.js";
+import { confirmacaoMuitoRapida, emRevisao, entrarNaRevisao, linhasDaRevisaoSemHorario, sairDaRevisao } from "./revisao-solicitacao.js";
 import { criarGuardaDeDestino } from "./destino-admin.js";
 import { manterAbaAtivaVisivel, renderizarCabecalho, renderizarCarregando, renderizarNaoEncontrada, renderizarVisitante } from "./vistas/comum.js";
 import { criarAberturaDeAvisos, marcarAvisoNaLista, refletirAvisoLido } from "./avisos.js";
@@ -38,6 +39,8 @@ import { APPOINTMENT_REQUESTS_ENABLED } from "../../appointments/config.js";
 import { PAGAMENTOS_PIX_ATIVO, PAGAMENTOS_PIX_INFORMATIVO, SUPORTE_PILOTO_PIX } from "../pagamentos/config.js";
 import { erroDaUrl } from "../confirmar-conta.js";
 import { lerArtigosPublicados } from "../../blog/artigos-publicados.js";
+import { abrirPixDemonstrativo, fecharPixDemonstrativo } from "../pagamentos/pix-demonstracao.js";
+import { comVinculo } from "./vinculo-pedido.js";
 
 /*
  * LINK DE ACESSO QUE NÃO VALEU.
@@ -62,6 +65,9 @@ export function avisoDoLinkDeAcesso(href) {
 export const VISTAS = Object.freeze({ inicio, perfil, cursos, agenda, atendimentos, salvos, historico, acompanhando, notificacoes, configuracoes });
 const COLECOES_DA_AREA = Object.freeze(["salvos", "historico", "acompanhando", "inscricoes", "progressos", "agenda", "notificacoes", "preferencias",
   ...(APPOINTMENT_REQUESTS_ENABLED ? ["atendimentos"] : [])]);
+
+export const leituraAindaPertenceASessao = (requisicao, atual, estado) => atual === requisicao
+  && estado.status === "autenticado" && estado.usuario?.id === requisicao.usuarioId;
 
 export async function montarMeuPotala({ documento = document, janela = window } = {}) {
   const palco = documento.querySelector("[data-meu-potala]");
@@ -127,6 +133,10 @@ export async function montarMeuPotala({ documento = document, janela = window } 
       .then((lista) => ({ nome: "opcoesPagamentoPix", lista }))
       // A Preview pode anteceder PAY-11: falha fechada, sem liberar qualquer botao.
       .catch(() => ({ nome: "opcoesPagamentoPix", lista: [] })));
+    /* PAG-UX-04: vinculo pedido-horario-valor vindo do banco. Preview anterior a migration: lista vazia, sem degradar o resto. */
+    if (APPOINTMENT_REQUESTS_ENABLED) leituras.push(sessao.contextoPedidos()
+      .then((lista) => ({ nome: "contextoPedidos", lista }))
+      .catch(() => ({ nome: "contextoPedidos", lista: [] })));
     /* Ler pagamentos proprios nao cria cobranca. No piloto, preserva o QR de uma cobranca ja criada apos reload/revogacao. */
     if ((PAGAMENTOS_PIX_ATIVO || PAGAMENTOS_PIX_INFORMATIVO || SUPORTE_PILOTO_PIX) && APPOINTMENT_REQUESTS_ENABLED) leituras.push(sessao.pagamentosPix()
       .then((lista) => ({ nome: "pagamentosPix", lista }))
@@ -138,31 +148,46 @@ export async function montarMeuPotala({ documento = document, janela = window } 
     leituras.push(sessao.inscricoesCursos()
       .then((lista) => ({ nome: "inscricoesCursos", lista }))
       .catch((erro) => ({ nome: "inscricoesCursos", lista: [], erro })));
+    leituras.push(sessao.cursosPublicos()
+      .then((lista) => ({ nome: "cursosPublicos", lista }))
+      .catch((erro) => ({ nome: "cursosPublicos", lista: [], erro })));
     /* "Para você" só recomenda texto do Blog confirmado no ar; sem confirmação, nenhum. */
     leituras.push(lerArtigosPublicados().then((lista) => ({ nome: "textosDoBlog", lista: lista || [] })));
+    const requisicao = { usuarioId, promessa: null };
     const promessa = Promise.all(leituras)
-      .then((respostas) => {
-        if (sessao.obter().usuario?.id !== usuarioId) return null;
-        dados = Object.fromEntries(respostas.map(({ nome, lista }) => [nome, lista]));
-        dados.atendimentos ||= [];
-        dados.inscricoesCursos ||= [];
-        dados.opcoesAtendimento ||= [];
-        dados.horariosAtendimento ||= [];
-        if (!Array.isArray(dados.selecaoAtendimento)) dados.selecaoAtendimento = null;
-        dados.agendaProfissional ||= [];
-        dados.aulasDoProfessor ||= [];
-        dados.perfisProfissionais ||= [];
-        dados.pagamentosPix ||= [];
-        dados.pilotosPix ||= [];
-        dados.opcoesPagamentoPix ||= [];
-        dados.falhas = respostas.filter((resposta) => resposta.erro).map((resposta) => resposta.nome);
+      .then(async (respostas) => {
+        if (!leituraAindaPertenceASessao(requisicao, pedido, sessao.obter())) return null;
+        const resultado = Object.fromEntries(respostas.map(({ nome, lista }) => [nome, lista]));
+        resultado.atendimentos ||= [];
+        resultado.inscricoesCursos ||= [];
+        resultado.cursosPublicos ||= [];
+        resultado.opcoesAtendimento ||= [];
+        resultado.horariosAtendimento ||= [];
+        if (!Array.isArray(resultado.selecaoAtendimento)) resultado.selecaoAtendimento = null;
+        resultado.agendaProfissional ||= [];
+        resultado.aulasDoProfessor ||= [];
+        resultado.perfisProfissionais ||= [];
+        resultado.pagamentosPix ||= [];
+        resultado.pilotosPix ||= [];
+        resultado.opcoesPagamentoPix ||= [];
+        resultado.contextoPedidos ||= [];
+        resultado.falhas = respostas.filter((resposta) => resposta.erro).map((resposta) => resposta.nome);
+        try {
+          resultado.contextosSalaCliente = await sessao.contextosSalaCliente(resultado.atendimentos);
+        } catch {
+          resultado.contextosSalaCliente = [];
+          resultado.falhas.push("contextosSalaCliente");
+        }
+        if (!leituraAindaPertenceASessao(requisicao, pedido, sessao.obter())) return null;
+        dados = resultado;
         dono = usuarioId;
         return dados;
       })
       .finally(() => {
         if (pedido?.promessa === promessa) pedido = null;
       });
-    pedido = { usuarioId, promessa };
+    requisicao.promessa = promessa;
+    pedido = requisicao;
     return promessa;
   }
 
@@ -287,7 +312,7 @@ export async function montarMeuPotala({ documento = document, janela = window } 
     const opcoesPix = Object.fromEntries((dados.opcoesPagamentoPix || []).filter((item) => item?.request_id).map((item) => [item.request_id, item]));
     const pedidosOperacionais = Object.values(opcoesPix).filter((item) => item.mode === "normal" && item.charge_allowed === true).map((item) => item.request_id);
     const temPagamentoPiloto = (dados.pagamentosPix || []).length > 0;
-    const contexto = { ...dados, estado: atual, agora: new Date(), parametros: new URLSearchParams(janela.location.search), atendimentoDisponivel: APPOINTMENT_REQUESTS_ENABLED,
+    const contexto = { ...dados, atendimentos: comVinculo(dados.atendimentos, dados.contextoPedidos).map((item) => ({ ...item, salaCliente: dados.contextosSalaCliente?.find((sala) => sala.request_id === item.id)?.state ?? "unavailable" })), estado: atual, agora: new Date(), parametros: new URLSearchParams(janela.location.search), atendimentoDisponivel: APPOINTMENT_REQUESTS_ENABLED,
       pagamentosPix: PAGAMENTOS_PIX_ATIVO ? { ativo: true, porPedido: pagamentosPorPedido(dados.pagamentosPix), resultados: resultadosPix }
         : (pedidosPiloto.length || pedidosOperacionais.length || temPagamentoPiloto || Object.keys(opcoesPix).length) ? { ativo: false, pedidosAutorizados: [...pedidosPiloto, ...pedidosOperacionais], opcoes: opcoesPix, porPedido: pagamentosPorPedido(dados.pagamentosPix), resultados: resultadosPix }
           : PAGAMENTOS_PIX_INFORMATIVO ? { ativo: false, informativo: true, leituraFalhou: dados.falhas.includes("pagamentosPix"), porPedido: pagamentosPorPedido(dados.pagamentosPix) } : null };
@@ -368,6 +393,10 @@ export async function montarMeuPotala({ documento = document, janela = window } 
   }
 
   const ACOES = {
+    "abrir-pix-demo": (botao) => abrirPixDemonstrativo(palco, botao),
+    "fechar-pix-demo": (botao) => fecharPixDemonstrativo(palco, botao),
+    /* PAG-UX-03: so prepara o formulario existente (dispara "change", que descarta revisao e chave anteriores). Nunca envia. */
+    "escolher-atendimento": (botao) => { escolherAtendimento(palco, botao); },
     "menu-mais": (botao) => alternarMenu(botao),
     "remover-salvo": (botao, id) => {
       const item = acharEm("salvos", id);
@@ -461,6 +490,8 @@ export async function montarMeuPotala({ documento = document, janela = window } 
       const copiar = evento.target.closest?.("[data-acao='copiar-pix']");
       if (copiar && palco.contains(copiar)) { copiarPix(copiar); return; }
     }
+    const voltarDaRevisao = evento.target.closest?.("[data-revisao-voltar]");
+    if (voltarDaRevisao && palco.contains(voltarDaRevisao)) { sairDaRevisao(voltarDaRevisao.closest("form")); return; }
     const abrir = evento.target.closest?.("[data-conta-abrir]");
     if (abrir) {
       painel.abrir({ estado: abrir.dataset.contaAbrir, origem: abrir });
@@ -477,7 +508,15 @@ export async function montarMeuPotala({ documento = document, janela = window } 
     const formulario = evento.target.closest?.("[data-form='atendimento']");
     if (formulario) {
       delete formulario.dataset.idempotencia;
+      sairDaRevisao(formulario, { focar: false });
       aplicarSelecaoNoFormulario(formulario);
+      return;
+    }
+    /* Sem horario: mudar qualquer campo descarta a revisao antiga e a chave do pedido anterior (dados novos, pedido novo). */
+    const formularioSemHorario = evento.target.closest?.("[data-form='atendimento-sem-horario']");
+    if (formularioSemHorario) {
+      delete formularioSemHorario.dataset.idempotencia;
+      sairDaRevisao(formularioSemHorario, { focar: false });
       return;
     }
     const chave = evento.target.closest?.("[data-preferencia]");
@@ -563,7 +602,7 @@ export async function montarMeuPotala({ documento = document, janela = window } 
       if (!["manha", "tarde", "noite"].includes(campos.periodoPreferido)) { aviso.textContent = "Escolha o período."; return; }
       if (periodoEncerrado(String(campos.dataPreferida), campos.periodoPreferido)) { aviso.textContent = "Esse período de hoje já terminou. Escolha outro período ou outro dia."; return; }
       /* Pedido equivalente (mesmo servico, dia e periodo) ainda aguardando: nao cria outro. */
-      const servicoEscolhido = String(opcao.textContent || "").replace(/ · (Online|Presencial)\s*$/, "").trim();
+      const servicoEscolhido = String(opcao.dataset.servico || opcao.textContent || "").replace(/ · (Online|Presencial)\s*$/, "").trim();
       if ((dados?.atendimentos || []).some((p) => ["recebida", "em_contato"].includes(p.status) && p.servico === servicoEscolhido
         && p.dataPreferida === campos.dataPreferida && p.periodoPreferido === campos.periodoPreferido)) {
         aviso.textContent = "Você já tem uma solicitação igual aguardando confirmação. Não precisa enviar de novo.";
@@ -571,6 +610,20 @@ export async function montarMeuPotala({ documento = document, janela = window } 
       }
       const diaEscolhido = String(campos.dataPreferida).split("-").reverse().join("/");
       if (!globalThis.crypto?.randomUUID) { aviso.textContent = "Seu navegador não oferece a proteção necessária para enviar agora."; return; }
+      /* PAG-UX-02: o primeiro envio só abre a revisão (nada é gravado); quem grava é "Confirmar solicitação". */
+      if (!emRevisao(semHorario)) {
+        aviso.textContent = "";
+        entrarNaRevisao(semHorario, linhasDaRevisaoSemHorario({
+          servico: servicoEscolhido,
+          modalidade: opcao.dataset.modalidade,
+          valorTexto: opcao.dataset.valor,
+          dia: campos.dataPreferida,
+          periodo: semHorario.querySelector("select[name='periodoPreferido']")?.selectedOptions?.[0]?.textContent,
+        }), Date.now());
+        return;
+      }
+      if (confirmacaoMuitoRapida(semHorario, Date.now())) return;
+      if (semHorario.querySelector("[type='submit']")?.getAttribute("aria-busy") === "true") return;
       semHorario.dataset.idempotencia ||= globalThis.crypto.randomUUID();
       agir(semHorario.querySelector("[type='submit']"), async () => {
         await sessao.solicitarAtendimento({
@@ -599,6 +652,10 @@ export async function montarMeuPotala({ documento = document, janela = window } 
         aviso.textContent = "Seu navegador não oferece a proteção necessária para enviar agora.";
         return;
       }
+      /* PAG-UX-02: o primeiro envio só abre a revisão (nada é gravado); quem grava é "Confirmar solicitação". */
+      if (!emRevisao(pedido)) { aviso.textContent = ""; entrarNaRevisao(pedido, null, Date.now()); return; }
+      if (confirmacaoMuitoRapida(pedido, Date.now())) return;
+      if (pedido.querySelector("[type='submit']")?.getAttribute("aria-busy") === "true") return;
       pedido.dataset.idempotencia ||= globalThis.crypto.randomUUID();
       agir(pedido.querySelector("[type='submit']"), async () => {
         await sessao.solicitarHorarioAtendimento({ idempotencia: pedido.dataset.idempotencia, horarioId: campos.horarioId });
@@ -652,6 +709,7 @@ export async function montarMeuPotala({ documento = document, janela = window } 
     if (agora.usuarioId !== dono) {
       dados = null;
       dono = null;
+      pedido = null;
     }
     const mudouPessoa = agora.status !== anterior.status || agora.usuarioId !== anterior.usuarioId;
     const mudouPerfil = agora.perfil !== anterior.perfil;

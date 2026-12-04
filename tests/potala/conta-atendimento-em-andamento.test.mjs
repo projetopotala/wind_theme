@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import vista from "../../outputs/js/conta/spa/vistas/atendimentos.js";
 
 const base = { id: "9c1b3b81-47f3-4a3e-9190-c2b8d580d30e", servico: "Teste", modalidade: "online", status: "encerrada",
-  reservaId: "r1", inicio: "2026-11-06T13:30:00Z", fim: "2026-11-06T14:15:00Z" };
+  reservaId: "r1", salaCliente: "open", inicio: "2026-11-06T13:30:00Z", fim: "2026-11-06T14:15:00Z" };
 const render = (pedido, agora) => vista.renderizar({ atendimentos: [pedido], opcoesAtendimento: [], horariosAtendimento: [],
   atendimentoDisponivel: false, parametros: {}, agora: new Date(agora) });
 const confirmada = (html) => /id="mp-atendimentos-confirmados"[\s\S]*Entrar na sala[\s\S]*id="mp-atendimentos-historico"/.test(html);

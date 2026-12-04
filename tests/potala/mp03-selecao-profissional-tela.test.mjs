@@ -105,7 +105,10 @@ test("tela: passos Atendimento -> Profissional -> Horario -> Resumo, com os cinc
   assert.match(html, /name="profissionalId" value="p-dora" disabled/, "profissional sem horario nao e selecionavel");
   assert.match(html, /name="horarioId"/, "o envio continua pelo horarioId de sempre");
   assert.match(html, /Nenhuma cobrança é criada ao solicitar/);
-  assert.doesNotMatch(html, /Pagar|Pix/);
+  assert.doesNotMatch(html, /Pagar agora|Confirmar pagamento|Já paguei|data-form="pagar-pix"/);
+  /* PAG-UX-03: o link e o painel solto de Pix saíram da seleção; a demonstração só aparece no contexto de um pedido. */
+  assert.doesNotMatch(html, /Visualizar pagamento Pix/);
+  assert.doesNotMatch(html, /DEMONSTRAÇÃO — Este QR Code não realiza pagamentos/);
 });
 
 test("tela: nao inventa foto, biografia, especialidade ou certificacao", () => {
@@ -322,7 +325,7 @@ test("pedido sem horario legado: continua sem escolher profissional e avisa que 
 test("app: erro da selecao vira falha visivel (falhas) e nunca e engolido como modo anterior", () => {
   const app = readFileSync(new URL("../../outputs/js/conta/spa/app.js", import.meta.url), "utf8");
   assert.match(app, /nome: "selecaoAtendimento", lista: null, erro/);
-  assert.match(app, /dados\.falhas = respostas\.filter\(\(resposta\) => resposta\.erro\)/);
+  assert.match(app, /resultado\.falhas = respostas\.filter\(\(resposta\) => resposta\.erro\)/);
   const vistaFonte = readFileSync(new URL("../../outputs/js/conta/spa/vistas/atendimentos.js", import.meta.url), "utf8");
   assert.match(vistaFonte, /leituraFalhou\(falhas, "selecaoAtendimento"\)/);
 });

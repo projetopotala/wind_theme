@@ -562,3 +562,64 @@ body[data-section="atendimentos"] .portal-header__account.conta-gatilho {
 /* Navegação do cabeçalho em Atendimentos: alvos de toque de ~44px, sem alterar cores nem layout. */
 body[data-section="atendimentos"] .portal-header__brand { min-height: 44px; }
 body[data-section="atendimentos"] .portal-header__nav a { padding-block: 16px; }
+/* Catálogo de atendimentos e detalhes dos Oráculos */
+.care-catalogo-atalhos, .care-catalogo-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.care-catalogo-filtros[hidden] { display: none; }
+.care-catalogo-filtros label { display: grid; gap: .4rem; }
+.care-catalogo-filtros input, .care-catalogo-filtros select {
+  color: #242323;
+  background: #fffaf1;
+  border: 1px solid #6c6358;
+  border-radius: .35rem;
+  font: inherit;
+  padding: .55rem;
+  max-width: 100%;
+}
+.care-catalogo-ofertas { list-style: none; padding: 0; }
+.care-catalogo-ofertas li { padding: 1rem 0; border-bottom: 1px solid currentColor; }
+.care-catalogo-ofertas h3, .care-oraculos-opcoes h3, .care-oraculos-duvidas h3 { margin: 0 0 .45rem; }
+.care-catalogo-ofertas p { margin: .4rem 0; }
+.care-catalogo a, .care-oracles-copy a { color: inherit; text-underline-offset: .2em; }
+.care-oraculos-opcoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1.25rem; margin: 1.5rem 0; }
+.care-oraculos-opcoes article, .care-oraculos-duvidas details { border-top: 1px solid currentColor; padding: .9rem 0; }
+.care-oraculos-duvidas summary { cursor: pointer; }
+.care-diretorio {
+  background: #f5eee1;
+  color: #21372e;
+  padding: clamp(2.5rem, 6vw, 5rem) max(1.25rem, 6vw);
+  scroll-margin-top: 1rem;
+}
+.care-diretorio-intro, .care-diretorio-grade { max-width: 78rem; margin-inline: auto; }
+.care-diretorio-intro p { max-width: 44rem; }
+.care-diretorio-grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  align-items: start;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+.care-diretorio-grade section { background: #fffaf2; border-top: 2px solid #7f6747; padding: 1rem 1.25rem; }
+.care-diretorio-grade h3 { margin: 0; font: 400 1.8rem/1.15 Georgia, serif; }
+.care-diretorio-grade ul { padding-inline-start: 1.2rem; line-height: 1.55; }
+.care-diretorio-grade li + li { margin-top: .35rem; }
+.care-diretorio-grade summary { cursor: pointer; font-weight: bold; }
+.care-diretorio-grade a { color: inherit; text-underline-offset: .2em; }
+
+.care-hero-diretorio { display: flex; flex-wrap: wrap; gap: .6rem 1rem; margin-block: .7rem; }
+.care-hero-diretorio a { color: inherit; font-weight: 600; text-underline-offset: .24em; }
+.care-diretorio-busca { max-width: 78rem; margin: 1.3rem auto 0; }
+.care-diretorio-busca label { display: block; margin-bottom: .4rem; font-weight: 600; }
+.care-diretorio-busca input {
+  width: min(100%, 31rem);
+  color: inherit;
+  background: #fffaf2;
+  border: 1px solid #52685d;
+  border-radius: .3rem;
+  padding: .65rem;
+  font: inherit;
+}
+.care-diretorio [hidden] { display: none; }

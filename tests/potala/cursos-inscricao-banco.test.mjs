@@ -9,7 +9,7 @@ const DIR = new URL("../../supabase/migrations/", import.meta.url);
 const ROLLBACK = readFileSync(new URL("../../supabase/rollbacks/202611160007_rollback_cursos_inscricao_aluno.sql", import.meta.url), "utf8");
 /* Reversoes em ordem inversa: a do recebimento manual (202611160008) sai antes da desta migration. */
 const ROLLBACK_RECEBIMENTO = readFileSync(new URL("../../supabase/rollbacks/202611160008_rollback_cursos_recebimento_manual.sql", import.meta.url), "utf8");
-const ROLLBACK_PIX = readFileSync(new URL("../../supabase/rollbacks/202612010001_rollback_course_pix_payments.sql", import.meta.url), "utf8");
+const ROLLBACK_PIX = readFileSync(new URL("../../supabase/rollbacks/202612060001_rollback_course_pix_payments.sql", import.meta.url), "utf8");
 export const U = { owner: "00000000-0000-0000-0000-0000000000a1", a1: "00000000-0000-0000-0000-0000000000c1", a2: "00000000-0000-0000-0000-0000000000c2", a3: "00000000-0000-0000-0000-0000000000c3" };
 const FUTURO = new Date(Date.now() + 10 * 864e5);
 
