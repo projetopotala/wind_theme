@@ -131,6 +131,20 @@ export function renderizarPiloto(candidatos = [], ocupado = false) {
     <p class="pg-aviso">Autorizar um pedido não gera cobrança e não substitui a trava financeira geral. Pagamentos permanecem bloqueados.</p></header>${corpo}</section>`;
 }
 
+/*
+ * Motivo pelo qual a turma nao pode habilitar Pix. Prefere o 'blocker' do servidor; sem ele (banco anterior a
+ * 202612070001) recai nas verificacoes que a lista antiga permitia, para nao oferecer acao impossivel.
+ */
+export function motivoDaTurma(p) {
+  if (!p || p.enabled === true) return "";
+  if (typeof p.blocker === "string" && p.blocker.trim()) return p.blocker.trim();
+  if (p.eligible === true) return "";
+  if (!p.published) return "Turma não publicada: publique a turma antes de habilitar o Pix.";
+  if (!Number.isInteger(p.price_cents)) return "Turma sem preço definido: defina o valor do curso.";
+  if (p.price_cents <= 0) return "Turma gratuita: não há cobrança para habilitar.";
+  return "";
+}
+
 export function renderizarCursosPix(cursos = null, { ocupado = false, aberto = "", eventos = null, erro = "" } = {}) {
   if (erro) return `<section class="pg-config" aria-labelledby="pg-cursos-titulo"><h4 id="pg-cursos-titulo">Pix dos cursos</h4><p class="pg-erro" role="alert">${e(erro)}</p></section>`;
   if (!cursos) return "";
@@ -138,10 +152,16 @@ export function renderizarCursosPix(cursos = null, { ocupado = false, aberto = "
   const pagamentos = Array.isArray(cursos.payments) ? cursos.payments : [];
   return `<section class="pg-config" aria-labelledby="pg-cursos-titulo"><header><h4 id="pg-cursos-titulo">Pix dos cursos</h4>
     <p class="op-muted">Turmas pagas exigem habilitação individual e a trava financeira global. O piloto exclusivo bloqueia cobranças de cursos.</p></header>
-    <ul class="pg-config-lista">${politicas.map((p) => `<li class="pg-config-item" data-pg-course-policy="${e(p.offering_id)}">
-      <div><h5>${e(p.title || "Curso")}</h5><p class="pg-detalhe">${e(reais(p.price_cents))} · ${p.published ? "publicada" : "não publicada"} · Pix ${p.enabled ? "habilitado" : "desativado"}</p></div>
-      <button type="button" class="op-button" data-pg-course-toggle data-enabled="${p.enabled ? "true" : "false"}" ${ocupado || (!p.enabled && (!p.published || !Number.isInteger(p.price_cents) || p.price_cents <= 0)) ? "disabled" : ""}>${p.enabled ? "Desativar Pix nesta turma" : "Habilitar Pix nesta turma"}</button>
-    </li>`).join("")}</ul>
+    <ul class="pg-config-lista">${politicas.map((p) => {
+    /* 'blocker' vem de admin_list_course_pix com as MESMAS regras de admin_set_course_pix_policy: a tela
+       nunca oferece o que o servidor recusaria, e diz o motivo em vez de so desabilitar o botao. */
+    const impedimento = !p.enabled ? motivoDaTurma(p) : "";
+    return `<li class="pg-config-item" data-pg-course-policy="${e(p.offering_id)}">
+      <div><h5>${e(p.title || "Curso")}</h5><p class="pg-detalhe">${e(reais(p.price_cents))} · ${p.published ? "publicada" : "não publicada"} · Pix ${p.enabled ? "habilitado" : "desativado"}</p>
+      ${impedimento ? `<p class="pg-impedimento" data-pg-course-blocker>${e(impedimento)}</p>` : ""}</div>
+      <button type="button" class="op-button" data-pg-course-toggle data-enabled="${p.enabled ? "true" : "false"}" ${ocupado || impedimento ? "disabled" : ""}>${p.enabled ? "Desativar Pix nesta turma" : "Habilitar Pix nesta turma"}</button>
+    </li>`;
+  }).join("")}</ul>
     ${!politicas.length ? '<p class="pg-vazio">Nenhuma turma cadastrada.</p>' : ""}
     <h5>Histórico de cobranças de cursos</h5>
     ${!pagamentos.length ? '<p class="pg-vazio">Nenhuma cobrança de curso.</p>' : `<ul class="pg-lista">${pagamentos.map((p) => `<li class="pg-item" data-pg-course-payment="${e(p.id)}">

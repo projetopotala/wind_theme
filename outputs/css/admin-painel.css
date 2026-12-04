@@ -126,6 +126,8 @@
 .pg-situacao{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase}
 .pg-alerta{border:1px solid currentColor;border-radius:999px;padding:0 .45rem;margin-left:.4rem;letter-spacing:0}
 .pg-detalhe,.pg-trava{font-size:.88rem}
+/* Por que esta turma nao pode habilitar Pix: explicacao, nao so botao desabilitado. */
+.pg-impedimento{margin:.35rem 0 0;font-size:.88rem;line-height:1.4;color:var(--admin-gold,#d8b26a)}
 .pg-falha,.pg-erro{font-weight:600}
 .pg-eventos,.pg-revisoes{margin:.4rem 0 0;padding-left:1.1rem;display:grid;gap:.3rem;font-size:.88rem}
 .pg-eventos li[data-falha],.pg-revisoes li[data-falha]{font-weight:600}
