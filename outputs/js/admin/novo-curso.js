@@ -33,11 +33,17 @@ export function centavosParaReais(centavos) {
 
 export const cursosEditaveis = (s) => (s?.activity_definitions || []).filter((d) => d.kind === "course");
 
-/* Dados do formulario a partir de um curso existente (e sua primeira turma). */
-export function dadosDoCurso(s, cursoId) {
+/*
+ * Dados do formulario a partir de um curso existente e de UMA turma dele.
+ * turmaId explicito evita editar a turma errada em curso com varias turmas: sem ele, a primeira da lista.
+ * As aulas futuras ja cadastradas vem em 'aulasDaTurmaFuturas' apenas para EXIBICAO; os campos de nova aula
+ * continuam vazios de proposito, porque preenche-los com uma aula antiga criaria uma segunda aula igual.
+ */
+export function dadosDoCurso(s, cursoId, turmaId = "") {
   const d = cursosEditaveis(s).find((x) => x.id === cursoId);
   if (!d) return novoFormulario();
-  const t = turmasDoCurso(s, d.id)[0] || null;
+  const turmas = turmasDoCurso(s, d.id);
+  const t = (turmaId ? turmas.find((x) => x.id === turmaId) : null) || turmas[0] || null;
   const preco = Number.isInteger(t?.price_cents) ? t.price_cents : d.price_cents;
   return {
     cursoId: d.id, turmaId: t?.id || "", nome: d.title || "", nomeOriginal: d.title || "", descricao: d.summary || t?.summary || "", imagem: d.image || "",
@@ -48,12 +54,14 @@ export function dadosDoCurso(s, cursoId) {
     /* O que decide a vitrine: list_public_courses exige turma publicada E aula com termino futuro.
        Sem isso o curso publicado aparece apenas com "Tenho interesse". */
     turmaPublicada: t?.published === true, aulasFuturas: t ? aulasDaTurma(s, t.id).length : 0,
+    aulasDaTurmaFuturas: t ? aulasDaTurma(s, t.id).map((a) => ({ id: a.id, starts_at: a.starts_at, ends_at: a.ends_at, status: a.status || "booked", mode: a.mode || t.mode || "online" })) : [],
+    totalTurmas: turmas.length,
     aula: { data: "", inicio: "", fim: "", salaId: "", link: "" },
   };
 }
 
 export function novoFormulario() {
-  return { cursoId: "", turmaId: "", nome: "", nomeOriginal: "", precoTipo: "", descricao: "", imagem: "", professorId: "", modalidade: "online", valor: "", comTurma: false, capacidade: "", publicar: false, turmaPublicada: false, aulasFuturas: 0, aula: { data: "", inicio: "", fim: "", salaId: "", link: "" } };
+  return { cursoId: "", turmaId: "", nome: "", nomeOriginal: "", precoTipo: "", descricao: "", imagem: "", professorId: "", modalidade: "online", valor: "", comTurma: false, capacidade: "", publicar: false, turmaPublicada: false, aulasFuturas: 0, aulasDaTurmaFuturas: [], totalTurmas: 0, aula: { data: "", inicio: "", fim: "", salaId: "", link: "" } };
 }
 
 export function validarNovoCurso(dados, s, agora = Date.now()) {
@@ -160,6 +168,16 @@ export const situacaoDoCurso = (d) => (d?.published === true ? "Publicado" : "Ra
  * intencao do clique: so afirma o que o site realmente vai mostrar. "Inscricao aberta" exige turma
  * publicada com aula futura, que e o que list_public_courses cobra.
  */
+/* Dia e hora de uma aula, no fuso do Instituto. Sem inventar fuso: America/Sao_Paulo, como a Agenda. */
+export function textoDaAula(a, fuso = "America/Sao_Paulo") {
+  const i = new Date(a?.starts_at); const f = new Date(a?.ends_at);
+  if (Number.isNaN(i.getTime())) return "";
+  const dia = new Intl.DateTimeFormat("pt-BR", { timeZone: fuso, weekday: "short", day: "2-digit", month: "2-digit" }).format(i);
+  const hora = (d) => (Number.isNaN(d.getTime()) ? "" : new Intl.DateTimeFormat("pt-BR", { timeZone: fuso, hour: "2-digit", minute: "2-digit" }).format(d));
+  const fim = hora(f);
+  return `${dia}, ${hora(i)}${fim ? `–${fim}` : ""}`;
+}
+
 export function mensagemDoSalvamento(dados) {
   if (dados?.publicar !== true) return "Rascunho salvo. O curso não aparece no site.";
   const aberta = dados.comTurma === true && dados.turmaPublicada === true && Number(dados.aulasFuturas) > 0;
@@ -225,7 +243,13 @@ export function renderizarNovoCurso(dados, s, { erros = [], interessados = [], m
       ${dados.turmaId ? `<p class="nc-turma-estado${dados.aulasFuturas > 0 ? "" : " nc-turma-estado--alerta"}" role="note">${dados.aulasFuturas > 0
     ? `Turma com ${dados.aulasFuturas === 1 ? "1 aula futura" : `${dados.aulasFuturas} aulas futuras`}${dados.turmaPublicada ? "" : " · turma ainda não divulgada"}.`
     : "Esta turma está <strong>sem aula futura</strong>: enquanto isso o site mostra apenas “Tenho interesse”. Informe a data da próxima aula para abrir inscrições."}</p>` : ""}
-      <p class="op-field-hint">${dados.turmaId ? "Para acrescentar uma aula, preencha abaixo. As aulas já marcadas continuam na Agenda." : "Primeira aula:"}</p>
+      ${dados.totalTurmas > 1 ? `<p class="nc-turma-estado nc-turma-estado--alerta" role="note">Este curso tem <strong>${dados.totalTurmas} turmas</strong>. Aqui você está editando a turma <strong>#${e(finalDoId(dados.turmaId))}</strong>. Para as outras, use <strong>Organizar um curso</strong>.</p>` : ""}
+      ${Array.isArray(dados.aulasDaTurmaFuturas) && dados.aulasDaTurmaFuturas.length ? `<div class="nc-aulas" data-nc-aulas>
+        <h4>Aulas já marcadas desta turma</h4>
+        <ul>${dados.aulasDaTurmaFuturas.map((a) => `<li data-nc-aula="${e(a.id)}"><span class="nc-aula-quando">${e(textoDaAula(a))}</span> <span class="nc-aula-situacao">${e(a.mode === "online" ? "Online" : "Presencial")} · ${e(a.status === "booked" ? "confirmada" : a.status)}</span></li>`).join("")}</ul>
+        <p class="op-field-hint">Para alterar ou cancelar uma aula já marcada, use a Agenda em <strong>Organizar um curso</strong>. Os campos abaixo <strong>acrescentam outra aula</strong> e não alteram estas.</p>
+      </div>` : ""}
+      <p class="op-field-hint">${dados.turmaId ? "Acrescentar uma aula (opcional):" : "Primeira aula:"}</p>
       <div class="nc-linha">
         <label>Data<input name="aulaData" type="date" value="${e(dados.aula.data)}"></label>
         <label>Início<input name="aulaInicio" type="time" value="${e(dados.aula.inicio)}"></label>

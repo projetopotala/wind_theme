@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { dadosDoCurso, mensagemDoSalvamento, montarPlanoNovoCurso, novoFormulario, renderizarNovoCurso, validarNovoCurso } from "../../outputs/js/admin/novo-curso.js";
+import { dadosDoCurso, mensagemDoSalvamento, montarPlanoNovoCurso, novoFormulario, renderizarNovoCurso, textoDaAula, validarNovoCurso } from "../../outputs/js/admin/novo-curso.js";
 
 /*
  * HOM-E2E-01 | Abertura de turma: o curso publicado com turma SEM aula futura nao entra no catalogo como
@@ -86,4 +86,56 @@ test("Pix dos cursos: a turma inelegivel diz o motivo e o botao fica desabilitad
   /* Banco anterior a 202612070001 (sem blocker): nao oferece acao impossivel. */
   assert.match(motivoDaTurma({ offering_id: "x", published: false, price_cents: 15000, enabled: false }), /n[aã]o publicada/i);
   assert.equal(motivoDaTurma({ offering_id: "x", published: true, price_cents: 15000, enabled: true }), "", "turma habilitada pode ser desativada");
+});
+
+/* §4.2 — aulas existentes aparecem para LEITURA; os campos de nova aula seguem vazios, para nao duplicar. */
+test("as aulas futuras ja marcadas aparecem, e os campos de nova aula continuam vazios", () => {
+  const d = dadosDoCurso(comAulaFutura, "d-med");
+  assert.equal(d.aulasDaTurmaFuturas.length, 1, "a aula futura e exibida");
+  assert.equal(d.aulasDaTurmaFuturas[0].id, "s-futura");
+  assert.deepEqual(d.aula, { data: "", inicio: "", fim: "", salaId: "", link: "" }, "nova aula nasce vazia: preenche-la duplicaria a existente");
+  const html = renderizarNovoCurso(d, comAulaFutura, { interessados: [], imagens: [] });
+  assert.match(html, /Aulas j[áa] marcadas desta turma/i);
+  assert.match(html, /acrescentam outra aula/i, "o rotulo distingue acrescentar de alterar");
+  assert.match(html, /data-nc-aula="s-futura"/);
+  /* Aula no passado nao e listada como futura (a Agenda guarda o historico). */
+  assert.equal(dadosDoCurso(S, "d-med").aulasDaTurmaFuturas.length, 0);
+  /* Salvar sem preencher nova aula nao gera passo de aula: nenhuma duplicacao. */
+  const chaves = montarPlanoNovoCurso({ ...d, publicar: true }, comAulaFutura).map((p) => p.chave);
+  assert.deepEqual(chaves, ["curso", "turma", "publicar:curso", "publicar:turma"], "sem aula nova, nenhum schedule.save");
+});
+
+test("curso com varias turmas: a edicao usa a turma pedida e avisa que ha outras", () => {
+  const duas = {
+    ...comAulaFutura,
+    activity_offerings: [
+      ...comAulaFutura.activity_offerings,
+      { id: "o-med-2", title: "Turma da tarde", definition_id: "d-med", professional_id: "prof", mode: "presencial", capacity: 9, published: false, price_cents: 20000 },
+    ],
+  };
+  const primeira = dadosDoCurso(duas, "d-med");
+  assert.equal(primeira.totalTurmas, 2);
+  assert.equal(primeira.turmaId, "o-med", "sem id explicito, a primeira");
+  const segunda = dadosDoCurso(duas, "d-med", "o-med-2");
+  assert.equal(segunda.turmaId, "o-med-2", "com id explicito, a turma pedida");
+  assert.equal(segunda.capacidade, 9);
+  assert.equal(segunda.modalidade, "presencial");
+  assert.equal(segunda.turmaPublicada, false);
+  /* O plano grava a turma pedida, nunca a outra. */
+  const passos = montarPlanoNovoCurso({ ...segunda, publicar: false }, duas);
+  assert.equal(passos.find((p) => p.chave === "turma").payload.id, "o-med-2");
+  const html = renderizarNovoCurso(segunda, duas, { interessados: [], imagens: [] });
+  assert.match(html, /2 turmas/, "o Owner precisa saber que ha outras turmas");
+  assert.match(html, /Organizar um curso/, "e para onde ir para as demais");
+  /* Turma inexistente nao vira turma nova silenciosa: recai na primeira. */
+  assert.equal(dadosDoCurso(duas, "d-med", "o-inexistente").turmaId, "o-med");
+});
+
+test("a aula e apresentada no fuso do Instituto, sem deslocar o dia", () => {
+  /* 2026-12-04T21:00Z = 18:00 em Sao Paulo, mesmo dia. */
+  const texto = textoDaAula({ starts_at: "2026-12-04T21:00:00.000Z", ends_at: "2026-12-05T01:00:00.000Z" });
+  assert.match(texto, /04\/12/, "o dia e o local, nao o UTC");
+  assert.match(texto, /18:00/);
+  assert.match(texto, /22:00/, "o termino tambem e local");
+  assert.equal(textoDaAula({ starts_at: "invalido" }), "");
 });
