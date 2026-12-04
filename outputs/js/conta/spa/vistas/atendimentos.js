@@ -62,21 +62,32 @@ function horarioLegivel(valor) {
 /* PAY-02: painel Pix so aparece com a chave ligada (pix.ativo) e so em pedidos aguardando; desligado, nada muda. */
 function painelDoPedido(pedido, tipo, pix) {
   const opcao = pix?.opcoes?.[pedido.id] || null;
+  const pagamento = pix?.porPedido?.[pedido.id] ?? null;
+  const estadoOficial = pedido.vinculo?.payment_state;
+  const cobrancaExistente = Boolean(pagamento?.status) || Boolean(estadoOficial && estadoOficial !== "nenhum");
+  if (tipo === "confirmada" && cobrancaExistente) {
+    const centavos = pedido.vinculo?.charged_amount_cents > 0 ? pedido.vinculo.charged_amount_cents : pagamento?.amount_cents;
+    const valor = Number.isInteger(centavos) && centavos > 0
+      ? new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(centavos / 100) : null;
+    return `<div class="mp-pagamento-informativo" data-pagamento-confirmado><p><strong>${valor ? `Valor da cobrança: ${e(valor)}` : "Cobrança vinculada a esta consulta."}</strong></p><p class="mp-nota">Consulte a situação financeira no acompanhamento acima.</p></div>`;
+  }
   if (tipo === "confirmada" && opcao?.amount_cents > 0) {
     const valor = new Intl.NumberFormat("pt-BR", { style: "currency", currency: opcao.currency || "BRL" }).format(opcao.amount_cents / 100);
     return `<div class="mp-pagamento-informativo" data-pagamento-confirmado><p><strong>Preço atual da oferta: ${e(valor)}</strong></p><p class="mp-nota">Informação de referência. Esta consulta já foi confirmada e nenhuma cobrança retroativa será criada.</p></div>`;
   }
   if (tipo !== "pedido" || !["recebida", "em_contato"].includes(pedido.status)) return "";
-  const autorizado = pix?.ativo === true || pix?.pedidosAutorizados?.includes(pedido.id) || pix?.porPedido?.[pedido.id];
+  const criacaoIndisponivel = ["pagamento_indisponivel", "horario_indisponivel"].includes(pedido.vinculo?.stage);
+  const autorizado = pix?.ativo === true || pix?.pedidosAutorizados?.includes(pedido.id) || pagamento;
   /* PAY-05: modo informativo (valor e situacao, sem acao de pagar). So com a chave informativa ligada e a de pagamento desligada. */
   if (pix?.informativo === true && pix?.ativo !== true) {
     return painelPixInformativo({ pedido: { id: pedido.id, servico: pedido.servico }, pagamento: pix.porPedido?.[pedido.id] ?? null, leituraFalhou: pix.leituraFalhou === true });
   }
-  if (!autorizado) return "";
+  if (!autorizado || (criacaoIndisponivel && !pagamento)) return "";
   return painelPix({
     pedido: { id: pedido.id, servico: pedido.servico, horario: pedido.inicio ? horarioLegivel(pedido.inicio) : "" },
-    pagamento: pix.porPedido?.[pedido.id] ?? null,
+    pagamento,
     resultado: pix.resultados?.[pedido.id],
+    permitirCriacao: !criacaoIndisponivel,
   });
 }
 

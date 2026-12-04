@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { criarDadosSupabase } from "../../outputs/js/conta/adaptadores/supabase.js";
 import { ligacaoDaSala } from "../../outputs/js/conta/spa/vistas/atendimentos.js";
+import atendimentos from "../../outputs/js/conta/spa/vistas/atendimentos.js";
 import { jornadaDeAtendimento } from "../../outputs/js/conta/spa/jornada-pedido.js";
 import { leituraAindaPertenceASessao } from "../../outputs/js/conta/spa/app.js";
 
@@ -41,12 +42,38 @@ test("preço não exige pagamento; decisão do servidor controla a sala", () => 
 
 test("pagamento recebido elegível e em conferência preservam estados distintos", () => {
   const recebido = { status: "recebido" };
-  const elegivel = jornadaDeAtendimento({ pedido: { ...pedido, salaCliente: "too_early", vinculo: { stage: "pago_aguardando_confirmacao" } }, pagamento: recebido });
+  const elegivel = jornadaDeAtendimento({ pedido: { ...pedido, salaCliente: "too_early", vinculo: { stage: "pago_aguardando_confirmacao", payment_state: "recebido_elegivel" } }, pagamento: recebido });
   assert.equal(elegivel.passos.find((etapa) => etapa.id === "pagamento")?.estado, "feito");
   assert.equal(elegivel.acessoLiberado, false);
   const conferencia = jornadaDeAtendimento({ pedido: { ...pedido, salaCliente: "payment_required", vinculo: { stage: "pagamento_em_conferencia" } }, pagamento: recebido });
   assert.equal(conferencia.passos.find((etapa) => etapa.id === "pagamento")?.estado, "falhou");
   assert.equal(conferencia.acessoLiberado, false);
+});
+
+test("status recebido isolado não comprova elegibilidade; contexto oficial distingue conferência e estorno", () => {
+  for (const [payment_state, esperado] of [["recebido_em_conferencia", "falhou"], ["estornado", "falhou"], ["em_contestacao", "falhou"], ["nenhum", "falhou"]]) {
+    const atual = jornadaDeAtendimento({ pedido: { ...pedido, salaCliente: "payment_required", vinculo: { payment_state } }, pagamento: { status: "recebido" } });
+    assert.equal(atual.passos.find((etapa) => etapa.id === "pagamento")?.estado, esperado);
+    assert.equal(atual.acessoLiberado, false);
+  }
+});
+
+test("consulta com cobrança mostra snapshot financeiro em vez do preço atual", () => {
+  const html = atendimentos.renderizar({ atendimentos: [{ ...pedido, servico: "Meditação", salaCliente: "too_early", vinculo: { payment_state: "recebido_elegivel", charged_amount_cents: 10000 } }], agora: new Date("2026-12-01T12:00:00Z"), pagamentosPix: { ativo: false, opcoes: { [ID]: { amount_cents: 15000, currency: "BRL" } }, porPedido: { [ID]: { status: "recebido", amount_cents: 10000 } } } });
+  assert.match(html, /Valor da cobrança:.*100,00/);
+  assert.doesNotMatch(html, /Preço atual da oferta:.*150,00|nenhuma cobrança retroativa/);
+});
+
+test("horário ou pagamento indisponível não oferecem novo Pix", () => {
+  for (const stage of ["pagamento_indisponivel", "horario_indisponivel"]) {
+    const base = { ...pedido, status: "recebida", servico: "Meditação", vinculo: { stage, payment_state: "nenhum", prepayment_required: true } };
+    const pix = { ativo: true, porPedido: {}, opcoes: {} };
+    const html = atendimentos.renderizar({ atendimentos: [base], agora: new Date("2026-12-01T12:00:00Z"), pagamentosPix: pix });
+    assert.doesNotMatch(html, /data-form="pagar-pix"/);
+    const recuperacao = atendimentos.renderizar({ atendimentos: [base], agora: new Date("2026-12-01T12:00:00Z"), pagamentosPix: { ...pix, porPedido: { [ID]: { status: "aguardando_pagamento", amount_cents: 10000, pix_copy_paste: "CODIGO_EXISTENTE" } } } });
+    assert.match(recuperacao, /CODIGO_EXISTENTE/);
+    assert.doesNotMatch(recuperacao, /data-form="pagar-pix"/);
+  }
 });
 
 test("estorno e contestação continuam visíveis em consulta confirmada, sem entrada na sala", () => {

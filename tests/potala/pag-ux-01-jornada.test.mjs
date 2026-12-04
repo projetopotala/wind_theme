@@ -70,7 +70,7 @@ test("pagamento em andamento e 'confirmado' (identificado) nunca contam como pag
 });
 
 test("pagamento recebido + sala aberta pelo servidor: liberação com cobrança", () => {
-  const j = jornadaDeAtendimento({ pedido: { ...base, status: "encerrada", reservaId: "r1", horarioId: "h1", salaCliente: "open" }, pagamento: { status: "recebido" }, ...visivel });
+  const j = jornadaDeAtendimento({ pedido: { ...base, status: "encerrada", reservaId: "r1", horarioId: "h1", salaCliente: "open", vinculo: { payment_state: "recebido_elegivel" } }, pagamento: { status: "recebido" }, ...visivel });
   assert.deepEqual(estados(j), { solicitacao: "feito", horario: "feito", pagamento: "feito", liberacao: "feito" });
   assert.equal(j.acessoLiberado, true);
 });

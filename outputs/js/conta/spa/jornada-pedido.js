@@ -34,7 +34,10 @@ const ETAPAS_DE_PAGAMENTO = new Set(["pagamento_indisponivel", "pagamento_dispon
 /* Preço é informativo. A obrigação vem do estado oficial do pedido ou da decisão da sala. */
 function pagamentoAplicavel({ pedido, pagamento }) {
   if (pedido.salaCliente === "payment_required") return true;
-  return Boolean(pagamento?.status) || ETAPAS_DE_PAGAMENTO.has(pedido.vinculo?.stage);
+  const vinculo = pedido.vinculo;
+  return Boolean(pagamento?.status) || (vinculo?.payment_state && vinculo.payment_state !== "nenhum")
+    || ETAPAS_DE_PAGAMENTO.has(vinculo?.stage)
+    || (vinculo?.prepayment_required === true && vinculo.stage === "horario_indisponivel");
 }
 
 /**
@@ -48,9 +51,11 @@ export function jornadaDeAtendimento({ pedido, pagamento = null } = {}) {
   const horarioConfirmado = status === "encerrada" && Boolean(pedido.reservaId);
   const encerradoSemHorario = status === "encerrada" && !pedido.reservaId;
   const cobra = !cancelado && !encerradoSemHorario && pagamentoAplicavel({ pedido, pagamento });
-  const statusPagamento = pagamento?.status ?? null;
-  const emConferencia = pedido.vinculo?.stage === "pagamento_em_conferencia" || pedido.salaCliente === "payment_required";
-  const pago = statusPagamento === "recebido" && !emConferencia;
+  const estadoOficial = pedido.vinculo?.payment_state ?? null;
+  const statusPagamento = estadoOficial && estadoOficial !== "nenhum" ? estadoOficial : pagamento?.status ?? null;
+  const emConferencia = estadoOficial === "recebido_em_conferencia" || pedido.vinculo?.stage === "pagamento_em_conferencia"
+    || pedido.salaCliente === "payment_required" || (statusPagamento === "recebido" && estadoOficial !== "recebido_elegivel");
+  const pago = estadoOficial === "recebido_elegivel" && !emConferencia;
 
   const solicitacao = passo("solicitacao", "Solicitação", "feito", "Pedido enviado.");
 
@@ -66,8 +71,9 @@ export function jornadaDeAtendimento({ pedido, pagamento = null } = {}) {
   let pagamentoPasso = null;
   if (cobra) {
     if (pago) pagamentoPasso = passo("pagamento", "Pagamento", "feito", "Pagamento recebido.");
-    else if (statusPagamento === "recebido" && emConferencia) pagamentoPasso = passo("pagamento", "Pagamento", "falhou", "Pagamento em conferência. Fale com a equipe.");
+    else if (emConferencia && ["recebido", "recebido_elegivel", "recebido_em_conferencia"].includes(statusPagamento)) pagamentoPasso = passo("pagamento", "Pagamento", "falhou", "Pagamento em conferência. Fale com a equipe.");
     else if (PAGAMENTO_COM_PROBLEMA.includes(statusPagamento)) pagamentoPasso = passo("pagamento", "Pagamento", "falhou", "O pagamento precisa de atenção. Fale com a equipe.");
+    else if (pedido.vinculo?.prepayment_required === true && ["pagamento_indisponivel", "horario_indisponivel"].includes(pedido.vinculo.stage)) pagamentoPasso = passo("pagamento", "Pagamento", "bloqueado", "Pagamento ainda não disponível para este horário. Aguarde a equipe.");
     else if (statusPagamento === "confirmado") pagamentoPasso = passo("pagamento", "Pagamento", "atual", "Pagamento identificado. Aguardando a confirmação final.");
     else if (PAGAMENTO_EM_ANDAMENTO.includes(statusPagamento)) pagamentoPasso = passo("pagamento", "Pagamento", "atual", "Pagamento em andamento.");
     else if (statusPagamento) pagamentoPasso = passo("pagamento", "Pagamento", "pendente", "Situação do pagamento em atualização.");
