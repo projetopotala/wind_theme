@@ -63,6 +63,25 @@ Deno.serve((request: Request) => {
       }
       return Number(data ?? 0);
     },
+    listarCursosConferir: async (idade) => {
+      const { data, error } = await admin.rpc("course_pix_list_reconcilable", { p_min_age_minutes: idade });
+      if (error) throw new Error("falha_lista_cursos");
+      return data ?? [];
+    },
+    registrarCursoId: async (id, asaasId, qr) => await admin.rpc("course_pix_register", {
+      p_id: id, p_provider: asaasId, p_payload: qr?.copiaECola ?? null, p_expires: qr?.expiraEm ?? null,
+    }),
+    aplicarCursoEvento: async (e) => {
+      const { data, error } = await admin.rpc("course_pix_apply_event", {
+        p_event_id: e.eventId, p_event: e.evento, p_provider: e.provedorId,
+        p_external: e.referenciaExterna, p_value: e.valorCentavos, p_billing: "PIX",
+      });
+      return { resultado: (data as { resultado?: string } | null)?.resultado, error };
+    },
+    anotarCurso: async (id, ok, motivo) => {
+      const { error } = await admin.rpc("course_pix_note_reconcile", { p_id: id, p_ok: ok, p_reason: motivo });
+      if (error) throw new Error("falha_tentativa_curso");
+    },
     log: (linha) => console.log(JSON.stringify(linha)),
   });
   return handler(request);

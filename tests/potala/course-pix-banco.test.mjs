@@ -69,3 +69,49 @@ test("evento financeiro malformado e recusado antes de tocar no pagamento", asyn
   assert.equal((await db.query("select status from public.course_pix_payments where id=$1", [p.id])).rows[0].status, "aguardando_pagamento");
   assert.equal(Number((await db.query("select count(*) n from public.course_pix_events")).rows[0].n), 0);
 });
+
+test("PAY-13 impede Pix de curso mesmo com trava global aberta e politica da turma", async () => {
+  const { db, como, req } = await cenario();
+  await db.query("insert into public.course_pix_policies(offering_id,enabled) values('pix-curso',true)");
+  await abrirTravaNoBancoIsolado(db);
+  await db.query("update public.pay_runtime_settings set pilot_only=true where singleton");
+  await assert.rejects(() => como(null, "select public.course_pix_prepare($1,$2,$3)", [U.a1, req, KEY], "service_role"), /nao habilitado/i);
+  assert.equal(Number((await db.query("select count(*) n from public.course_pix_payments")).rows[0].n), 0);
+});
+
+test("identidade Asaas divergente nao libera matricula", async () => {
+  const { db, como, req } = await cenario();
+  await db.query("insert into public.course_pix_policies(offering_id,enabled) values('pix-curso',true)");
+  await abrirTravaNoBancoIsolado(db);
+  const p = (await como(null, "select public.course_pix_prepare($1,$2,$3) v", [U.a1, req, KEY], "service_role")).rows[0].v;
+  await como(null, "select public.course_pix_register($1,'pay_original',null,null)", [p.id], "service_role");
+  const resultado = (await como(null, "select public.course_pix_apply_event('evt_outro','PAYMENT_RECEIVED','pay_alheio',$1,19900,'PIX') v", [p.external_reference], "service_role")).rows[0].v;
+  assert.equal(resultado.resultado, "divergencia");
+  assert.equal((await db.query("select status from public.course_enrollment_requests where id=$1", [req])).rows[0].status, "aguardando_pagamento");
+  assert.equal((await db.query("select provider_payment_id from public.course_pix_payments where id=$1", [p.id])).rows[0].provider_payment_id, "pay_original");
+});
+
+test("cancelamento de inscricao com cobranca externa exige revisao", async () => {
+  const { db, como, req } = await cenario();
+  await db.query("insert into public.course_pix_policies(offering_id,enabled) values('pix-curso',true)");
+  await abrirTravaNoBancoIsolado(db);
+  const p = (await como(null, "select public.course_pix_prepare($1,$2,$3) v", [U.a1, req, KEY], "service_role")).rows[0].v;
+  await como(null, "select public.course_pix_register($1,'pay_test',null,null)", [p.id], "service_role");
+  await assert.rejects(() => como(U.a1, "select public.cancel_my_course_enrollment_request($1)", [req]), /revisao financeira/i);
+  assert.equal((await db.query("select status from public.course_enrollment_requests where id=$1", [req])).rows[0].status, "aguardando_pagamento");
+});
+
+test("estorno retira a matricula operacional e preserva o historico financeiro", async () => {
+  const { db, como, req } = await cenario();
+  await db.query("insert into public.course_pix_policies(offering_id,enabled) values('pix-curso',true)");
+  await abrirTravaNoBancoIsolado(db);
+  const p = (await como(null, "select public.course_pix_prepare($1,$2,$3) v", [U.a1, req, KEY], "service_role")).rows[0].v;
+  await como(null, "select public.course_pix_register($1,'pay_test',null,null)", [p.id], "service_role");
+  await como(null, "select public.course_pix_apply_event('evt_recebido','PAYMENT_RECEIVED','pay_test',$1,19900,'PIX')", [p.external_reference], "service_role");
+  assert.equal((await db.query("select status from public.course_enrollment_requests where id=$1", [req])).rows[0].status, "matriculada");
+  await como(null, "select public.course_pix_apply_event('evt_estorno','PAYMENT_REFUNDED','pay_test',$1,19900,'PIX')", [p.external_reference], "service_role");
+  assert.equal((await db.query("select status from public.course_enrollment_requests where id=$1", [req])).rows[0].status, "aguardando_pagamento");
+  const op = await db.query("select document->>'status' status from public.op_records where collection='enrollments' and document->>'request_id'=$1", [req]);
+  assert.equal(op.rows[0].status, "cancelled");
+  assert.equal((await db.query("select status from public.course_pix_payments where id=$1", [p.id])).rows[0].status, "estornado");
+});

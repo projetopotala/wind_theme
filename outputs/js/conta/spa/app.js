@@ -547,7 +547,8 @@ export async function montarMeuPotala({ documento = document, janela = window } 
       const pedidoId = pagarCurso.getAttribute("data-pedido") || "";
       const aviso = pagarCurso.querySelector("[data-form-status]");
       const campos = Object.fromEntries(new FormData(pagarCurso));
-      if (!String(campos.nome || "").trim() || !String(campos.documento || "").trim()) { aviso.textContent = "Informe o nome completo e o CPF ou CNPJ."; return; }
+      const recuperar = pagarCurso.getAttribute("data-recuperar") === "true";
+      if (!recuperar && (!String(campos.nome || "").trim() || !String(campos.documento || "").trim())) { aviso.textContent = "Informe o nome completo e o CPF ou CNPJ."; return; }
       if (!globalThis.crypto?.randomUUID) { aviso.textContent = "Seu navegador não oferece a proteção necessária para pagar agora."; return; }
       if (!chavesPix.has(`curso:${pedidoId}`)) chavesPix.set(`curso:${pedidoId}`, globalThis.crypto.randomUUID());
       agir(pagarCurso.querySelector("[type='submit']"), async () => {

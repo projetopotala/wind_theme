@@ -1,5 +1,5 @@
 -- PIX-COURSE-01: cobranca Pix dinamica de cursos, separada dos recebimentos manuais.
--- Nasce fechada: course_pix_enabled=false e nenhuma oferta autorizada.
+-- Nasce fechada: nenhuma oferta autorizada, e o modo piloto exclusivo bloqueia cursos.
 begin;
 
 do $$ begin
@@ -38,11 +38,17 @@ create table public.course_pix_payments (
   received_at timestamptz,
   refunded_at timestamptz,
   last_event_at timestamptz,
+  reconcile_attempts integer not null default 0,
+  next_reconcile_at timestamptz not null default now(),
+  reconcile_issue text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 create unique index course_pix_one_open on public.course_pix_payments(request_id)
   where status in ('criando','aguardando_pagamento','em_processamento','confirmado','recebido','vencido','em_contestacao','divergente');
+-- Uma cobranca efetivamente identificada no Asaas consome o pedido, mesmo apos vencimento ou estorno.
+create unique index course_pix_one_provider_per_request on public.course_pix_payments(request_id)
+  where provider_payment_id is not null;
 
 create table public.course_pix_events (
   id bigint generated always as identity primary key,
@@ -81,6 +87,7 @@ create trigger course_pix_guard before update on public.course_pix_payments for 
 
 create function public.course_pix_allowed(p_offering text) returns boolean language sql stable security definer set search_path='' as $$
   select public.pay_charges_enabled()
+    and not public.pay_pilot_only()
     and coalesce((select enabled from public.course_pix_policies where offering_id=p_offering),false)
 $$;
 
@@ -90,6 +97,8 @@ begin
     select 1 from public.course_enrollment_requests r
     where r.id=new.request_id and r.user_id=new.user_id and r.offering_id=new.offering_id
       and r.status='aguardando_pagamento' and r.price_cents=new.amount_cents and r.price_cents>0
+  ) or not exists (
+    select 1 from jsonb_array_elements(public.list_public_courses()) c where c->>'id'=new.offering_id
   ) then raise exception 'Cobranca de curso ainda nao autorizada.' using errcode='PT503'; end if;
   return new;
 end $$;
@@ -99,7 +108,8 @@ create trigger course_pix_insert_guard before insert on public.course_pix_paymen
 create function public.course_pix_json(p public.course_pix_payments,p_replayed boolean) returns jsonb
 language sql stable security definer set search_path='' as $$
   select jsonb_build_object('id',p.id,'status',p.status,'external_reference',p.external_reference,
-    'amount_cents',p.amount_cents,'course_title',coalesce(d.document->>'title',o.document->>'title','Curso'),
+    'amount_cents',p.amount_cents,'service_title',coalesce(d.document->>'title',o.document->>'title','Curso'),
+    'hold_expires_at',null,
     'due_date',p.due_date,'provider_payment_id',p.provider_payment_id,'pix_ready',p.pix_copy_paste is not null,
     'replayed',p_replayed)
   from public.op_records o left join public.op_records d
@@ -122,6 +132,9 @@ begin
   select * into pay from public.course_pix_payments where request_id=r.id and status in
     ('criando','aguardando_pagamento','em_processamento','confirmado','recebido','vencido','em_contestacao','divergente');
   if found then return public.course_pix_json(pay,true); end if;
+  if exists (select 1 from public.course_pix_payments where request_id=r.id and provider_payment_id is not null) then
+    raise exception 'Cobranca anterior exige revisao financeira.' using errcode='PT409';
+  end if;
   if r.status<>'aguardando_pagamento' or r.price_cents<=0 then raise exception 'Inscricao nao aguarda pagamento.' using errcode='22023'; end if;
   if not public.course_pix_allowed(r.offering_id) then raise exception 'Pix desta turma ainda nao habilitado.' using errcode='PT503'; end if;
   insert into public.course_pix_payments(id,request_id,user_id,offering_id,idempotency_key,external_reference,amount_cents,due_date)
@@ -148,6 +161,55 @@ create function public.course_pix_fail(p_id uuid,p_reason text) returns void lan
   where id=p_id and status='criando' and provider_payment_id is null
 $$;
 
+create function public.course_pix_owns_provider(p_provider text) returns boolean
+language sql stable security definer set search_path='' as $$
+  select exists (select 1 from public.course_pix_payments where provider_payment_id=p_provider)
+$$;
+
+-- O reconciliador existente usa o mesmo token, cliente Asaas e lease de PAY-12.
+-- Apenas lista e anota tentativas; nenhuma destas RPCs cria ou cancela cobrancas.
+create function public.course_pix_list_reconcilable(p_min_age_minutes integer) returns jsonb
+language sql stable security definer set search_path='' as $$
+  select coalesce(jsonb_agg(to_jsonb(q)), '[]'::jsonb) from (
+    select p.id as payment_id,p.provider_payment_id,p.external_reference,p.status,p.amount_cents,
+      p.pix_copy_paste is not null as pix_ready,
+      case when p.provider_payment_id is null then 'sem_id'
+           when p.pix_copy_paste is null and p.status in ('criando','aguardando_pagamento') then 'sem_qr'
+           else 'conferir' end as motivo
+    from public.course_pix_payments p
+    where p.created_at <= now() - make_interval(mins => greatest(0,least(coalesce(p_min_age_minutes,10),1440)))
+      and p.next_reconcile_at <= now()
+      and p.created_at > now() - interval '90 days'
+      and p.status in ('criando','aguardando_pagamento','em_processamento','confirmado','recebido','vencido','em_contestacao')
+    order by p.next_reconcile_at,p.created_at limit 50
+  ) q
+$$;
+create function public.course_pix_note_reconcile(p_id uuid,p_ok boolean,p_reason text) returns void
+language sql volatile security definer set search_path='' as $$
+  update public.course_pix_payments set
+    reconcile_attempts=case when p_ok then 0 else least(reconcile_attempts+1,12) end,
+    next_reconcile_at=now()+case when p_ok then
+      case when status in ('recebido','confirmado') then interval '6 hours' else interval '15 minutes' end
+      else make_interval(mins => least(1440,5*power(2,least(reconcile_attempts,8))::integer)) end,
+    reconcile_issue=case when p_ok then null else left(coalesce(p_reason,'falha'),100) end
+  where id=p_id
+$$;
+
+-- Cancelar uma inscricao com Pix aberto ou recebido exige tratamento financeiro explicito.
+-- O gatilho nao altera recebimentos manuais nem matriculas historicas.
+create function public.course_pix_guard_enrollment_cancel() returns trigger
+language plpgsql security definer set search_path='' as $$
+begin
+  if new.status in ('cancelada','recusada') and old.status is distinct from new.status
+     and exists (select 1 from public.course_pix_payments p where p.request_id=old.id
+       and (p.provider_payment_id is not null or p.status='criando')) then
+    raise exception 'Inscricao com Pix exige revisao financeira antes do cancelamento.' using errcode='PT409';
+  end if;
+  return new;
+end $$;
+create trigger course_pix_guard_enrollment_cancel before update of status on public.course_enrollment_requests
+  for each row execute function public.course_pix_guard_enrollment_cancel();
+
 create function public.course_pix_apply_event(p_event_id text,p_event text,p_provider text,p_external text,p_value integer,p_billing text)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare pay public.course_pix_payments; r public.course_enrollment_requests; nxt record; outc text; target text;
@@ -164,6 +226,12 @@ begin
   if not found then
     insert into public.course_pix_events(provider_event_id,provider_payment_id,event,outcome) values(p_event_id,p_provider,p_event,'sem_correspondencia');
     return jsonb_build_object('resultado','sem_correspondencia');
+  end if;
+  if pay.provider_payment_id is not null and pay.provider_payment_id <> p_provider then
+    insert into public.course_pix_events(provider_event_id,payment_id,provider_payment_id,event,outcome,from_status,to_status)
+    values(p_event_id,pay.id,p_provider,p_event,'divergencia',pay.status,pay.status);
+    update public.course_pix_payments set enrollment_outcome='revisao' where id=pay.id;
+    return jsonb_build_object('resultado','divergencia');
   end if;
   select * into nxt from public.pay_next_state(pay.status,p_event); outc:=nxt.outcome; target:=nxt.next_state;
   if (p_value is distinct from pay.amount_cents or coalesce(p_billing,'PIX')<>'PIX' or (p_external is not null and p_external<>pay.external_reference)) then
@@ -185,6 +253,13 @@ begin
       end;
     elsif target in ('estornado','em_contestacao','divergente') then
       update public.course_pix_payments set enrollment_outcome='revisao' where id=pay.id;
+      select * into r from public.course_enrollment_requests where id=pay.request_id for update;
+      if r.status='matriculada' and r.op_enrollment_id is not null then
+        perform public.course_enrollment_dematerialize(r.op_enrollment_id);
+        update public.course_enrollment_requests set status='aguardando_pagamento',updated_at=clock_timestamp() where id=r.id;
+        insert into public.course_enrollment_request_events(request_id,actor_id,actor_kind,from_status,to_status)
+        values(r.id,null,'servidor','matriculada','aguardando_pagamento');
+      end if;
     end if;
   end if;
   insert into public.course_pix_events(provider_event_id,payment_id,provider_payment_id,event,outcome,from_status,to_status)
@@ -213,12 +288,97 @@ returns jsonb language sql stable security definer set search_path='' as $$
   where r.user_id=(select auth.uid())
 $$;
 
+create function public.admin_list_course_pix() returns jsonb
+language plpgsql stable security definer set search_path='' as $$
+begin
+  if not public.course_payment_is_owner() then raise exception 'Somente o Owner consulta o Pix dos cursos.' using errcode='42501'; end if;
+  return jsonb_build_object(
+    'policies',coalesce((select jsonb_agg(jsonb_build_object(
+      'offering_id',o.id,'title',coalesce(o.document->>'title',d.document->>'title'),
+      'published',coalesce((o.document->>'published')::boolean,false),
+      'price_cents',case when (o.document->>'price_cents') ~ '^[0-9]{1,9}$' then (o.document->>'price_cents')::integer
+        when (d.document->>'price_cents') ~ '^[0-9]{1,9}$' then (d.document->>'price_cents')::integer end,
+      'enabled',coalesce(pol.enabled,false)) order by o.id)
+      from public.op_records o join public.op_records d on d.collection='activity_definitions' and d.id=o.document->>'definition_id'
+      left join public.course_pix_policies pol on pol.offering_id=o.id
+      where o.collection='activity_offerings' and d.document->>'kind' in ('course','workshop','lecture','event','cultural')), '[]'::jsonb),
+    'payments',coalesce((select jsonb_agg(jsonb_build_object(
+      'id',p.id,'request_id',p.request_id,'provider_payment_id',p.provider_payment_id,
+      'course',coalesce(d.document->>'title',o.document->>'title','Curso'),
+      'student',left(coalesce(nullif(btrim(u.raw_user_meta_data->>'full_name'),''),'Aluno'),120),
+      'amount_cents',p.amount_cents,'status',p.status,'enrollment_outcome',p.enrollment_outcome,
+      'reconcile_issue',p.reconcile_issue,'created_at',p.created_at,'updated_at',p.updated_at)
+      order by p.created_at desc)
+      from (select * from public.course_pix_payments order by created_at desc limit 100) p
+      join auth.users u on u.id=p.user_id
+      left join public.op_records o on o.collection='activity_offerings' and o.id=p.offering_id
+      left join public.op_records d on d.collection='activity_definitions' and d.id=o.document->>'definition_id'), '[]'::jsonb));
+end $$;
+
+create function public.admin_list_course_pix_events(p_payment_id uuid) returns jsonb
+language plpgsql stable security definer set search_path='' as $$
+begin
+  if not public.course_payment_is_owner() then raise exception 'Somente o Owner consulta o historico financeiro.' using errcode='42501'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('event',e.event,'outcome',e.outcome,
+    'from_status',e.from_status,'to_status',e.to_status,'received_at',e.received_at) order by e.received_at)
+    from public.course_pix_events e where e.payment_id=p_payment_id), '[]'::jsonb);
+end $$;
+
+create function public.admin_set_course_pix_policy(p_offering_id text,p_enabled boolean) returns jsonb
+language plpgsql volatile security definer set search_path='' as $$
+declare v_actor uuid:=(select auth.uid()); v_before public.course_pix_policies; v_after public.course_pix_policies;
+  v_offer public.op_records; v_audit_id text:=gen_random_uuid()::text;
+begin
+  if not public.course_payment_is_owner() then raise exception 'Somente o Owner altera o Pix dos cursos.' using errcode='42501'; end if;
+  if nullif(btrim(p_offering_id),'') is null or p_enabled is null then raise exception 'Politica invalida.' using errcode='22023'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('course-pix-policy:'||btrim(p_offering_id),0));
+  select * into v_offer from public.op_records where collection='activity_offerings' and id=btrim(p_offering_id);
+  if not found then raise exception 'Turma inexistente.' using errcode='P0002'; end if;
+  if not exists (select 1 from public.op_records d where d.collection='activity_definitions'
+      and d.id=v_offer.document->>'definition_id'
+      and d.document->>'kind' in ('course','workshop','lecture','event','cultural')) then
+    raise exception 'Oferta nao e de curso.' using errcode='22023';
+  end if;
+  if p_enabled and not exists(select 1 from jsonb_array_elements(public.list_public_courses()) c
+      where c->>'id'=v_offer.id and (c->>'price_cents') ~ '^[1-9][0-9]{0,8}$') then
+    raise exception 'A turma precisa estar publicada, aberta e com preco positivo.' using errcode='22023';
+  end if;
+  if v_offer.document->>'title' ~* '(teste|demo|demonstra)'
+     or exists(select 1 from public.op_records d where d.collection='activity_definitions'
+       and d.id=v_offer.document->>'definition_id' and d.document->>'title' ~* '(teste|demo|demonstra)') then
+    raise exception 'Turma de teste nao pode habilitar Pix.' using errcode='22023';
+  end if;
+  select * into v_before from public.course_pix_policies where offering_id=v_offer.id for update;
+  insert into public.course_pix_policies(offering_id,enabled,updated_by)
+    values(v_offer.id,p_enabled,v_actor)
+    on conflict(offering_id) do update set enabled=excluded.enabled,updated_by=excluded.updated_by,updated_at=now()
+    returning * into v_after;
+  if v_before is null or v_before.enabled is distinct from v_after.enabled then
+    insert into public.op_records(collection,id,document,updated_at) values('audit_events',v_audit_id,
+      jsonb_build_object('id',v_audit_id,'actor','Owner','actor_id',v_actor,'at',to_char(clock_timestamp() at time zone 'utc','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+        'action',case when p_enabled then 'course_pix.enabled' else 'course_pix.disabled' end,'reason','Central Financeira',
+        'changes',jsonb_build_array(jsonb_build_object('table','course_pix_policies','id',v_offer.id,
+          'before',case when v_before is null then null else to_jsonb(v_before)-'updated_by' end,
+          'after',to_jsonb(v_after)-'updated_by'))),clock_timestamp());
+  end if;
+  return jsonb_build_object('offering_id',v_after.offering_id,'enabled',v_after.enabled);
+end $$;
+
+revoke all on function public.admin_list_course_pix(),public.admin_list_course_pix_events(uuid),
+ public.admin_set_course_pix_policy(text,boolean) from public,anon,authenticated;
+grant execute on function public.admin_list_course_pix(),public.admin_list_course_pix_events(uuid),
+ public.admin_set_course_pix_policy(text,boolean) to authenticated;
+
 revoke all on function public.course_pix_allowed(text),public.course_pix_json(public.course_pix_payments,boolean),
  public.course_pix_insert_guard(),
+ public.course_pix_owns_provider(text),public.course_pix_guard_enrollment_cancel(),
+ public.course_pix_list_reconcilable(integer),public.course_pix_note_reconcile(uuid,boolean,text),
  public.course_pix_prepare(uuid,uuid,uuid),public.course_pix_register(uuid,text,text,timestamptz),
  public.course_pix_fail(uuid,text),public.course_pix_apply_event(text,text,text,text,integer,text) from public,anon,authenticated;
 grant execute on function public.course_pix_prepare(uuid,uuid,uuid),public.course_pix_register(uuid,text,text,timestamptz),
- public.course_pix_fail(uuid,text),public.course_pix_apply_event(text,text,text,text,integer,text) to service_role;
+ public.course_pix_fail(uuid,text),public.course_pix_owns_provider(text),
+ public.course_pix_list_reconcilable(integer),public.course_pix_note_reconcile(uuid,boolean,text),
+ public.course_pix_apply_event(text,text,text,text,integer,text) to service_role;
 grant select,insert,update on public.course_pix_payments to service_role;
 grant select,insert on public.course_pix_events to service_role;
 

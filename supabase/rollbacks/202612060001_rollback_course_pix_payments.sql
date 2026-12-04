@@ -4,9 +4,17 @@ do $$ begin
     raise exception 'rollback bloqueado: existem cobrancas Pix de cursos que exigem preservacao';
   end if;
 end $$;
+drop function if exists public.admin_set_course_pix_policy(text,boolean);
+drop function if exists public.admin_list_course_pix_events(uuid);
+drop function if exists public.admin_list_course_pix();
+drop trigger if exists course_pix_guard_enrollment_cancel on public.course_enrollment_requests;
+drop function if exists public.course_pix_guard_enrollment_cancel();
 drop function if exists public.my_course_enrollment_requests();
 drop function if exists public.course_pix_apply_event(text,text,text,text,integer,text);
 drop function if exists public.course_pix_fail(uuid,text);
+drop function if exists public.course_pix_note_reconcile(uuid,boolean,text);
+drop function if exists public.course_pix_list_reconcilable(integer);
+drop function if exists public.course_pix_owns_provider(text);
 drop function if exists public.course_pix_register(uuid,text,text,timestamptz);
 drop function if exists public.course_pix_prepare(uuid,uuid,uuid);
 drop function if exists public.course_pix_json(public.course_pix_payments,boolean);

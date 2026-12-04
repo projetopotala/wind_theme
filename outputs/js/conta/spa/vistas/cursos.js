@@ -103,18 +103,24 @@ export function pedidosDeInscricao(pedidos = []) {
       const [rotulo, nota] = SITUACAO_DO_PEDIDO[p.status];
       const pode = ["solicitada", "aguardando_pagamento"].includes(p.status);
       const pix = p.pix && typeof p.pix === "object" ? p.pix : null;
-      const copia = typeof pix?.pix_copy_paste === "string" ? pix.pix_copy_paste : "";
+      const expirou = pix?.pix_expires_at && new Date(pix.pix_expires_at).getTime() <= Date.now();
+      const cobrancaAberta = pix && ["criando", "aguardando_pagamento", "em_processamento"].includes(pix.status) && !expirou;
+      const copia = cobrancaAberta && typeof pix.pix_copy_paste === "string" ? pix.pix_copy_paste : "";
       const qr = copia ? imagemQrDoCopiaECola(copia) : null;
-      const podePagar = p.status === "aguardando_pagamento" && p.pix_enabled === true && !["recebido", "estornado", "divergente"].includes(pix?.status);
+      const podePagar = p.status === "aguardando_pagamento" && p.pix_enabled === true && !pix;
+      const podeRecuperar = p.status === "aguardando_pagamento" && pix && !copia && !expirou
+        && ["criando", "aguardando_pagamento", "em_processamento"].includes(pix.status);
       return `<li class="mp-cartao mp-cartao-curso" data-inscricao-curso="${esc(p.id)}">
         <div class="mp-cartao-corpo">
           <p class="mp-status" data-status="${esc(p.status)}">${esc(rotulo)}</p>
           <h3 class="mp-cartao-titulo">${esc(p.course_title || "Curso")}</h3>
           <p class="mp-cartao-detalhe">${esc([p.mode === "online" ? "Online" : "Presencial", reais(p.price_cents)].filter(Boolean).join(" · "))}</p>
           ${nota ? `<p class="mp-cartao-detalhe">${esc(nota)}</p>` : ""}
-          ${pix ? `<section class="mp-pagamento" aria-label="Pagamento Pix do curso"><p class="mp-cartao-detalhe"><strong>Situação do Pix:</strong> ${esc(pix.status || "aguardando")}</p>${qr ? `<img class="mp-pix-qr" src="${esc(qr)}" alt="QR Code Pix da inscrição em ${esc(p.course_title || "curso")}" width="200" height="200">` : ""}${copia ? `<label>Pix Copia e Cola<textarea class="mp-pix-codigo" readonly rows="4" data-pix-codigo>${esc(copia)}</textarea></label><button class="mp-botao mp-botao-pequeno" type="button" data-acao="copiar-pix">Copiar código Pix</button>` : ""}</section>` : ""}
+          ${pix ? `<section class="mp-pagamento" aria-label="Pagamento Pix do curso"><p class="mp-cartao-detalhe"><strong>Situação do Pix:</strong> ${esc(expirou ? "Prazo encerrado — em conferência" : pix.status || "aguardando")}</p>${qr ? `<img class="mp-pix-qr" src="${esc(qr)}" alt="QR Code Pix da inscrição em ${esc(p.course_title || "curso")}" width="200" height="200">` : ""}${copia ? `<label>Pix Copia e Cola<textarea class="mp-pix-codigo" readonly rows="4" data-pix-codigo>${esc(copia)}</textarea></label><button class="mp-botao mp-botao-pequeno" type="button" data-acao="copiar-pix">Copiar código Pix</button>` : ""}${expirou ? '<p class="mp-nota">Não utilize este código. O Instituto conferirá a cobrança existente antes de qualquer nova tentativa.</p>' : ""}</section>` : ""}
           ${podePagar && !copia ? `<form class="mp-form" data-form="pagar-pix-curso" data-pedido="${esc(p.id)}"><p class="mp-nota">O nome e o documento são enviados diretamente ao Asaas e não ficam guardados no Portal.</p><label>Nome completo<input name="nome" autocomplete="name" maxlength="120" required></label><label>CPF ou CNPJ<input name="documento" inputmode="numeric" autocomplete="off" maxlength="18" required></label><p class="mp-form-status" data-form-status role="status"></p><button class="mp-botao mp-botao-pequeno" type="submit">Pagar com Pix</button></form>` : ""}
-          ${pode ? `<form class="mp-form" data-form="cancelar-inscricao-curso" data-inscricao="${esc(p.id)}"><p class="mp-form-status" data-form-status role="alert"></p><button class="mp-botao mp-botao-pequeno mp-botao-secundario" type="submit">Cancelar inscrição</button></form>` : ""}
+          ${podeRecuperar ? `<form class="mp-form" data-form="pagar-pix-curso" data-pedido="${esc(p.id)}" data-recuperar="true"><p class="mp-form-status" data-form-status role="status"></p><button class="mp-botao mp-botao-pequeno mp-botao-secundario" type="submit">Recuperar Pix existente</button></form>` : ""}
+          ${pode && !pix ? `<form class="mp-form" data-form="cancelar-inscricao-curso" data-inscricao="${esc(p.id)}"><p class="mp-form-status" data-form-status role="alert"></p><button class="mp-botao mp-botao-pequeno mp-botao-secundario" type="submit">Cancelar inscrição</button></form>` : ""}
+          ${pode && pix ? '<p class="mp-nota">Para cancelar uma inscrição com Pix, fale com o Instituto para revisão financeira.</p>' : ""}
         </div>
       </li>`;
     }).join("")}</ul>`,

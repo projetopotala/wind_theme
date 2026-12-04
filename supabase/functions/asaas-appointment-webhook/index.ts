@@ -11,7 +11,14 @@ Deno.serve((request: Request) => {
     env,
     log: (linha) => console.log(JSON.stringify(linha)),
     registrar: async (e) => {
-      const curso = e.referenciaExterna?.startsWith("course:") === true;
+      // Eventos posteriores podem omitir externalReference. O id Asaas ja vinculado decide o destino.
+      // Se a leitura de titularidade falhar, o webhook responde 503 e o Asaas tenta novamente.
+      const conhecido = e.referenciaExterna?.startsWith("course:") === true ? false
+        : await admin.rpc("course_pix_owns_provider", { p_provider: e.pagamentoId }).then((r) => {
+          if (r.error) throw new Error("falha_roteamento_curso");
+          return r.data === true;
+        });
+      const curso = e.referenciaExterna?.startsWith("course:") === true || conhecido;
       const chamada = curso
         ? admin.rpc("course_pix_apply_event", {
           p_event_id: e.eventId, p_event: e.evento, p_provider: e.pagamentoId,

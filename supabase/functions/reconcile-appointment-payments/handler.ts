@@ -44,6 +44,11 @@ export type ReconciliadorDeps = {
   // que cancela no Asaas antes de liberar. Roda na mesma execucao e sob o mesmo lease, para as duas varreduras
   // nunca disputarem o mesmo horario.
   varrerReservasSemCobranca?(): Promise<number>;
+  // Cursos usam o mesmo cliente Asaas, token e lease, sem qualquer cancelamento externo automatico.
+  listarCursosConferir?(idadeMinMinutos: number): Promise<LinhaConferir[]>;
+  registrarCursoId?(pagamentoId: string, asaasId: string, qr: { copiaECola: string; expiraEm: string } | null): Promise<{ error?: unknown }>;
+  aplicarCursoEvento?(e: EventoRecon): Promise<{ resultado?: string; error?: unknown }>;
+  anotarCurso?(pagamentoId: string, ok: boolean, motivo: string | null): Promise<void>;
 };
 
 const MAX_POR_EXECUCAO = 50;
@@ -109,7 +114,7 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
     };
 
     const asaas = criarClienteAsaas({ baseUrl: config.baseUrl, apiKey: config.apiKey, fetch: deps.fetch, log: deps.log, permitirProducao: config.ambiente === "production" });
-    const n = { asaas_autenticado: false, vinculadas: 0, qr_recuperados: 0, eventos_aplicados: 0, revisoes_abertas: 0, canceladas_no_asaas: 0, reservas_liberadas: 0, erros: 0, orfas: 0, tentativas_registradas: 0, interrompido: null as string | null, reservas_sem_cobranca_liberadas: null as number | null };
+    const n = { asaas_autenticado: false, vinculadas: 0, qr_recuperados: 0, eventos_aplicados: 0, cursos_conferidos: 0, cursos_com_falha: 0, revisoes_abertas: 0, canceladas_no_asaas: 0, reservas_liberadas: 0, erros: 0, orfas: 0, tentativas_registradas: 0, interrompido: null as string | null, reservas_sem_cobranca_liberadas: null as number | null };
     // Sucesso = o item chegou a um desfecho automatico nesta rodada. Resposta inconclusiva do Asaas, erro de RPC e
     // item mandado para revisao contam como FALHA: entram no backoff e, no teto de 24 h, viram revisao propria.
     const anotar = async (pagamentoId: string, ok: boolean, motivo: string | null) => {
@@ -165,6 +170,50 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
         n.erros++;
         await anotar(l.payment_id, false, e instanceof AsaasErro ? e.tipo : "erro");
         deps.log?.({ evento: "recon_item_falhou", pagamentoId: l.payment_id, tipo: e instanceof AsaasErro ? e.tipo : "erro" });
+      }
+    }
+
+    // Cursos: somente GET por referencia/id, recuperacao do QR e aplicacao do mesmo evento do webhook.
+    // Uma falha inconclusiva nunca provoca novo POST, cancelamento ou matricula local por suposicao.
+    if (!n.interrompido && deps.listarCursosConferir && deps.registrarCursoId && deps.aplicarCursoEvento) {
+      const cursos = (await deps.listarCursosConferir(10).catch(() => { n.erros++; return [] as LinhaConferir[]; })).slice(0, MAX_POR_EXECUCAO);
+      for (const c of cursos) {
+        if (!(await aindaDono())) { n.interrompido = "lease_perdido"; break; }
+        let motivo: string | null = null;
+        try {
+          if (c.motivo === "sem_id") {
+            const achadas = await asaas.listarCobrancasPorReferencia(c.external_reference);
+            if (achadas.length !== 1) { motivo = achadas.length ? "multiplas_no_provedor" : "sem_id_no_provedor"; }
+            else {
+              const a = achadas[0];
+              if (a.valorCentavos !== c.amount_cents || a.referenciaExterna !== c.external_reference || a.billingType !== "PIX") motivo = "divergencia_financeira";
+              else {
+                const reg = await deps.registrarCursoId(c.payment_id, a.id, null);
+                if (reg.error) motivo = "registro_falhou";
+                else { c.provider_payment_id = a.id; c.motivo = "sem_qr"; n.vinculadas++; }
+              }
+            }
+          }
+          if (!motivo && c.motivo === "sem_qr" && c.provider_payment_id) {
+            const qr = await asaas.obterPixQrCode(c.provider_payment_id);
+            const reg = await deps.registrarCursoId(c.payment_id, c.provider_payment_id, { copiaECola: qr.copiaECola, expiraEm: qr.expiraEm });
+            if (reg.error) motivo = "registro_qr_falhou"; else n.qr_recuperados++;
+          } else if (!motivo && c.motivo === "conferir" && c.provider_payment_id) {
+            const a = await asaas.obterCobranca(c.provider_payment_id);
+            if (a.id !== c.provider_payment_id || a.valorCentavos !== c.amount_cents || a.referenciaExterna !== c.external_reference || a.billingType !== "PIX") motivo = "divergencia_financeira";
+            else {
+              const estado = STATUS_ASAAS_PARA_ESTADO[a.status];
+              const evento = estado ? EVENTO_DO_ESTADO[estado] : undefined;
+              if (evento && estado !== c.status) {
+                const r = await deps.aplicarCursoEvento({ eventId: `recon:course:${a.id}:${a.status}`.slice(0, 120), evento, provedorId: a.id, referenciaExterna: a.referenciaExterna, valorCentavos: a.valorCentavos, statusAsaas: a.status });
+                if (r.error) motivo = "evento_falhou"; else n.eventos_aplicados++;
+              }
+            }
+          }
+        } catch (e) { motivo = e instanceof AsaasErro ? e.tipo : "erro"; }
+        if (motivo) { n.cursos_com_falha++; n.erros++; }
+        else n.cursos_conferidos++;
+        if (deps.anotarCurso) await deps.anotarCurso(c.payment_id, !motivo, motivo).catch(() => { n.erros++; });
       }
     }
 
