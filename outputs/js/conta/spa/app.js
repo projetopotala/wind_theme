@@ -541,6 +541,23 @@ export async function montarMeuPotala({ documento = document, janela = window } 
   };
 
   const aoEnviar = (evento) => {
+    const pagarCurso = evento.target.closest?.("[data-form='pagar-pix-curso']");
+    if (pagarCurso) {
+      evento.preventDefault();
+      const pedidoId = pagarCurso.getAttribute("data-pedido") || "";
+      const aviso = pagarCurso.querySelector("[data-form-status]");
+      const campos = Object.fromEntries(new FormData(pagarCurso));
+      const recuperar = pagarCurso.getAttribute("data-recuperar") === "true";
+      if (!recuperar && (!String(campos.nome || "").trim() || !String(campos.documento || "").trim())) { aviso.textContent = "Informe o nome completo e o CPF ou CNPJ."; return; }
+      if (!globalThis.crypto?.randomUUID) { aviso.textContent = "Seu navegador não oferece a proteção necessária para pagar agora."; return; }
+      if (!chavesPix.has(`curso:${pedidoId}`)) chavesPix.set(`curso:${pedidoId}`, globalThis.crypto.randomUUID());
+      agir(pagarCurso.querySelector("[type='submit']"), async () => {
+        const resposta = await sessao.criarPagamentoCurso({ pedidoId, idempotencia: chavesPix.get(`curso:${pedidoId}`), nome: campos.nome, documento: campos.documento });
+        if (resposta?.pix) chavesPix.delete(`curso:${pedidoId}`);
+        dados = null; dono = null;
+      }, null);
+      return;
+    }
     const cancelarInscricao = evento.target.closest?.("[data-form='cancelar-inscricao-curso']");
     if (cancelarInscricao) {
       evento.preventDefault();

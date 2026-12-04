@@ -44,6 +44,7 @@ export type CriarPagamentoDeps = {
   registrar(pagamentoId: string, asaasPagamentoId: string, qr: QrSalvo | null): Promise<{ error?: unknown }>;
   falhar(pagamentoId: string, motivo: string): Promise<void>;
   log?(linha: Record<string, unknown>): void;
+  descricaoCobranca?(preparado: Preparado): string;
 };
 
 function origens(env: CriarPagamentoDeps["env"]) { return (env("PAYMENT_ALLOWED_ORIGINS") ?? "").split(",").map((x) => x.trim()).filter(Boolean); }
@@ -146,7 +147,8 @@ export function criarCriarPagamentoHandler(deps: CriarPagamentoDeps) {
         await deps.salvarClienteAsaas(usuario.id, clienteId, documento.tipo, documento.ultimos4).catch(() => deps.log?.({ evento: "pay_cliente_nao_salvo", asaasClienteId: clienteId }));
       }
       cobrancaEnviada = true; // a partir daqui o Asaas pode ter criado a cobranca
-      cobranca = await asaas.criarCobrancaPix({ clienteId, valorCentavos: data.amount_cents, vencimento: data.due_date, referenciaExterna: data.external_reference, descricao: `Atendimento - ${data.service_title}` });
+      const descricao = deps.descricaoCobranca?.(data) ?? `Atendimento - ${data.service_title}`;
+      cobranca = await asaas.criarCobrancaPix({ clienteId, valorCentavos: data.amount_cents, vencimento: data.due_date, referenciaExterna: data.external_reference, descricao });
     } catch (e) {
       if (!cobrancaEnviada) {
         await deps.falhar(data.id, "antes_da_cobranca").catch(() => undefined); // prova: o POST da cobranca nem foi enviado

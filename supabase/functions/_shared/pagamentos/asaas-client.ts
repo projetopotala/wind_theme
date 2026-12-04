@@ -20,7 +20,7 @@ export class AsaasErro extends Error {
 
 export type NovoClienteAsaas = { nome: string; cpfCnpj: string; email?: string; referenciaExterna: string };
 export type NovaCobrancaPix = { clienteId: string; valorCentavos: number; vencimento: string; referenciaExterna: string; descricao: string };
-export type CobrancaAsaas = { id: string; status: string; valorCentavos: number; referenciaExterna: string | null; vencimento: string | null; removida?: boolean };
+export type CobrancaAsaas = { id: string; status: string; valorCentavos: number; referenciaExterna: string | null; vencimento: string | null; billingType?: string; removida?: boolean };
 export type PixQrCode = { imagemBase64: string; copiaECola: string; expiraEm: string };
 
 const REAL = (c: number) => Math.round(c) / 100;
@@ -64,7 +64,8 @@ export function criarClienteAsaas(opcoes: { baseUrl: string; apiKey: string; fet
     const valor = centavos(j.value);
     const status = texto(j.status);
     if (!id || !status || !Number.isInteger(valor) || valor <= 0) throw new AsaasErro("inconclusivo", 200, correlationId);
-    return { id, status, valorCentavos: valor, referenciaExterna: texto(j.externalReference), vencimento: texto(j.dueDate), removida: j.deleted === true };
+    return { id, status, valorCentavos: valor, referenciaExterna: texto(j.externalReference), vencimento: texto(j.dueDate),
+      ...(texto(j.billingType) ? { billingType: texto(j.billingType)! } : {}), removida: j.deleted === true };
   }
 
   return {

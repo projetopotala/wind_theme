@@ -131,13 +131,38 @@ export function renderizarPiloto(candidatos = [], ocupado = false) {
     <p class="pg-aviso">Autorizar um pedido não gera cobrança e não substitui a trava financeira geral. Pagamentos permanecem bloqueados.</p></header>${corpo}</section>`;
 }
 
-export function renderizarPainel({ carregando = false, erro = "", acaoErro = "", mensagem = "", ocupado = false, visao = null, lista = [], precos = [], candidatos = [], filtro = "", aberto = "", historico = null, historicoErro = "" } = {}) {
+export function renderizarCursosPix(cursos = null, { ocupado = false, aberto = "", eventos = null, erro = "" } = {}) {
+  if (erro) return `<section class="pg-config" aria-labelledby="pg-cursos-titulo"><h4 id="pg-cursos-titulo">Pix dos cursos</h4><p class="pg-erro" role="alert">${e(erro)}</p></section>`;
+  if (!cursos) return "";
+  const politicas = Array.isArray(cursos.policies) ? cursos.policies : [];
+  const pagamentos = Array.isArray(cursos.payments) ? cursos.payments : [];
+  return `<section class="pg-config" aria-labelledby="pg-cursos-titulo"><header><h4 id="pg-cursos-titulo">Pix dos cursos</h4>
+    <p class="op-muted">Turmas pagas exigem habilitação individual e a trava financeira global. O piloto exclusivo bloqueia cobranças de cursos.</p></header>
+    <ul class="pg-config-lista">${politicas.map((p) => `<li class="pg-config-item" data-pg-course-policy="${e(p.offering_id)}">
+      <div><h5>${e(p.title || "Curso")}</h5><p class="pg-detalhe">${e(reais(p.price_cents))} · ${p.published ? "publicada" : "não publicada"} · Pix ${p.enabled ? "habilitado" : "desativado"}</p></div>
+      <button type="button" class="op-button" data-pg-course-toggle data-enabled="${p.enabled ? "true" : "false"}" ${ocupado || (!p.enabled && (!p.published || !Number.isInteger(p.price_cents) || p.price_cents <= 0)) ? "disabled" : ""}>${p.enabled ? "Desativar Pix nesta turma" : "Habilitar Pix nesta turma"}</button>
+    </li>`).join("")}</ul>
+    ${!politicas.length ? '<p class="pg-vazio">Nenhuma turma cadastrada.</p>' : ""}
+    <h5>Histórico de cobranças de cursos</h5>
+    ${!pagamentos.length ? '<p class="pg-vazio">Nenhuma cobrança de curso.</p>' : `<ul class="pg-lista">${pagamentos.map((p) => `<li class="pg-item" data-pg-course-payment="${e(p.id)}">
+      <p class="pg-situacao">${e(SITUACOES_DE_PAGAMENTO[p.status] || p.status)}</p>
+      <h5>${e(p.course || "Curso")} · ${e(reais(p.amount_cents))}</h5>
+      <p class="pg-detalhe">Aluno: ${e(p.student || "Aluno")} · matrícula: ${e(p.enrollment_outcome || "pendente")}</p>
+      <p class="pg-detalhe">Cobrança: ${e(p.provider_payment_id || "identificador Asaas em conferência")}</p>
+      ${p.reconcile_issue ? `<p class="pg-falha" role="status">Conciliação: ${e(p.reconcile_issue)}</p>` : ""}
+      <button type="button" class="op-button" data-pg-course-events="${e(p.id)}" aria-expanded="${aberto === p.id}">${aberto === p.id ? "Ocultar histórico" : "Ver histórico"}</button>
+      ${aberto === p.id ? eventos === null ? '<p role="status">Carregando histórico…</p>' : `<ol class="pg-eventos">${eventos.map((x) => `<li>${e(quando(x.received_at))} · ${e(x.event)} · ${e(x.outcome)} · ${e(x.from_status || "—")} → ${e(x.to_status || "—")}</li>`).join("")}</ol>` : ""}
+    </li>`).join("")}</ul>`}
+  </section>`;
+}
+
+export function renderizarPainel({ carregando = false, erro = "", acaoErro = "", mensagem = "", ocupado = false, visao = null, lista = [], precos = [], candidatos = [], cursos = null, cursosErro = "", cursoAberto = "", cursoEventos = null, filtro = "", aberto = "", historico = null, historicoErro = "" } = {}) {
   const topo = `<header class="pg-cabecalho"><h3 id="pg-titulo">Pagamentos por Pix</h3>
     <p class="op-muted">Acompanhe pagamentos e prepare preços e autorizações individuais. Nenhuma ação desta tela abre a trava geral ou gera cobrança.</p></header>`;
   if (carregando) return `${topo}<p class="pg-carregando" role="status">Carregando pagamentos…</p>`;
   if (erro) return `${topo}<p class="pg-erro" role="alert">${e(erro)}</p><button type="button" class="op-button" data-pg-recarregar>Tentar de novo</button>`;
   return `${topo}${acaoErro ? `<p class="pg-erro" role="alert">${e(acaoErro)}</p>` : ""}${mensagem ? `<p class="pg-sucesso" role="status">${e(mensagem)}</p>` : ""}
-    ${renderizarResumo(visao)}${renderizarPrecos(precos, ocupado)}${renderizarPiloto(candidatos, ocupado)}
+    ${renderizarResumo(visao)}${renderizarPrecos(precos, ocupado)}${renderizarPiloto(candidatos, ocupado)}${renderizarCursosPix(cursos, { ocupado, aberto: cursoAberto, eventos: cursoEventos, erro: cursosErro })}
     <section class="pg-config" aria-labelledby="pg-historico-titulo"><header><h4 id="pg-historico-titulo">Histórico de pagamentos</h4><p class="op-muted">Somente leitura; o estado financeiro muda apenas pelo servidor.</p></header>
     ${renderizarLista(lista, { filtro, aberto, historico, historicoErro })}</section><button type="button" class="op-button" data-pg-recarregar>Atualizar</button>`;
 }
@@ -145,7 +170,7 @@ export function renderizarPainel({ carregando = false, erro = "", acaoErro = "",
 /* Liga o painel a um elemento. So chama RPCs de leitura; recusa montar sem cliente. */
 export function createPagamentosPixAdmin({ root, client, confirmar = (texto) => globalThis.confirm?.(texto) === true } = {}) {
   if (!root || !client?.rpc) return null;
-  let estado = { carregando: false, ocupado: false, erro: "", acaoErro: "", mensagem: "", visao: null, lista: [], precos: [], candidatos: [], filtro: "", aberto: "", historico: null, historicoErro: "" };
+  let estado = { carregando: false, ocupado: false, erro: "", acaoErro: "", mensagem: "", visao: null, lista: [], precos: [], candidatos: [], cursos: null, cursosErro: "", cursoAberto: "", cursoEventos: null, filtro: "", aberto: "", historico: null, historicoErro: "" };
   let geracao = 0;
   let carregou = false;
   const desenhar = () => { root.innerHTML = renderizarPainel(estado); };
@@ -154,18 +179,21 @@ export function createPagamentosPixAdmin({ root, client, confirmar = (texto) => 
     const minha = ++geracao;
     estado = { ...estado, carregando: true, erro: "" }; desenhar();
     try {
-      const [v, l, p, c] = await Promise.all([
+      const [v, l, p, c, cursos] = await Promise.all([
         client.rpc("admin_pay_overview"),
         client.rpc("admin_list_appointment_payments", { p_status: estado.filtro || null, p_limit: 50 }),
         client.rpc("admin_list_appointment_service_prices"),
         client.rpc("admin_list_pay_pilot_candidates"),
+        client.rpc("admin_list_course_pix"),
       ]);
       if (v.error) throw v.error;
       if (l.error) throw l.error;
       if (p.error) throw p.error;
       if (c.error) throw c.error;
       if (minha !== geracao) return;
-      estado = { ...estado, carregando: false, ocupado: false, visao: v.data, lista: Array.isArray(l.data) ? l.data : [], precos: Array.isArray(p.data) ? p.data : [], candidatos: Array.isArray(c.data) ? c.data : [], aberto: "", historico: null, historicoErro: "" };
+      estado = { ...estado, carregando: false, ocupado: false, visao: v.data, lista: Array.isArray(l.data) ? l.data : [], precos: Array.isArray(p.data) ? p.data : [], candidatos: Array.isArray(c.data) ? c.data : [],
+        cursos: cursos.error ? null : cursos.data, cursosErro: cursos.error?.code === "PGRST202" ? "Pix dos cursos ainda não instalado." : cursos.error ? mensagemDeErro(cursos.error) : "",
+        cursoAberto: "", cursoEventos: null, aberto: "", historico: null, historicoErro: "" };
     } catch (erro) {
       if (minha !== geracao) return;
       estado = { ...estado, carregando: false, erro: mensagemDeErro(erro) };
@@ -201,8 +229,28 @@ export function createPagamentosPixAdmin({ root, client, confirmar = (texto) => 
     desenhar();
   }
 
+  async function abrirHistoricoCurso(id) {
+    if (estado.cursoAberto === id) { estado = { ...estado, cursoAberto: "", cursoEventos: null }; desenhar(); return; }
+    const minha = ++geracao;
+    estado = { ...estado, cursoAberto: id, cursoEventos: null }; desenhar();
+    const { data, error } = await client.rpc("admin_list_course_pix_events", { p_payment_id: id });
+    if (minha !== geracao) return;
+    estado = { ...estado, cursoEventos: error ? [] : Array.isArray(data) ? data : [], cursosErro: error ? mensagemDeErro(error) : "" };
+    desenhar();
+  }
+
   root.addEventListener("click", (evento) => {
     if (evento.target.closest?.("[data-pg-recarregar]")) { void carregar(); return; }
+    const cursoEventos = evento.target.closest?.("[data-pg-course-events]");
+    if (cursoEventos) { void abrirHistoricoCurso(cursoEventos.getAttribute("data-pg-course-events")); return; }
+    const cursoPolitica = evento.target.closest?.("[data-pg-course-toggle]");
+    if (cursoPolitica) {
+      const item = cursoPolitica.closest("[data-pg-course-policy]");
+      const id = item?.getAttribute("data-pg-course-policy"); const habilitado = cursoPolitica.dataset.enabled === "true";
+      if (!confirmar(`${habilitado ? "Desativar" : "Habilitar"} Pix somente nesta turma? A trava global e o modo piloto exclusivo continuam valendo.`)) return;
+      void executar(() => client.rpc("admin_set_course_pix_policy", { p_offering_id: id, p_enabled: !habilitado }),
+        habilitado ? "Pix desativado nesta turma." : "Política da turma salva; as travas gerais permanecem."); return;
+    }
     const h = evento.target.closest?.("[data-pg-historico]");
     if (h) void abrirHistorico(h.getAttribute("data-pg-historico"));
     const salvar = evento.target.closest?.("[data-pg-price-save]");
