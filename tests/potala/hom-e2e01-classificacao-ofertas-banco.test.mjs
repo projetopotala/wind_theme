@@ -47,15 +47,15 @@ async function comoOwner(sql, p = []) {
 async function tx(fn) { await db.exec("begin"); try { return await fn(); } finally { await db.exec("rollback"); } }
 
 /* Espelha producao: um atendimento com preco e uma turma de curso, cada um com sua definicao. */
-async function cenario({ turmaPublicada = true, preco = 15000, aulaFutura = true, demo = false } = {}) {
+async function cenario({ turmaPublicada = true, preco = 15000, aulaFutura = true, demo = false, vagas = 5 } = {}) {
   const titulo = demo ? "TESTE INTERNO - Turma de Demonstracao" : "Curso de Meditacao Potala";
   await db.query(`insert into public.op_records(collection,id,document) values
     ('profiles','prof',jsonb_build_object('display_name','Professora','active',true,'published',true,'roles',jsonb_build_array('professional'))),
     ('activity_definitions','def-atend',jsonb_build_object('id','def-atend','kind','appointment','title','Tironi Tech')),
     ('activity_definitions','def-curso',jsonb_build_object('id','def-curso','kind','course','title',$1::text,'summary','Curso de meditacao','published',true,'price_cents',$2::int)),
     ('activity_offerings','of-atend',jsonb_build_object('title','Tironi Tech','definition_id','def-atend','professional_id','prof','mode','online','active',true,'published',true)),
-    ('activity_offerings','of-curso',jsonb_build_object('title',$1::text,'definition_id','def-curso','professional_id','prof','mode','online','active',true,'published',$3::boolean,'capacity',5,'summary','Curso de meditacao','price_cents',$2::int))`,
-  [titulo, preco, turmaPublicada]);
+    ('activity_offerings','of-curso',jsonb_build_object('title',$1::text,'definition_id','def-curso','professional_id','prof','mode','online','active',true,'published',$3::boolean,'capacity',$4::int,'summary','Curso de meditacao','price_cents',$2::int))`,
+  [titulo, preco, turmaPublicada, vagas]);
   await db.query("insert into public.appointment_service_prices(offering_id,amount_cents,active) values ('of-atend',10000,true)");
   const quando = aulaFutura ? FUTURO : PASSADO;
   await db.query(`insert into public.op_records(collection,id,document) values
@@ -121,6 +121,95 @@ test("somente o Owner le as duas listas", () => tx(async () => {
   }
 }));
 
+/* §4.1 — a separacao tem de valer na GRAVACAO, nao so na leitura: a RPC e chamada direto, como Owner. */
+test("gravacao: oferta de CURSO nao recebe preco nem politica de atendimento, nem por chamada direta", () => tx(async () => {
+  await cenario();
+  for (const [sql, nome] of [
+    ["select public.admin_set_appointment_service_price('of-curso', 15000, true) v", "preco de atendimento"],
+    ["select public.admin_set_pay_offering_policy('of-curso', true, true) v", "politica de pre-pagamento"],
+    ["select public.admin_set_pay_offering_policy('of-curso', false, false) v", "politica desabilitada"],
+  ]) {
+    let codigo = ""; let msg = "";
+    await db.exec("savepoint g");
+    try { await comoOwner(sql); await db.exec("release savepoint g"); }
+    catch (e) { codigo = e.code; msg = String(e.message); await db.exec("rollback to savepoint g"); }
+    assert.equal(codigo, "22023", `${nome} deveria ser recusado`);
+    assert.match(msg, /de curso, n[aã]o de atendimento/i, nome);
+  }
+  /* E nada foi gravado: a tabela financeira de atendimentos nao conhece a turma. */
+  assert.equal(Number((await um("select count(*)::int n from public.appointment_service_prices where offering_id='of-curso'")).n), 0);
+  assert.equal(Number((await um("select count(*)::int n from public.pay_offering_policies where offering_id='of-curso'")).n), 0);
+}));
+
+test("gravacao: o atendimento legitimo continua aceito, com a regra anterior intacta", () => tx(async () => {
+  await cenario();
+  const p = await comoOwner("select public.admin_set_appointment_service_price('of-atend', 12345, true) v");
+  assert.equal(p.v.amount_cents, 12345);
+  const pol = await comoOwner("select public.admin_set_pay_offering_policy('of-atend', true, true) v");
+  assert.equal(pol.v.enabled, true);
+  assert.equal(pol.v.require_prepayment, true);
+  assert.equal((await um("select public.pay_offering_is_course_kind('of-atend') v")).v, false);
+  assert.equal((await um("select public.pay_offering_is_course_kind('of-curso') v")).v, true);
+  assert.equal((await um("select public.pay_offering_is_course_kind(null) v")).v, false, "id nulo nao e curso");
+  /* Oferta SEM definicao continua aceita: a guarda recusa so o que e comprovadamente curso. */
+  await db.query("insert into public.op_records(collection,id,document) values ('activity_offerings','of-solta',jsonb_build_object('title','Sem definicao','active',true,'published',true,'mode','online','professional_id','prof'))");
+  assert.equal((await um("select public.pay_offering_is_course_kind('of-solta') v")).v, false, "cadastro incompleto nao e recusado pela guarda nova");
+  const solta = await comoOwner("select public.admin_set_appointment_service_price('of-solta', 500, true) v");
+  assert.equal(solta.v.amount_cents, 500, "comportamento anterior preservado para oferta sem definicao");
+}));
+
+test("gravacao: Cliente e anon nao executam as gravacoes financeiras de atendimento", () => tx(async () => {
+  await cenario();
+  for (const papel of ["authenticated", "anon"]) {
+    for (const sql of [
+      "select public.admin_set_appointment_service_price('of-atend', 999, true)",
+      "select public.admin_set_pay_offering_policy('of-atend', true, true)",
+      "select public.pay_offering_is_course_kind('of-atend')",
+    ]) {
+      let negou = false; let codigo = "";
+      await db.exec("savepoint s");
+      try {
+        await db.exec(`set local role ${papel}`);
+        await db.query("select set_config('test.uid',$1,true)", [papel === "authenticated" ? U.cliente : ""]);
+        await db.query(sql);
+        await db.exec("reset role; release savepoint s");
+      } catch (e) { negou = true; codigo = e.code; await db.exec("rollback to savepoint s; reset role"); }
+      assert.equal(negou, true, `${papel}: ${sql}`);
+      assert.ok(["42501", "42883"].includes(codigo), `${papel}: ${sql} -> ${codigo}`);
+    }
+  }
+}));
+
+/* §4.4 — elegibilidades separadas: turma ESGOTADA ainda habilita Pix (alunos inscritos seguem pagando). */
+test("turma esgotada continua elegivel para habilitar Pix, e o motivo nunca diz 'sem vagas'", () => tx(async () => {
+  await cenario({ vagas: 1 });
+  /* Uma inscricao ocupa a unica vaga (course_seats_taken le op_records/enrollments com status active). */
+  await db.query(`insert into public.op_records(collection,id,document) values
+    ('enrollments','insc-1',jsonb_build_object('id','insc-1','offering_id','of-curso','profile_id','prof','status','active'))`);
+  assert.equal(Number((await um("select public.course_seats_taken('of-curso') n")).n), 1, "a vaga foi ocupada");
+  const r = await comoOwner("select public.admin_list_course_pix() v");
+  const p = r.v.policies.find((x) => x.offering_id === "of-curso");
+  assert.equal(p.open_in_catalog, true, "esgotada segue no catalogo");
+  assert.equal(p.eligible, true, `esgotada deve poder habilitar Pix: ${p.blocker}`);
+  assert.equal(p.blocker, null);
+  /* E o servidor concorda. */
+  const ok = await comoOwner("select public.admin_set_course_pix_policy('of-curso',true) v");
+  assert.equal(ok.v.enabled, true);
+}));
+
+test("turma habilitada pode sempre ser DESativada, qualquer que seja o estado dela", () => tx(async () => {
+  await cenario();
+  await comoOwner("select public.admin_set_course_pix_policy('of-curso',true) v");
+  /* Despublicar depois de habilitar nao pode travar o Owner na posicao ligada. */
+  await db.query("update public.op_records set document = document || '{\"published\":false}'::jsonb where id='of-curso'");
+  const r = await comoOwner("select public.admin_list_course_pix() v");
+  const p = r.v.policies.find((x) => x.offering_id === "of-curso");
+  assert.equal(p.eligible, true, "habilitada: a acao disponivel e desativar");
+  assert.equal(p.blocker, null);
+  const off = await comoOwner("select public.admin_set_course_pix_policy('of-curso',false) v");
+  assert.equal(off.v.enabled, false);
+}));
+
 test("rollback devolve os textos anteriores e nao toca dados", () => tx(async () => {
   await cenario();
   const antes = Number((await um("select count(*)::int n from public.op_records")).n);
@@ -130,4 +219,7 @@ test("rollback devolve os textos anteriores e nao toca dados", () => tx(async ()
   const c = await comoOwner("select public.admin_list_course_pix() v");
   assert.equal(c.v.policies[0].blocker, undefined, "revertido, a lista volta sem motivo");
   assert.equal(Number((await um("select count(*)::int n from public.op_records")).n), antes, "nenhum dado alterado");
+  assert.equal((await um("select to_regprocedure('public.pay_offering_is_course_kind(text)') is null v")).v, true, "o helper sai");
+  const volta = await comoOwner("select public.admin_set_appointment_service_price('of-curso', 15000, true) v");
+  assert.equal(volta.v.amount_cents, 15000, "revertido, a gravacao volta a aceitar curso (comportamento anterior)");
 }));
