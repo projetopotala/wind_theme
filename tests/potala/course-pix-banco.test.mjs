@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { montar, U } from "./cursos-inscricao-banco.test.mjs";
 
 const KEY = "aaaaaaaa-1111-4111-8111-111111111111";
+const ROLLBACK_PIX = readFileSync(new URL("../../supabase/rollbacks/202612060001_rollback_course_pix_payments.sql", import.meta.url), "utf8");
 
 async function cenario() {
   const t = await montar();
@@ -114,6 +116,34 @@ test("cancelamento de inscricao com cobranca externa exige revisao", async () =>
   assert.equal((await db.query("select status from public.course_enrollment_requests where id=$1", [req])).rows[0].status, "aguardando_pagamento");
 });
 
+test("recebimento manual legitimo permanece; tentativa Pix aberta impede registro manual", async () => {
+  const a = await cenario();
+  const versao = (await a.db.query("select updated_at from public.course_enrollment_requests where id=$1", [a.req])).rows[0].updated_at;
+  const manual = (ctx, req, v, key) => ctx.como(U.owner,
+    "select public.admin_register_manual_course_payment($1::uuid,$2::uuid,$3::timestamptz,19900,'pix',current_date,'teste controlado')",
+    [key, req, v]);
+  await manual(a, a.req, versao, "aaaaaaaa-2222-4111-8111-111111111111");
+  assert.equal((await a.db.query("select status from public.course_enrollment_requests where id=$1", [a.req])).rows[0].status, "matriculada");
+
+  const b = await cenario();
+  await b.db.query("insert into public.course_pix_policies(offering_id,enabled) values('pix-curso',true)");
+  await abrirTravaNoBancoIsolado(b.db);
+  await b.como(null, "select public.course_pix_prepare($1,$2,$3)", [U.a1, b.req, KEY], "service_role");
+  const v = (await b.db.query("select updated_at from public.course_enrollment_requests where id=$1", [b.req])).rows[0].updated_at;
+  await assert.rejects(() => manual(b, b.req, v, "aaaaaaaa-3333-4111-8111-111111111111"), /tentativa Pix/i);
+  assert.equal(Number((await b.db.query("select count(*) n from public.course_enrollment_payments")).rows[0].n), 0);
+});
+
+test("rollback preserva ate tentativa Pix criando sem identificador Asaas", async () => {
+  const { db, como, req } = await cenario();
+  await db.query("insert into public.course_pix_policies(offering_id,enabled) values('pix-curso',true)");
+  await abrirTravaNoBancoIsolado(db);
+  await como(null, "select public.course_pix_prepare($1,$2,$3)", [U.a1, req, KEY], "service_role");
+  await assert.rejects(() => db.exec(ROLLBACK_PIX), /rollback bloqueado/i);
+  await db.exec("rollback");
+  assert.equal(Number((await db.query("select count(*) n from public.course_pix_payments")).rows[0].n), 1);
+});
+
 test("estorno retira a matricula operacional e preserva o historico financeiro", async () => {
   const { db, como, req } = await cenario();
   await db.query("insert into public.course_pix_policies(offering_id,enabled) values('pix-curso',true)");
@@ -123,8 +153,26 @@ test("estorno retira a matricula operacional e preserva o historico financeiro",
   await como(null, "select public.course_pix_apply_event('evt_recebido','PAYMENT_RECEIVED','pay_test',$1,19900,'PIX')", [p.external_reference], "service_role");
   assert.equal((await db.query("select status from public.course_enrollment_requests where id=$1", [req])).rows[0].status, "matriculada");
   await como(null, "select public.course_pix_apply_event('evt_estorno','PAYMENT_REFUNDED','pay_test',$1,19900,'PIX')", [p.external_reference], "service_role");
+  await como(null, "select public.course_pix_apply_event('evt_estorno','PAYMENT_REFUNDED','pay_test',$1,19900,'PIX')", [p.external_reference], "service_role");
+  await como(null, "select public.course_pix_apply_event('evt_recebido_atrasado','PAYMENT_RECEIVED','pay_test',$1,19900,'PIX')", [p.external_reference], "service_role");
   assert.equal((await db.query("select status from public.course_enrollment_requests where id=$1", [req])).rows[0].status, "aguardando_pagamento");
   const op = await db.query("select document->>'status' status from public.op_records where collection='enrollments' and document->>'request_id'=$1", [req]);
   assert.equal(op.rows[0].status, "cancelled");
   assert.equal((await db.query("select status from public.course_pix_payments where id=$1", [p.id])).rows[0].status, "estornado");
+});
+
+test("evento Pix antigo nao retira matricula comprovadamente manual", async () => {
+  const { db, como, req } = await cenario();
+  const versao = (await db.query("select updated_at from public.course_enrollment_requests where id=$1", [req])).rows[0].updated_at;
+  await como(U.owner, "select public.admin_register_manual_course_payment($1::uuid,$2::uuid,$3::timestamptz,19900,'pix',current_date,'registro manual')",
+    ["aaaaaaaa-4444-4111-8111-111111111111", req, versao]);
+  // Representa dado historico sobreposto anterior ao bloqueio; nao e caminho publico de criacao.
+  await db.exec("alter table public.course_pix_payments disable trigger course_pix_insert_guard");
+  await db.query("insert into public.course_pix_payments(request_id,user_id,offering_id,idempotency_key,external_reference,provider_payment_id,amount_cents,due_date,status,enrollment_outcome) values($1,$2,'pix-curso',$3,'course:legacy-manual','pay_legacy',19900,current_date,'recebido','matriculada')",
+    [req, U.a1, "aaaaaaaa-5555-4111-8111-111111111111"]);
+  await db.exec("alter table public.course_pix_payments enable trigger course_pix_insert_guard");
+  await como(null, "select public.course_pix_apply_event('evt_legacy_refund','PAYMENT_REFUNDED','pay_legacy','course:legacy-manual',19900,'PIX')", [], "service_role");
+  assert.equal((await db.query("select status from public.course_enrollment_requests where id=$1", [req])).rows[0].status, "matriculada");
+  const op = await db.query("select document->>'status' status from public.op_records where collection='enrollments' and document->>'request_id'=$1", [req]);
+  assert.equal(op.rows[0].status, "active");
 });

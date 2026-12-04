@@ -1,12 +1,15 @@
 begin;
 do $$ begin
-  if exists(select 1 from public.course_pix_payments where provider_payment_id is not null or status not in ('criando','cancelado')) then
-    raise exception 'rollback bloqueado: existem cobrancas Pix de cursos que exigem preservacao';
+  if exists(select 1 from public.course_pix_payments)
+     or exists(select 1 from public.course_pix_events) then
+    raise exception 'rollback bloqueado: existem tentativas ou eventos Pix de cursos que exigem preservacao';
   end if;
 end $$;
 drop function if exists public.admin_set_course_pix_policy(text,boolean);
 drop function if exists public.admin_list_course_pix_events(uuid);
 drop function if exists public.admin_list_course_pix();
+drop trigger if exists course_pix_guard_manual_receipt on public.course_enrollment_payments;
+drop function if exists public.course_pix_guard_manual_receipt();
 drop trigger if exists course_pix_guard_enrollment_cancel on public.course_enrollment_requests;
 drop function if exists public.course_pix_guard_enrollment_cancel();
 drop function if exists public.my_course_enrollment_requests();

@@ -85,6 +85,21 @@ begin
 end $$;
 create trigger course_pix_guard before update on public.course_pix_payments for each row execute function public.course_pix_guard();
 
+-- O recebimento manual e o Pix disputam o mesmo pedido sob lock da inscricao.
+-- Uma tentativa Asaas inconclusiva nao pode ser considerada cancelada por suposicao.
+create function public.course_pix_guard_manual_receipt() returns trigger
+language plpgsql security definer set search_path='' as $$
+begin
+  perform 1 from public.course_enrollment_requests where id=new.request_id for update;
+  if exists (select 1 from public.course_pix_payments p where p.request_id=new.request_id
+      and (p.provider_payment_id is not null or p.status <> 'cancelado')) then
+    raise exception 'Existe uma tentativa Pix para esta inscricao. Concilie antes do recebimento manual.' using errcode='PT409';
+  end if;
+  return new;
+end $$;
+create trigger course_pix_guard_manual_receipt before insert on public.course_enrollment_payments
+  for each row execute function public.course_pix_guard_manual_receipt();
+
 create function public.course_pix_allowed(p_offering text) returns boolean language sql stable security definer set search_path='' as $$
   select public.pay_charges_enabled()
     and not public.pay_pilot_only()
@@ -93,6 +108,12 @@ $$;
 
 create function public.course_pix_insert_guard() returns trigger language plpgsql security definer set search_path='' as $$
 begin
+  perform 1 from public.course_enrollment_requests where id=new.request_id for update;
+  perform 1 from public.pay_runtime_settings where singleton for share;
+  perform 1 from public.course_pix_policies where offering_id=new.offering_id for share;
+  if exists(select 1 from public.course_enrollment_payments m where m.request_id=new.request_id and m.status='registrado') then
+    raise exception 'Inscricao ja possui recebimento manual.' using errcode='PT409';
+  end if;
   if not public.course_pix_allowed(new.offering_id) or not exists(
     select 1 from public.course_enrollment_requests r
     where r.id=new.request_id and r.user_id=new.user_id and r.offering_id=new.offering_id
@@ -136,6 +157,9 @@ begin
     raise exception 'Cobranca anterior exige revisao financeira.' using errcode='PT409';
   end if;
   if r.status<>'aguardando_pagamento' or r.price_cents<=0 then raise exception 'Inscricao nao aguarda pagamento.' using errcode='22023'; end if;
+  -- Mantem a decisao de flags/politica estavel ate o insert protegido terminar.
+  perform 1 from public.pay_runtime_settings where singleton for share;
+  perform 1 from public.course_pix_policies where offering_id=r.offering_id for share;
   if not public.course_pix_allowed(r.offering_id) then raise exception 'Pix desta turma ainda nao habilitado.' using errcode='PT503'; end if;
   insert into public.course_pix_payments(id,request_id,user_id,offering_id,idempotency_key,external_reference,amount_cents,due_date)
   values(novo,r.id,r.user_id,r.offering_id,p_key,'course:'||novo::text,r.price_cents,(now() at time zone 'America/Sao_Paulo')::date+1)
@@ -254,7 +278,10 @@ begin
     elsif target in ('estornado','em_contestacao','divergente') then
       update public.course_pix_payments set enrollment_outcome='revisao' where id=pay.id;
       select * into r from public.course_enrollment_requests where id=pay.request_id for update;
-      if r.status='matriculada' and r.op_enrollment_id is not null then
+      if pay.enrollment_outcome='matriculada' and r.status='matriculada' and r.op_enrollment_id is not null
+         and exists(select 1 from public.op_records e where e.collection='enrollments' and e.id=r.op_enrollment_id
+           and e.document->>'origin'='course_enrollment_request' and e.document->>'request_id'=pay.request_id::text)
+         and not exists(select 1 from public.course_enrollment_payments m where m.request_id=r.id and m.status='registrado') then
         perform public.course_enrollment_dematerialize(r.op_enrollment_id);
         update public.course_enrollment_requests set status='aguardando_pagamento',updated_at=clock_timestamp() where id=r.id;
         insert into public.course_enrollment_request_events(request_id,actor_id,actor_kind,from_status,to_status)
@@ -370,7 +397,7 @@ grant execute on function public.admin_list_course_pix(),public.admin_list_cours
  public.admin_set_course_pix_policy(text,boolean) to authenticated;
 
 revoke all on function public.course_pix_allowed(text),public.course_pix_json(public.course_pix_payments,boolean),
- public.course_pix_insert_guard(),
+ public.course_pix_insert_guard(),public.course_pix_guard_manual_receipt(),
  public.course_pix_owns_provider(text),public.course_pix_guard_enrollment_cancel(),
  public.course_pix_list_reconcilable(integer),public.course_pix_note_reconcile(uuid,boolean,text),
  public.course_pix_prepare(uuid,uuid,uuid),public.course_pix_register(uuid,text,text,timestamptz),
