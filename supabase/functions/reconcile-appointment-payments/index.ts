@@ -25,7 +25,7 @@ Deno.serve((request: Request) => {
     aplicarEvento: async (e) => {
       const r = await admin.rpc("pay_apply_webhook_event", {
         p_provider_event_id: e.eventId, p_event: e.evento, p_event_created: null, p_provider_payment_id: e.provedorId,
-        p_external_reference: e.referenciaExterna, p_value_cents: e.valorCentavos, p_original_value_cents: null, p_provider_status: e.statusAsaas, p_billing_type: "PIX",
+        p_external_reference: e.referenciaExterna, p_value_cents: e.valorCentavos, p_original_value_cents: null, p_provider_status: e.statusAsaas, p_billing_type: e.billingType ?? null,
       });
       return { resultado: (r.data as { resultado?: string } | null)?.resultado, error: r.error };
     },

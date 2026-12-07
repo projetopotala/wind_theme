@@ -12,7 +12,8 @@ import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 const DIR = new URL("../../supabase/migrations/", import.meta.url);
 const MIGRATION = new URL("202612070003_hom_prod07_elegibilidade_pagamento_recebido.sql", DIR);
 const ROLLBACK = new URL("../../supabase/rollbacks/202612070003_rollback_hom_prod07_elegibilidade_pagamento_recebido.sql", import.meta.url);
-const U = { A: "00000000-0000-0000-0000-0000000000a1", B: "00000000-0000-0000-0000-0000000000b1", OWNER: "00000000-0000-0000-0000-0000000000f1" };
+const U = { A: "00000000-0000-0000-0000-0000000000a1", B: "00000000-0000-0000-0000-0000000000b1", OWNER: "00000000-0000-0000-0000-0000000000f1",
+  PRO: "00000000-0000-0000-0000-0000000000c1", OWNER_INATIVO: "00000000-0000-0000-0000-0000000000f2" };
 const OFERTA = "hp07-oferta";
 
 async function montar() {
@@ -419,18 +420,64 @@ test("admin | cliente comum e anon nao reavaliam; Owner ativo reavalia pela port
   assert.equal((await revisoes(p.id, "reavaliacao_elegibilidade"))[0].detail.ator, U.OWNER);
 }));
 
-test("RLS | outro cliente nao le o pagamento e cliente nenhum altera colunas de elegibilidade", () => tx(async () => {
-  const ids = await semear();
+/* RLS | cada tentativa grava um valor DIFERENTE do atual; o teste so passa se a linha continuar identica depois. */
+async function prepararPapeis() {
+  await db.query("insert into auth.users(id, email) values ($1,'pro@hp07.test'),($2,'owner2@hp07.test') on conflict do nothing", [U.PRO, U.OWNER_INATIVO]);
+  await db.query("insert into public.users(id,email,name,role,active) values ($1,'pro@hp07.test','Admin nao-Owner','admin',true),($2,'owner2@hp07.test','Owner inativo','owner',false) on conflict (id) do update set role=excluded.role, active=excluded.active", [U.PRO, U.OWNER_INATIVO]);
+  await ownerAtivo();
+}
+const ALTERA = `update public.appointment_payments
+   set reservation_outcome = 'pagamento_tardio', eligibility_basis = 'reavaliado_reserva_mantida',
+       eligibility_decided_at = now() - interval '9 days', provider_event_at = now() - interval '8 days'
+ where id = $1 returning id`;
+
+test("RLS | anon, cliente A (dono), cliente B, profissional, Owner inativo e Owner ativo NAO conseguem gravar colunas de elegibilidade com valor diferente", () => tx(async () => {
+  const ids = await semear(); await prepararPapeis();
+  const p = await pagoAte("A", ids);
+  await evento(p, "PAYMENT_RECEIVED", { criado: "2026-11-25 10:00:00" });
+  const antes = await linha(p.id);
+  assert.deepEqual([antes.reservation_outcome, antes.eligibility_basis], ["elegivel", "no_prazo"], "ponto de partida precisa diferir do valor tentado");
+  for (const [rotulo, papel, uid] of [["anon", "anon", null], ["cliente A", "authenticated", U.A], ["cliente B", "authenticated", U.B],
+    ["profissional", "authenticated", U.PRO], ["Owner inativo", "authenticated", U.OWNER_INATIVO], ["Owner ativo (escrita direta)", "authenticated", U.OWNER]]) {
+    const r = await como(papel, uid, ALTERA, [p.id]);
+    assert.equal(r.ok === false || r.rows.length === 0, true, `${rotulo} conseguiu alterar a linha`);
+    assert.deepEqual(await linha(p.id), antes, `${rotulo}: a linha mudou`);
+  }
+}));
+
+test("RLS | leitura: B, profissional e anon nao enxergam o pagamento de A nem as colunas novas", () => tx(async () => {
+  const ids = await semear(); await prepararPapeis();
   const p = await pagoAte("A", ids);
   await evento(p, "PAYMENT_RECEIVED");
-  const b = await como("authenticated", U.B, "select eligibility_basis from public.appointment_payments where id=$1", [p.id]);
-  assert.equal(b.ok === false || b.rows.length === 0, true, "B nao enxerga o pagamento de A");
-  for (const u of [U.A, U.B]) {
-    const w = await como("authenticated", u, "update public.appointment_payments set reservation_outcome='elegivel', eligibility_basis='no_prazo' where id=$1", [p.id]);
-    assert.equal(w.ok === false || (await db.query("select 1 from public.appointment_payments where id=$1 and eligibility_basis is distinct from 'no_prazo'", [p.id])).rows.length === 1, true);
+  for (const [rotulo, papel, uid] of [["cliente B", "authenticated", U.B], ["profissional", "authenticated", U.PRO], ["anon", "anon", null]]) {
+    const r = await como(papel, uid, "select eligibility_basis, provider_event_at from public.appointment_payments where id=$1", [p.id]);
+    assert.equal(r.ok === false || r.rows.length === 0, true, `${rotulo} enxergou o pagamento de A`);
   }
-  const anon = await como("anon", null, "select count(*)::int n from public.appointment_payments");
-  assert.equal(anon.ok === false || anon.rows[0].n === 0, true);
+  const dono = await como("authenticated", U.A, "select id from public.appointment_payments where id=$1", [p.id]);
+  assert.equal(dono.ok === false || dono.rows.length <= 1, true);
+}));
+
+test("RLS | auditoria de reavaliacao e eventos: nenhum papel de usuario escreve; so a funcao do Owner reavalia", () => tx(async () => {
+  const ids = await semear(); await prepararPapeis();
+  const p = await tardioComHorarioMantido(ids);
+  const antes = await linha(p.id);
+  const eventosAntes = await nEventos(p.id);
+  for (const [rotulo, papel, uid] of [["anon", "anon", null], ["cliente A", "authenticated", U.A], ["cliente B", "authenticated", U.B], ["profissional", "authenticated", U.PRO], ["Owner inativo", "authenticated", U.OWNER_INATIVO]]) {
+    const f = await como(papel, uid, "select public.admin_pay_reevaluate_eligibility($1,'tentativa indevida') v", [p.id]);
+    assert.equal(f.ok, false, `${rotulo} reavaliou`); assert.equal(f.code, "42501", rotulo);
+    const ev = await como(papel, uid, "insert into public.appointment_payment_events(provider_event_id, payment_id, provider_payment_id, event, outcome) values ('forjado', $1, 'x', 'PAYMENT_RECEIVED', 'aplicado') returning id", [p.id]);
+    assert.equal(ev.ok === false || ev.rows.length === 0, true, `${rotulo} inseriu evento`);
+    const lg = await como(papel, uid, "insert into public.pay_reconciliation_log(payment_id, kind, detail) values ($1,'reavaliacao_elegibilidade','{}'::jsonb) returning id", [p.id]);
+    assert.equal(lg.ok === false || lg.rows.length === 0, true, `${rotulo} escreveu auditoria`);
+  }
+  const svcAdmin = await svc("select public.admin_pay_reevaluate_eligibility($1,'service_role nao e Owner') v", [p.id]);
+  assert.equal(svcAdmin.ok, false); assert.equal(svcAdmin.code, "42501", "service_role nao passa pela porta do Owner (auth.uid nulo)");
+  assert.deepEqual(await linha(p.id), antes);
+  assert.equal(await nEventos(p.id), eventosAntes);
+  assert.equal((await revisoes(p.id, "reavaliacao_elegibilidade")).length, 0);
+  // Somente o Owner ativo reavalia.
+  const dono = await como("authenticated", U.OWNER, "select public.admin_pay_reevaluate_eligibility($1,'Owner conferiu') v", [p.id]);
+  assert.equal(dono.ok, true, dono.message); assert.equal(dono.rows[0].v.resultado, "reavaliado");
 }));
 
 test("pay_parse_provider_time | horario de Brasilia; formato invalido ou data impossivel viram nulo", async () => {
@@ -472,4 +519,209 @@ test("rollback | restaura o texto da PAY-01, remove o novo e recusa se houver au
     await c.query("insert into public.pay_reconciliation_log(kind, detail) values ('reavaliacao_elegibilidade','{}'::jsonb)");
     await assert.rejects(c.exec(sql), /auditoria da HOM-PROD-07/);
   } finally { await c.close(); }
+});
+
+/* ---------------- HOM-PROD-07B | Limites de inicio e fim do horario ---------------- */
+// Exemplo do Owner: atendimento 20h00-20h45 (Brasilia = 23:00-23:45Z) e confirmacao financeira as 20h40.
+const INI = "2026-12-07T23:00:00Z";
+const FIM = "2026-12-07T23:45:00Z";
+const em = (hms) => `2026-12-07T${hms}Z`;
+async function moverHorario(slotId, status, inicio, fim) {
+  await db.exec("alter table public.appointment_slots disable trigger all");
+  await db.query("update public.appointment_slots set status=$2, starts_at=$3, ends_at=$4 where id=$1", [slotId, status, inicio, fim]);
+  await db.exec("alter table public.appointment_slots enable trigger all");
+}
+const avaliar = (id, agora) => um("select eligible, basis, reason from public.pay_evaluate_eligibility($1,$2)", [id, agora]);
+
+test("limites | reserva NAO confirmada (held): elegivel so ANTES do inicio; iniciada (inclusive 20h40) ou encerrada, nunca", () => tx(async () => {
+  const ids = await semear();
+  const p = await pagoAte("A", ids);
+  await evento(p, "PAYMENT_RECEIVED");
+  await moverHorario(ids.A.slot, "held", INI, FIM);
+  for (const [agora, eligivel, motivo] of [
+    [em("22:59:59"), true, null],
+    [INI, false, "horario_ja_iniciado"],
+    [em("23:00:01"), false, "horario_ja_iniciado"],
+    [em("23:40:00"), false, "horario_ja_iniciado"], // 20h40 em Brasilia
+    [em("23:44:59"), false, "horario_ja_iniciado"],
+    [FIM, false, "horario_passado"],
+    [em("23:45:01"), false, "horario_passado"],
+    [em("23:59:00"), false, "horario_passado"],
+  ]) {
+    const r = await avaliar(p.id, agora);
+    assert.deepEqual([r.eligible, r.reason], [eligivel, motivo], `held @ ${agora}`);
+  }
+}));
+
+test("limites | reserva CONFIRMADA (booked): segue elegivel durante o atendimento e deixa de ser no instante do fim", () => tx(async () => {
+  const ids = await semear();
+  const p = await pagoAte("A", ids);
+  await evento(p, "PAYMENT_RECEIVED");
+  await moverHorario(ids.A.slot, "booked", INI, FIM);
+  await expirar(p, "5 hours");
+  for (const [agora, eligivel, motivo] of [
+    [em("22:59:59"), true, null],
+    [INI, true, null],
+    [em("23:40:00"), true, null], // 20h40: confirmacao legitima em andamento
+    [em("23:44:59"), true, null],
+    [FIM, false, "horario_passado"],
+    [em("23:45:01"), false, "horario_passado"],
+  ]) {
+    const r = await avaliar(p.id, agora);
+    assert.deepEqual([r.eligible, r.reason], [eligivel, motivo], `booked @ ${agora}`);
+    if (eligivel) assert.equal(r.basis, "no_prazo", "confirmada: base no_prazo mesmo apos hold_expires_at");
+  }
+}));
+
+test("limites | webhook com atendimento em andamento: held vira pagamento_tardio; booked segue elegivel; ninguem ganha atendimento retroativo", () => tx(async () => {
+  const ids = await semear();
+  const p = await pagoAte("A", ids); const q = await pagoAte("B", ids);
+  await db.exec("alter table public.appointment_slots disable trigger all");
+  await db.query("update public.appointment_slots set starts_at = now() - interval '20 minutes', ends_at = now() + interval '25 minutes' where id = $1", [ids.A.slot]);
+  await db.query("update public.appointment_slots set status='booked', starts_at = now() - interval '21 minutes', ends_at = now() + interval '24 minutes' where id=$1", [ids.B.slot]);
+  await db.exec("alter table public.appointment_slots enable trigger all");
+  await evento(p, "PAYMENT_RECEIVED"); await evento(q, "PAYMENT_RECEIVED");
+  assert.equal((await linha(p.id)).reservation_outcome, "pagamento_tardio", "held ja iniciado");
+  assert.equal(await permite(ids.A.req), false);
+  assert.equal((await revisoes(p.id, "pago_sem_atendimento")).length, 1, "Owner enxerga a revisao");
+  assert.equal((await linha(q.id)).reservation_outcome, "elegivel", "booked em andamento");
+  assert.equal(await permite(ids.B.req), true);
+  // Nada de reservar de novo / retroagir: o horario de A continua exatamente como estava.
+  assert.deepEqual(await slotDe(ids.A.slot), { status: "held", held_by_request_id: ids.A.req });
+}));
+
+test("limites | reavaliacao nao promove pagamento cujo horario ja comecou (held) nem terminou (booked)", () => tx(async () => {
+  const ids = await semear();
+  const p = await tardioComHorarioMantido(ids);
+  const h = (min) => new Date(Date.now() + min * 60_000).toISOString();
+  await moverHorario(ids.A.slot, "held", h(-30), h(+30)); // comecou e ainda nao terminou
+  let r = await svc("select public.pay_reevaluate_eligibility($1,$2,'tentativa') v", [p.id, U.OWNER]);
+  assert.deepEqual([r.rows[0].v.resultado, r.rows[0].v.motivo], ["mantido", "horario_ja_iniciado"]);
+  await moverHorario(ids.A.slot, "booked", h(-120), h(-60)); // terminou
+  r = await svc("select public.pay_reevaluate_eligibility($1,$2,'tentativa') v", [p.id, U.OWNER]);
+  assert.deepEqual([r.rows[0].v.resultado, r.rows[0].v.motivo], ["mantido", "horario_passado"]);
+  assert.equal((await linha(p.id)).reservation_outcome, "pagamento_tardio");
+  assert.equal((await revisoes(p.id, "reavaliacao_elegibilidade")).length, 0);
+}));
+
+/* ---------------- HOM-PROD-07B | Reavaliacao x estorno/contestacao/divergencia ---------------- */
+test("estorno em andamento sobre pagamento_tardio | vai para revisao e a reavaliacao NUNCA o torna elegivel", () => tx(async () => {
+  const ids = await semear();
+  const p = await tardioComHorarioMantido(ids); // recebido + pagamento_tardio, horario ainda do pedido
+  assert.equal(await evento(p, "PAYMENT_REFUND_IN_PROGRESS"), "aplicado");
+  assert.equal((await linha(p.id)).reservation_outcome, "revisao", "tardio nao fica desprotegido");
+  const r = await svc("select public.pay_reevaluate_eligibility($1,$2,'tentando promover') v", [p.id, U.OWNER]);
+  assert.deepEqual([r.rows[0].v.resultado, r.rows[0].v.motivo], ["nao_aplicavel", "estado_revisao"]);
+  assert.equal((await linha(p.id)).reservation_outcome, "revisao");
+  assert.equal(await permite(ids.A.req), false);
+  assert.equal((await revisoes(p.id, "reavaliacao_elegibilidade")).length, 0, "nenhuma auditoria de promocao");
+}));
+
+test("estorno/contestacao ja registrados em pagamento ainda 'pagamento_tardio' (estado deixado pela regra antiga) | reavaliacao mantem e explica", () => tx(async () => {
+  for (const ev of ["PAYMENT_REFUND_IN_PROGRESS", "PAYMENT_REFUNDED", "PAYMENT_CHARGEBACK_REQUESTED", "PAYMENT_CHARGEBACK_DISPUTE"]) {
+    await db.exec("savepoint caso");
+    const ids = await semear();
+    const p = await tardioComHorarioMantido(ids);
+    await evento(p, ev);
+    // Reproduz o legado: o codigo antigo deixava o desfecho em 'pagamento_tardio' apos o estorno em andamento.
+    await db.exec("alter table public.appointment_payments disable trigger appointment_payments_review_on_change");
+    await db.query("update public.appointment_payments set status='recebido', reservation_outcome='pagamento_tardio' where id=$1", [p.id]);
+    await db.exec("alter table public.appointment_payments enable trigger appointment_payments_review_on_change");
+    const antes = await linha(p.id);
+    const r = await svc("select public.pay_reevaluate_eligibility($1,$2,'tentativa') v", [p.id, U.OWNER]);
+    assert.equal(r.ok, true, r.message);
+    assert.deepEqual([r.rows[0].v.resultado, r.rows[0].v.motivo], ["mantido", "estorno_ou_contestacao_registrado"], ev);
+    assert.deepEqual(await linha(p.id), antes, ev);
+    assert.equal(await permite(ids.A.req), false, ev);
+    assert.equal((await revisoes(p.id, "reavaliacao_elegibilidade")).length, 0, ev);
+    await db.exec("rollback to savepoint caso");
+  }
+}));
+
+test("divergencia financeira aberta em pagamento 'pagamento_tardio' | reavaliacao mantem; estados impeditivos tambem", () => tx(async () => {
+  const ids = await semear();
+  const p = await tardioComHorarioMantido(ids);
+  await svc("select public.pay_log_review($1,$2,'divergencia_financeira','{}'::jsonb)", [p.id, prov(p)]);
+  let r = await svc("select public.pay_reevaluate_eligibility($1,$2,'tentativa') v", [p.id, U.OWNER]);
+  assert.deepEqual([r.rows[0].v.resultado, r.rows[0].v.motivo], ["mantido", "revisao_financeira_aberta"]);
+  assert.equal((await linha(p.id)).reservation_outcome, "pagamento_tardio");
+  await db.exec("alter table public.appointment_payments disable trigger appointment_payments_review_on_change");
+  for (const estado of ["estornado", "em_contestacao", "divergente", "cancelado"]) {
+    await db.query("update public.appointment_payments set status=$2 where id=$1", [p.id, estado]);
+    r = await svc("select public.pay_reevaluate_eligibility($1,$2,'tentativa') v", [p.id, U.OWNER]);
+    assert.deepEqual([r.rows[0].v.resultado, r.rows[0].v.motivo], ["nao_aplicavel", "pagamento_nao_recebido"], estado);
+  }
+  await db.exec("alter table public.appointment_payments enable trigger appointment_payments_review_on_change");
+  assert.equal(await permite(ids.A.req), false);
+}));
+
+test("REFUND_DENIED depois de estorno em andamento | nao devolve a elegibilidade sozinho (exige revisao do Owner)", () => tx(async () => {
+  const ids = await semear();
+  const p = await pagoAte("A", ids);
+  await evento(p, "PAYMENT_RECEIVED");
+  await evento(p, "PAYMENT_REFUND_IN_PROGRESS");
+  await evento(p, "PAYMENT_REFUND_DENIED");
+  assert.notEqual((await linha(p.id)).reservation_outcome, "elegivel");
+  assert.equal(await permite(ids.A.req), false);
+  const r = await avaliar(p.id, new Date().toISOString());
+  assert.equal(r.eligible, false);
+}));
+
+/* ---------------- HOM-PROD-07B | Reaplicacao da migration (idempotente) ---------------- */
+async function fotografia(b) {
+  const f = (await b.query(`select p.proname, pg_get_functiondef(p.oid) d from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+    where n.nspname='public' and p.proname in ('pay_apply_webhook_event','pay_evaluate_eligibility','pay_reevaluate_eligibility','admin_pay_reevaluate_eligibility','pay_parse_provider_time') order by 1`)).rows;
+  const privs = (await b.query(`select proname, has_function_privilege('anon', oid, 'execute') a, has_function_privilege('authenticated', oid, 'execute') u, has_function_privilege('service_role', oid, 'execute') s
+    from pg_proc where pronamespace='public'::regnamespace and proname in ('pay_apply_webhook_event','pay_evaluate_eligibility','pay_reevaluate_eligibility','admin_pay_reevaluate_eligibility','pay_parse_provider_time') order by 1`)).rows;
+  const cons = (await b.query(`select conname, pg_get_constraintdef(oid) d from pg_constraint where conname in ('appointment_payments_eligibility_basis_check','pay_reconciliation_log_kind_check') order by 1`)).rows;
+  return JSON.stringify({ f, privs, cons });
+}
+
+test("reaplicacao | aplicar duas vezes e aplicar -> rollback -> aplicar de novo deixa o mesmo banco, preserva dados e privilegios", async () => {
+  const b = await montar();
+  try {
+    const sql = readFileSync(MIGRATION, "utf8");
+    const rb = readFileSync(ROLLBACK, "utf8");
+    // dados financeiros reais de teste, com auditoria de elegibilidade ja gravada nas 3 colunas
+    await b.query("update public.pay_runtime_settings set charges_enabled=true");
+    await b.query("insert into public.op_records(collection,id,document) values ('profiles','prof-A',jsonb_build_object('id','prof-A','display_name','P','active',true,'published',true,'roles',jsonb_build_array('professional'))),('activity_definitions','hp07-def',jsonb_build_object('id','hp07-def','kind','appointment','title',$1::text)),('activity_offerings',$1::text,jsonb_build_object('id',$1::text,'definition_id','hp07-def','active',true,'published',true,'professional_id','prof-A'))", [OFERTA]);
+    await b.query("insert into public.appointment_service_prices(offering_id, amount_cents, active) values ($1, 15000, true)", [OFERTA]);
+    const r = (await b.query(`insert into public.appointment_requests(idempotency_key, service, modality, requester_name, contact_type, contact, preferred_date, preferred_period, requester_user_id, offering_id)
+      values (gen_random_uuid(),'Atendimento teste','online','Cliente','email','a@hp07.test',current_date + 3,'tarde',$1,$2) returning id`, [U.A, OFERTA])).rows[0];
+    const s = (await b.query(`insert into public.appointment_slots(offering_id, professional_profile_id, starts_at, ends_at, status, held_by_request_id, created_by)
+      values ($1,'prof-A', now() + interval '3 days', now() + interval '3 days 1 hour','held',$2,$3) returning id`, [OFERTA, r.id, U.OWNER])).rows[0];
+    await b.query("update public.appointment_requests set appointment_slot_id=$1 where id=$2", [s.id, r.id]);
+    await b.query("insert into public.pay_pilot_authorizations(request_id,user_id,expires_at,enabled,created_by) values ($1,$2,now()+interval '2 hours',true,$3)", [r.id, U.A, U.OWNER]);
+    const pay = (await b.query("select public.pay_prepare_appointment_payment($1,$2,$3,30) v", [U.A, r.id, KEY(77)])).rows[0].v;
+    await b.query("select public.pay_register_provider_charge($1,$2,'000201',now() + interval '1 day')", [pay.id, `pay_${pay.id.slice(0, 8)}`]);
+    await b.query("select public.pay_apply_webhook_event('evt_r1','PAYMENT_CREATED','2026-12-07 10:00:00',$1,$2,15000,null,'X','PIX')", [`pay_${pay.id.slice(0, 8)}`, pay.external_reference]);
+    await b.query("select public.pay_apply_webhook_event('evt_r2','PAYMENT_RECEIVED','2026-12-07 10:05:00',$1,$2,15000,null,'X','PIX')", [`pay_${pay.id.slice(0, 8)}`, pay.external_reference]);
+    const dados = async () => JSON.stringify((await b.query("select status, reservation_outcome, eligibility_basis, provider_event_at, eligibility_decided_at, received_at from public.appointment_payments where id=$1", [pay.id])).rows[0]);
+    const eventos = async () => (await b.query("select count(*)::int n from public.appointment_payment_events where payment_id=$1", [pay.id])).rows[0].n;
+
+    const base = await fotografia(b); const d0 = await dados(); const e0 = await eventos();
+    assert.equal(JSON.parse(d0).eligibility_basis, "no_prazo");
+
+    await b.exec(sql); // 2a aplicacao sobre banco que ja a tem
+    assert.equal(await fotografia(b), base, "reaplicar nao muda definicoes, privilegios nem constraints");
+    assert.equal(await dados(), d0); assert.equal(await eventos(), e0);
+
+    await b.exec(rb); // rollback (sem auditoria de reavaliacao)
+    assert.equal((await b.query("select count(*)::int n from pg_proc where pronamespace='public'::regnamespace and proname in ('pay_evaluate_eligibility','pay_reevaluate_eligibility','admin_pay_reevaluate_eligibility','pay_parse_provider_time')")).rows[0].n, 0);
+    assert.equal(await dados(), d0, "rollback preserva as 3 colunas de auditoria e o desfecho financeiro");
+    assert.equal(await eventos(), e0);
+
+    await b.exec(sql); // reaplicacao controlada depois do rollback
+    assert.equal(await fotografia(b), base, "aplicar -> rollback -> aplicar volta ao mesmo estado");
+    assert.equal(await dados(), d0); assert.equal(await eventos(), e0);
+    const novo = (await b.query("select * from public.pay_evaluate_eligibility($1)", [pay.id])).rows[0];
+    assert.ok(novo, "avaliador funcional apos reaplicar");
+  } finally { await b.close(); }
+});
+
+test("migration | dependencias: unica funcao existente sobrescrita e pay_apply_webhook_event; demais objetos sao novos", () => {
+  const sql = readFileSync(MIGRATION, "utf8");
+  const criadas = [...sql.matchAll(/create or replace function public\.(\w+)/g)].map((m) => m[1]).sort();
+  assert.deepEqual(criadas, ["admin_pay_reevaluate_eligibility", "pay_apply_webhook_event", "pay_evaluate_eligibility", "pay_parse_provider_time", "pay_reevaluate_eligibility"]);
+  assert.doesNotMatch(sql, /alter table public\.(?!appointment_payments|pay_reconciliation_log)/);
 });

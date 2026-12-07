@@ -1,0 +1,277 @@
+// HOM-PROD-07 | Concorrencia REAL do banco financeiro: Postgres de verdade (embedded-postgres, sem Docker), varias conexoes
+// independentes e bloqueios por lock comprovados em pg_stat_activity. NAO faz parte do CI (depende de instalar o
+// embedded-postgres fora do repositorio). Uso: node concorrencia-real.mjs [pasta-das-migrations]
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import EmbeddedPostgres from "embedded-postgres";
+import pg from "pg";
+
+// Padrao: as migrations do proprio repositorio. Nunca conecta a banco existente: sobe um Postgres temporario em localhost
+// e o descarta ao final. Dependencias (embedded-postgres, pg) ficam FORA do package.json da raiz: veja o README.
+const MIGRATIONS = process.argv[2] ?? join(import.meta.dirname, "..", "..", "..", "supabase", "migrations");
+const DATA = mkdtempSync(join(tmpdir(), "potala-pgreal-"));
+const PORT = 54399;
+const OFERTA = "conc-oferta";
+
+const PREAMBULO = `
+  create extension if not exists pgcrypto;
+  create role anon nologin; create role authenticated nologin; create role service_role nologin;
+  create schema auth; create schema extensions; create schema storage;
+  create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz default now(), deleted_at timestamptz, raw_user_meta_data jsonb default '{}'::jsonb);
+  create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
+  create function auth.jwt() returns jsonb language sql stable as $$ select '{}'::jsonb $$;
+  create function auth.role() returns text language sql stable as $$ select 'authenticated' $$;
+  create table storage.buckets(id text primary key, name text, public boolean default false, file_size_limit bigint, allowed_mime_types text[]);
+  create table storage.objects(id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner uuid, owner_id text, metadata jsonb);
+  alter table storage.objects enable row level security;
+  create function storage.foldername(name text) returns text[] language sql immutable as $x$ select string_to_array(name, '/') $x$;
+  alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+  alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+  alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+`;
+
+const resultados = [];
+async function cenario(nome, fn) {
+  const t0 = Date.now();
+  try { await fn(); resultados.push({ nome, ok: true }); console.log(`OK    ${nome} (${Date.now() - t0} ms)`); }
+  catch (e) { resultados.push({ nome, ok: false, erro: e }); console.log(`FALHA ${nome}\n      ${String(e.message).split("\n").join("\n      ")}`); }
+}
+
+const servidor = new EmbeddedPostgres({ databaseDir: DATA, user: "postgres", password: "pw", port: PORT, persistent: false, initdbFlags: ["--encoding=UTF8", "--locale=C"] });
+await servidor.initialise();
+await servidor.start();
+await servidor.createDatabase("conc");
+const novaConexao = async () => { const c = new pg.Client({ host: "localhost", port: PORT, user: "postgres", password: "pw", database: "conc" }); await c.connect(); c.pid = (await c.query("select pg_backend_pid() p")).rows[0].p; return c; };
+const admin = await novaConexao();
+console.log("Postgres:", (await admin.query("show server_version")).rows[0].server_version);
+
+try {
+  await admin.query(PREAMBULO);
+  const arquivos = readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort();
+  for (const a of arquivos) {
+    try { await admin.query(readFileSync(join(MIGRATIONS, a), "utf8")); }
+    catch (e) { throw new Error(`migration ${a}: ${e.message}`); }
+  }
+  console.log(`Migrations aplicadas: ${arquivos.length} (ultima: ${arquivos.at(-1)})`);
+  await admin.query("grant usage on schema public, auth to anon, authenticated, service_role");
+
+  // ---------- base ----------
+  const dono = randomUUID();
+  await admin.query("insert into auth.users(id,email) values ($1,'dono@conc.test')", [dono]);
+  await admin.query("update public.pay_runtime_settings set charges_enabled = true");
+  await admin.query(`insert into public.op_records(collection,id,document) values
+    ('profiles','prof-A',jsonb_build_object('id','prof-A','display_name','Profissional','active',true,'published',true,'roles',jsonb_build_array('professional'))),
+    ('activity_definitions','conc-def',jsonb_build_object('id','conc-def','kind','appointment','title',$1::text)),
+    ('activity_offerings',$1::text,jsonb_build_object('id',$1::text,'definition_id','conc-def','active',true,'published',true,'professional_id','prof-A'))`, [OFERTA]);
+  await admin.query("insert into public.appointment_service_prices(offering_id, amount_cents, active) values ($1, 15000, true)", [OFERTA]);
+
+  let seq = 0;
+  const KEY = () => `00000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`;
+  const prov = (p) => `pay_${p.id.slice(0, 8)}`;
+  async function novoPedido() {
+    const uid = randomUUID(); const n = ++seq;
+    await admin.query("insert into auth.users(id,email) values ($1,$2)", [uid, `c${n}@conc.test`]);
+    const r = await admin.query(`insert into public.appointment_requests(idempotency_key, service, modality, requester_name, contact_type, contact, preferred_date, preferred_period, requester_user_id, offering_id)
+      values (gen_random_uuid(),'Atendimento teste','online',$1,'email',$2,current_date + 3,'tarde',$3,$4) returning id`, [`Cliente ${n}`, `c${n}@conc.test`, uid, OFERTA]);
+    const s = await admin.query(`insert into public.appointment_slots(offering_id, professional_profile_id, starts_at, ends_at, status, held_by_request_id, created_by)
+      values ($1,'prof-A', now() + interval '3 days' + $2::int * interval '2 hours', now() + interval '3 days 1 hour' + $2::int * interval '2 hours','held',$3,$4) returning id`, [OFERTA, n, r.rows[0].id, dono]);
+    await admin.query("update public.appointment_requests set appointment_slot_id=$1 where id=$2", [s.rows[0].id, r.rows[0].id]);
+    await admin.query("insert into public.pay_pilot_authorizations(request_id,user_id,expires_at,enabled,created_by) values ($1,$2,now()+interval '2 hours',true,$3)", [r.rows[0].id, uid, dono]);
+    return { uid, req: r.rows[0].id, slot: s.rows[0].id };
+  }
+  async function terceiro() { // pedido de outro cliente, SEM horario proprio (o horario sera "trocado" para ele)
+    const o = await novoPedido();
+    await admin.query("update public.appointment_requests set appointment_slot_id=null where id=$1", [o.req]);
+    await admin.query("delete from public.appointment_slots where id=$1", [o.slot]);
+    return o;
+  }
+  async function cobranca(ped, { registrar = true } = {}) {
+    const p = (await admin.query("select public.pay_prepare_appointment_payment($1,$2,$3,30) v", [ped.uid, ped.req, KEY()])).rows[0].v;
+    if (registrar) { await admin.query("select public.pay_register_provider_charge($1,$2,'000201',now() + interval '1 day')", [p.id, prov(p)]); await ev(admin, p, "PAYMENT_CREATED"); }
+    return p;
+  }
+  let nEv = 0;
+  const ev = async (c, p, evento, { valor = 15000 } = {}) => (await c.query("select public.pay_apply_webhook_event($1,$2,'2026-12-07 10:00:00',$3,$4,$5,null,'X','PIX') v", [`evt_${++nEv}_${randomUUID().slice(0, 6)}`, evento, prov(p), p.external_reference, valor])).rows[0].v.resultado;
+  const expirar = (p) => admin.query("update public.appointment_payments set hold_expires_at = now() - interval '1 minute' where id=$1", [p.id]);
+  const estado = async (p) => (await admin.query("select status, reservation_outcome outcome, eligibility_basis basis from public.appointment_payments where id=$1", [p.id])).rows[0];
+  const slotDe = async (ped) => (await admin.query("select status, held_by_request_id h from public.appointment_slots where id=$1", [ped.slot])).rows[0];
+  const reqStatus = async (ped) => (await admin.query("select status from public.appointment_requests where id=$1", [ped.req])).rows[0].status;
+  async function legadoTardio(p) { // reproduz o estado deixado pela regra antiga: recebido + pagamento_tardio com o horario ainda do pedido
+    await admin.query("begin"); await admin.query("set local session_replication_role = replica");
+    await admin.query("update public.appointment_payments set reservation_outcome='pagamento_tardio', eligibility_basis=null where id=$1", [p.id]);
+    await admin.query("commit");
+    await admin.query("select public.pay_log_review($1,$2,'pago_sem_atendimento','{}'::jsonb)", [p.id, prov(p)]);
+  }
+  async function aguardarBloqueio(c, ms = 8000) {
+    const fim = Date.now() + ms;
+    while (Date.now() < fim) {
+      const r = await admin.query("select wait_event_type t from pg_stat_activity where pid=$1", [c.pid]);
+      if (r.rows[0]?.t === "Lock") return;
+      await new Promise((ok) => setTimeout(ok, 25));
+    }
+    throw new Error("a segunda transacao NAO bloqueou em lock (concorrencia nao exercitada)");
+  }
+  // Roda "A abre transacao e segura os locks; B tenta; B precisa ficar BLOQUEADA; A confirma; B termina". Devolve os dois resultados.
+  async function emOrdem(fnA, fnB) {
+    const A = await novaConexao(); const B = await novaConexao();
+    try {
+      await A.query("begin");
+      const ra = await fnA(A);
+      const pb = fnB(B).then((v) => ({ v }), (e) => ({ e }));
+      await aguardarBloqueio(B);
+      await A.query("commit");
+      const rb = await pb;
+      if (rb.e) throw rb.e;
+      return { a: ra, b: rb.v };
+    } finally { await A.query("rollback").catch(() => {}); await A.end(); await B.end(); }
+  }
+  const release = (c, p) => c.query("select public.pay_release_expired_hold($1, now()) v", [p.id]).then((r) => r.rows[0].v);
+  const reavaliar = (c, p) => c.query("select public.pay_reevaluate_eligibility($1,$2,'conc') v", [p.id, dono]).then((r) => r.rows[0].v);
+
+  // ---------- cenarios ----------
+  await cenario("webhook RECEIVED segura locks x liberacao do irmao cancelado: a liberacao ESPERA e nao solta o horario", async () => {
+    const ped = await novoPedido();
+    const velha = await cobranca(ped, { registrar: false });
+    await admin.query("select public.pay_fail_creation($1,'cliente_sem_documento')", [velha.id]);
+    const viva = await cobranca(ped);
+    await expirar(velha); await expirar(viva);
+    const { a, b } = await emOrdem((A) => ev(A, viva, "PAYMENT_RECEIVED"), (B) => release(B, velha));
+    assert.equal(a, "aplicado"); assert.equal(b, "outra_cobranca_aberta");
+    assert.deepEqual(await estado(viva), { status: "recebido", outcome: "elegivel", basis: "apos_prazo_reserva_mantida" });
+    assert.equal((await slotDe(ped)).h, ped.req); assert.equal(await reqStatus(ped), "recebida");
+  });
+
+  await cenario("liberacao segura locks x webhook RECEIVED chega durante: o webhook ESPERA e depois e honrado (horario ainda do pedido)", async () => {
+    const ped = await novoPedido();
+    const velha = await cobranca(ped, { registrar: false });
+    await admin.query("select public.pay_fail_creation($1,'cliente_sem_documento')", [velha.id]);
+    const viva = await cobranca(ped);
+    await expirar(velha); await expirar(viva);
+    const { a, b } = await emOrdem((A) => release(A, velha), (B) => ev(B, viva, "PAYMENT_RECEIVED"));
+    assert.equal(a, "outra_cobranca_aberta"); assert.equal(b, "aplicado");
+    assert.deepEqual(await estado(viva), { status: "recebido", outcome: "elegivel", basis: "apos_prazo_reserva_mantida" });
+    assert.equal((await slotDe(ped)).h, ped.req);
+  });
+
+  await cenario("cancelamento (DELETED) segura locks x RECEIVED: o recebimento ESPERA e vira divergencia, nunca some", async () => {
+    const ped = await novoPedido(); const p = await cobranca(ped); await expirar(p);
+    const { a, b } = await emOrdem((A) => ev(A, p, "PAYMENT_DELETED"), (B) => ev(B, p, "PAYMENT_RECEIVED"));
+    assert.equal(a, "aplicado"); assert.equal(b, "divergencia");
+    assert.deepEqual(await estado(p), { status: "divergente", outcome: "pendente", basis: null });
+    const rev = await admin.query("select count(*)::int n from public.pay_reconciliation_log where payment_id=$1 and kind='divergencia_financeira' and resolved_at is null", [p.id]);
+    assert.equal(rev.rows[0].n, 1);
+  });
+
+  await cenario("RECEIVED segura locks x DELETED: o cancelamento ESPERA e nao desfaz o pagamento recebido nem libera o horario", async () => {
+    const ped = await novoPedido(); const p = await cobranca(ped); await expirar(p);
+    const { a, b } = await emOrdem((A) => ev(A, p, "PAYMENT_RECEIVED"), (B) => ev(B, p, "PAYMENT_DELETED"));
+    assert.equal(a, "aplicado");
+    // DELETED depois de RECEIVED e anomalia do provedor: a regra existente (PAY-01) manda para divergente + revisao aberta.
+    const e = await estado(p);
+    assert.equal(e.status, "divergente", `estado apos DELETED tardio: ${JSON.stringify(e)} (retorno ${b})`);
+    assert.notEqual(e.outcome, "elegivel", "nunca elegivel depois de divergencia");
+    assert.equal((await admin.query("select public.pay_payment_allows_confirmation($1) v", [ped.req])).rows[0].v, false);
+    assert.equal(await release(admin, p), "cobranca_nao_cancelada", "divergente nao libera horario");
+    assert.equal((await slotDe(ped)).h, ped.req, "horario continua reservado ao cliente");
+    assert.equal((await admin.query("select count(*)::int n from public.pay_reconciliation_log where payment_id=$1 and resolved_at is null", [p.id])).rows[0].n >= 1, true, "revisao financeira aberta");
+  });
+
+  await cenario("reavaliacao segura locks x ESTORNO em andamento: o estorno ESPERA e derruba para revisao (nunca fica elegivel)", async () => {
+    const ped = await novoPedido(); const p = await cobranca(ped); await expirar(p);
+    await ev(admin, p, "PAYMENT_RECEIVED"); await legadoTardio(p);
+    const { a, b } = await emOrdem((A) => reavaliar(A, p), (B) => ev(B, p, "PAYMENT_REFUND_IN_PROGRESS"));
+    assert.equal(a.resultado, "reavaliado"); assert.equal(b, "aplicado");
+    assert.equal((await estado(p)).outcome, "revisao");
+    assert.equal((await admin.query("select public.pay_payment_allows_confirmation($1) v", [ped.req])).rows[0].v, false);
+  });
+
+  await cenario("ESTORNO em andamento segura locks x reavaliacao: a reavaliacao ESPERA e nao promove", async () => {
+    const ped = await novoPedido(); const p = await cobranca(ped); await expirar(p);
+    await ev(admin, p, "PAYMENT_RECEIVED"); await legadoTardio(p);
+    const { a, b } = await emOrdem((A) => ev(A, p, "PAYMENT_REFUND_IN_PROGRESS"), (B) => reavaliar(B, p));
+    assert.equal(a, "aplicado"); assert.equal(b.resultado, "nao_aplicavel");
+    assert.equal((await estado(p)).outcome, "revisao");
+  });
+
+  await cenario("troca de reserva (trava a solicitacao) x RECEIVED: o recebimento ESPERA e ve o horario de OUTRO pedido => pagamento_tardio", async () => {
+    const ped = await novoPedido(); const outro = await terceiro(); const p = await cobranca(ped); await expirar(p);
+    const { b } = await emOrdem(async (A) => {
+      await A.query("select 1 from public.appointment_requests where id=$1 for update", [ped.req]);
+      await A.query("update public.appointment_slots set held_by_request_id=$1 where id=$2", [outro.req, ped.slot]);
+      return "trocado";
+    }, (B) => ev(B, p, "PAYMENT_RECEIVED"));
+    assert.equal(b, "aplicado");
+    assert.deepEqual(await estado(p), { status: "recebido", outcome: "pagamento_tardio", basis: null });
+    assert.equal((await slotDe(ped)).h, outro.req, "horario do terceiro intocado");
+  });
+
+  await cenario("RECEIVED segura a solicitacao x troca de reserva: a troca ESPERA e o pagamento ja nasceu elegivel", async () => {
+    const ped = await novoPedido(); const outro = await terceiro(); const p = await cobranca(ped); await expirar(p);
+    const { a } = await emOrdem((A) => ev(A, p, "PAYMENT_RECEIVED"), async (B) => {
+      await B.query("begin"); await B.query("select 1 from public.appointment_requests where id=$1 for update", [ped.req]);
+      await B.query("update public.appointment_slots set held_by_request_id=$1 where id=$2", [outro.req, ped.slot]); await B.query("commit"); return "trocado";
+    });
+    assert.equal(a, "aplicado");
+    assert.equal((await estado(p)).outcome, "elegivel");
+  });
+
+  await cenario("mesmo evento entregue por 8 conexoes ao mesmo tempo: exatamente 1 'aplicado', 7 'duplicado', 1 linha de evento", async () => {
+    const ped = await novoPedido(); const p = await cobranca(ped); await expirar(p);
+    const cs = await Promise.all(Array.from({ length: 8 }, novaConexao));
+    try {
+      const id = `evt_dup_${randomUUID()}`;
+      const rs = await Promise.all(cs.map((c) => c.query("select public.pay_apply_webhook_event($1,'PAYMENT_RECEIVED','2026-12-07 10:00:00',$2,$3,15000,null,'X','PIX') v", [id, prov(p), p.external_reference]).then((r) => r.rows[0].v.resultado)));
+      assert.equal(rs.filter((x) => x === "aplicado").length, 1); assert.equal(rs.filter((x) => x === "duplicado").length, 7);
+      assert.equal((await admin.query("select count(*)::int n from public.appointment_payment_events where provider_event_id=$1", [id])).rows[0].n, 1);
+    } finally { await Promise.all(cs.map((c) => c.end())); }
+  });
+
+  await cenario("lease do reconciliador: 12 execucoes simultaneas, exatamente 1 assume a rodada", async () => {
+    const cs = await Promise.all(Array.from({ length: 12 }, novaConexao));
+    try {
+      const rs = await Promise.all(cs.map((c, i) => c.query("select public.pay_reconcile_begin($1, interval '4 minutes') v", [`exec-${i}`]).then((r) => r.rows[0].v)));
+      assert.equal(rs.filter(Boolean).length, 1);
+      const dono1 = rs.findIndex(Boolean);
+      assert.equal((await cs[(dono1 + 1) % 12].query("select public.pay_reconcile_end($1) v", [`exec-${(dono1 + 1) % 12}`])).rows[0].v, false, "so o dono solta");
+      assert.equal((await cs[dono1].query("select public.pay_reconcile_end($1) v", [`exec-${dono1}`])).rows[0].v, true);
+    } finally { await Promise.all(cs.map((c) => c.end())); }
+  });
+
+  await cenario("estresse: 80 rodadas com RECEIVED, DELETED, ESTORNO, reavaliacao e liberacao em conexoes concorrentes: sem deadlock e com invariantes", async () => {
+    const cs = await Promise.all(Array.from({ length: 5 }, novaConexao));
+    const embaralhar = (a) => a.map((x) => [Math.random(), x]).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+    const erros = []; const finais = {};
+    try {
+      for (let i = 0; i < 80; i++) {
+        const ped = await novoPedido(); const p = await cobranca(ped); await expirar(p);
+        if (i % 2 === 0) { await ev(admin, p, "PAYMENT_RECEIVED"); await legadoTardio(p); }
+        const todas = [
+          (c) => ev(c, p, "PAYMENT_RECEIVED"), (c) => ev(c, p, "PAYMENT_DELETED"), (c) => ev(c, p, "PAYMENT_REFUND_IN_PROGRESS"),
+          (c) => reavaliar(c, p), (c) => release(c, p), (c) => ev(c, p, "PAYMENT_RECEIVED"),
+        ];
+        const ops = embaralhar(todas).slice(0, 2 + Math.floor(Math.random() * 4)); // 2 a 5 operacoes concorrentes, combinacao aleatoria
+        const rs = await Promise.allSettled(ops.map((op, k) => op(cs[k])));
+        for (const r of rs) if (r.status === "rejected") erros.push(`${r.reason.code ?? ""} ${r.reason.message}`);
+        const e = await estado(p); const s = await slotDe(ped);
+        const refund = (await admin.query("select count(*)::int n from public.appointment_payment_events where payment_id=$1 and event='PAYMENT_REFUND_IN_PROGRESS'", [p.id])).rows[0].n;
+        const chave = `${e.status}/${e.outcome}`; finais[chave] = (finais[chave] ?? 0) + 1;
+        assert.ok(!(e.status === "cancelado" && e.outcome === "elegivel"), `cancelado e elegivel na rodada ${i}`);
+        assert.ok(e.outcome !== "elegivel" || e.status === "recebido", `elegivel sem recebido na rodada ${i}: ${chave}`);
+        assert.ok(!(refund > 0 && e.outcome === "elegivel"), `elegivel COM estorno em andamento na rodada ${i}`);
+        assert.ok(!(e.status === "recebido" && s.h !== ped.req), `pago e recebido, mas horario liberado/tomado na rodada ${i}: ${JSON.stringify(s)}`);
+      }
+      assert.deepEqual(erros, [], "erros inesperados (inclui deadlock 40P01)");
+      console.log("      estados finais:", JSON.stringify(finais));
+    } finally { await Promise.all(cs.map((c) => c.end())); }
+  });
+} finally {
+  await admin.end().catch(() => {});
+  await servidor.stop().catch(() => {});
+  rmSync(DATA, { recursive: true, force: true });
+}
+const falhas = resultados.filter((r) => !r.ok).length;
+console.log(`\n${resultados.length - falhas}/${resultados.length} cenarios OK`);
+process.exitCode = falhas ? 1 : 0;

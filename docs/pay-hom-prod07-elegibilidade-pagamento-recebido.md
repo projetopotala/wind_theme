@@ -18,8 +18,8 @@ Um pagamento `RECEIVED` é **elegível** quando, no instante do processamento, *
 - o pagamento existe, não está em revisão financeira e valor, referência externa e meio (Pix) já foram validados pela máquina de estados (divergência vira `divergente`, nunca elegível);
 - a solicitação existe e está em `recebida`, `em_contato` ou `encerrada` (não cancelada);
 - o horário existe, está `held` ou `booked`, **pertence ao mesmo pedido** (`held_by_request_id`), é da mesma oferta (pedido, horário e pagamento) e do mesmo profissional quando o pedido tem profissional definido;
-- o atendimento ainda pode ocorrer (`ends_at > agora`);
-- não há estorno, contestação ou revisão.
+- o atendimento ainda pode ocorrer: `ends_at > agora` e, **para horário ainda apenas reservado (`held`, não confirmado), também `starts_at > agora`**. Horário já `booked` (confirmado) pode seguir em andamento. Atendimento retroativo não é habilitado: horário reservado que já começou vira `pagamento_tardio` com motivo `horario_ja_iniciado`;
+- não há estorno, contestação, **reembolso em andamento** (`PAYMENT_REFUND_IN_PROGRESS`) nem revisão aberta. A reavaliação nunca promove pagamento com estorno em andamento, e o evento de reembolso em andamento sobre `pagamento_tardio` mantém o desfecho em `revisao`.
 
 A base fica gravada: `no_prazo` (horário confirmado ou dentro de `hold_expires_at`) ou `apos_prazo_reserva_mantida` (processado depois do prazo, mas o horário continua do mesmo cliente). Nesse segundo caso abre-se a revisão informativa `pago_apos_prazo_reserva_mantida` para o Owner.
 
@@ -54,20 +54,23 @@ Arquivos: `supabase/functions/reconcile-appointment-payments/handler.ts` e `inde
 
 1. **Carência de 15 min** (`CARENCIA_EXPIRACAO_MS`): só trata reserva vencida há mais que isso.
 2. **Consulta prévia obrigatória** da cobrança real antes de qualquer cancelamento.
-3. **Inconclusivo** (timeout, 5xx, 404, status desconhecido): não cancela, não libera, abre revisão `falha_cancelamento_hold` (etapa `consulta_previa`). Ausência não é prova.
+3. **Inconclusivo** (timeout, 5xx, 404, status desconhecido): não cancela, não libera, abre revisão `falha_cancelamento_hold` (etapa `consulta_previa`). Ausência não é prova. O mesmo vale depois do DELETE: HTTP 200 sozinho **não** é prova de estado financeiro; se a reconsulta falhar ou ficar inconclusiva, o horário **não** é liberado e abre-se revisão (etapa `pos_cancelamento`, motivo `consulta_posterior_inconclusiva`).
 4. **Identidade, valor e referência** divergentes: não cancela, revisão `divergencia_financeira`.
 5. **Dinheiro, análise, estorno, contestação** (recebido, confirmado, em análise, estorno, contestação): aplica o estado real pela mesma função do webhook e **para**. Nunca cancela nem libera.
 6. **Só `PENDING`/`OVERDUE` não removida** pode ser cancelada.
 7. **Pós-cancelamento:** reconsulta; se não aparece removida, aplica o estado real, abre revisão e não libera.
 8. **Já removida no Asaas:** alinha o banco (`PAYMENT_DELETED`) sem chamar DELETE.
 9. Só `GET` e `DELETE` ao Asaas, nunca `POST/PUT/PATCH`. O cron continua desligado.
+10. **Evidência do provedor preservada (passo A / `aplicar()`).** A referência da cobrança e o meio de pagamento enviados à máquina de estados são os **retornados pelo Asaas**; valores locais ou fixos não mascaram divergência. Divergência de valor no passo A deixa de ser contada como sucesso. Fluxos de cursos permanecem como estavam.
 
 **Concorrência.** Uma consulta não elimina a janela entre GET e DELETE. O que a fecha: (a) o Asaas recusa excluir cobrança paga (tratado: reconsulta, aplica estado real, revisão, não libera); (b) o banco serializa o webhook com a liberação (trava a linha do pedido) e `RECEIVED` após cancelamento vira `divergente` + revisão `divergencia_financeira`, nunca é ignorado em silêncio; (c) a liberação do horário é recusada enquanto houver outra cobrança aberta ou pagamento recebido.
 
 ## 5. Testes
 
-- `tests/potala/pay-hom-prod07-elegibilidade-banco.test.mjs` (26): no prazo; webhook atrasado; reserva vencida há horas; booked; horário liberado; horário de terceiro; atendimento cancelado; horário passado; oferta e profissional divergentes; valor, referência e meio divergentes; estorno e contestação; duplicado; reprocessamento; fora de ordem; confirmado antes de recebido; cancelamento versus pagamento; reavaliação (promove, mantém, restrições, idempotência); privilégios e Owner; RLS; parser de horário; escopo da migration; rollback executado de verdade.
-- `tests/potala/pay02-reconciliador.test.mjs`: 2 testes ajustados (modelam a consulta prévia) e 12 novos para o passo B.
+- `tests/potala/pay-hom-prod07-elegibilidade-banco.test.mjs` (**38**, eram 26; revisão final acrescentou RLS com valor diferente, limites de horário início/fim, reembolso em andamento × reavaliação, reaplicação após rollback): no prazo; webhook atrasado; reserva vencida há horas; booked; horário liberado; horário de terceiro; atendimento cancelado; horário passado; oferta e profissional divergentes; valor, referência e meio divergentes; estorno e contestação; duplicado; reprocessamento; fora de ordem; confirmado antes de recebido; cancelamento versus pagamento; reavaliação (promove, mantém, restrições, idempotência); privilégios e Owner; RLS; parser de horário; escopo da migration; rollback executado de verdade.
+- `tests/potala/pay02-reconciliador.test.mjs` (64 com o reconciliador de cursos): 2 testes ajustados (modelam a consulta prévia), 12 novos para o passo B e, na revisão final, testes de reconsulta inconclusiva após DELETE (não libera), referência/meio do provedor no passo A e divergência de valor no passo A.
+- **Concorrência real** (`ops/payments/concorrencia-real/`, fora do CI, sem Docker): PostgreSQL embarcado, conexões e transações independentes, 11 cenários (webhook × cancelamento, webhook × liberação, reavaliação × estorno, troca de reserva × pagamento, entrega duplicada ×8, 12 leases simultâneos, 80 rodadas aleatórias sem deadlock). **Simulado apenas em JS (não é concorrência real):** perda de lease durante consulta externa e resposta do Asaas após expiração do lease. Cron × Edge publicada só é observável em produção.
+- **Mutações contra o HEAD anterior (9f7c90d):** 8 testes de banco e 10 do reconciliador falham no código anterior e passam no novo.
 - `tests/potala/pay01-pagamentos-banco.test.mjs`: 1 teste que codificava a regra defeituosa foi atualizado.
 - Mutações verificadas: remover checagem de terceiro, de horário passado, o handler original, a barreira PENDING/OVERDUE e a conferência de identidade, cada uma derruba testes.
 - Suíte completa do portal: 3222 testes, 3221 passam. A única falha (`blog-b1-conteudo`, benchmark de desempenho do PGlite) é **pré-existente**: falha igual na `main` pura (15/16) e não toca pagamentos.
@@ -89,6 +92,9 @@ O que a migration faz: 3 colunas de auditoria em `appointment_payments`; amplia 
 
 ## 7. Riscos remanescentes
 
+- **Risco de tempo do piloto (novo):** o horário do piloto (07/12/2026 20:00–20:45 BRT) está apenas `held`. Pela regra de não habilitar atendimento retroativo, se o Asaas reconhecer o Pix **depois das 20:00 BRT** o pagamento **não** será elegível e irá para revisão financeira (não é perdido nem devolvido automaticamente; exige decisão do Owner).
+- Reavaliação e reembolso em andamento nunca tornam elegível; eventos financeiros não são fabricados.
+
 - Política de honrar pagamento fora do prazo é decisão comercial do Owner.
 - Hora do evento do Asaas é interpretada como horário de Brasília (evidência empírica, não documentada); só é usada como informação de auditoria, nunca para decidir elegibilidade.
 - A Edge Function do reconciliador precisa ser publicada separadamente (`functions deploy --use-api`) e só com autorização; o cron segue desligado.
@@ -105,3 +111,26 @@ Opções:
 - **C. Semiautomática:** webhook cria aviso/pendência ao Owner e a confirmação é um clique. Intermediária.
 
 Só deve existir confirmação automática se: pagamento `recebido`+`elegivel`, horário ainda do mesmo pedido, futuro, pedido não cancelado, sem estorno/contestação/revisão; nunca para horário passado ou cancelado.
+
+
+### 8.1 Proposta mínima para etapa futura independente (HOM-PROD-08, fora da PR #158)
+
+Nada disto é implementado aqui. Premissas: reutilizar o núcleo existente (`confirm_appointment_request_reservation_core` e os gates `pay_payment_allows_confirmation` / `pay_prepayment_gate` + `pay_evaluate_eligibility`); **sem impersonar Owner**.
+
+- **Condições (todas):** pagamento `recebido` + `elegivel` sem revisão; cobrança legítima (referência, valor e meio conferidos); horário ainda `held` pelo mesmo pedido e **futuro**; profissional definido e autorizado; oferta correta; pedido não cancelado; sem estorno, contestação ou divergência; condições operacionais do atendimento atendidas. Qualquer falha: não confirma, deixa o pedido para o Owner.
+- **Ator de sistema restrito:** função `SECURITY DEFINER` exclusiva de `service_role` (sem acesso a `authenticated`/`anon`), que chama o núcleo com um ator de sistema registrado (ex.: `sistema:confirmacao-pagamento`), nunca com a identidade de um Owner. O núcleo precisa de um ramo explícito para esse ator (hoje exige `auth.uid()` de administrador) e esse é o único ponto sensível a revisar.
+- **Idempotência:** chave determinística por pagamento (`auto-confirm:<payment_id>`), `FOR UPDATE` no pedido e na linha de pagamento, segunda execução devolve o resultado anterior sem efeito.
+- **Auditoria:** linha própria no log (pedido, pagamento, ator de sistema, condições avaliadas, instante).
+- **Atomicidade:** avaliação + confirmação na mesma transação; falha desfaz tudo.
+- **Gatilho:** chamado depois de `pay_apply_webhook_event`/reconciliador aplicarem `recebido`+`elegivel`, nunca de dentro do webhook crítico (evita ampliar a janela de lock); com retry seguro pelo reconciliador.
+- **Chave de desligamento:** parâmetro operacional desligado por padrão, independente de `charges_enabled`.
+
+## 9. Encerramento do piloto (instruções ao Owner; NÃO executadas)
+
+O fechamento do piloto é **independente do recibo pendente**: não depende de o Asaas reconhecer o Pix e **não altera** a cobrança já criada (que permanece com o valor contratado de R$ 5,00).
+
+1. Financeiro → **Pagamentos Pix de teste** → pedido `5504ecd1` → **Revogar autorização** → confirmar.
+2. Financeiro → **Preços dos atendimentos** → Tironi Tech → campo **Preço do atendimento (R$)** = `100,00` → **Salvar preço** → confirmar "Salvar R$ 100,00…".
+3. Não tocar em **Habilitar Pix nesta oferta** nem nas travas globais (`charges_enabled`, `pilot_only`).
+
+Aprovação do Owner necessária antes de qualquer um destes cliques.

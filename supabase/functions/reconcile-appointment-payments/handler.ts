@@ -16,7 +16,7 @@ import { STATUS_ASAAS_PARA_ESTADO, type EstadoPagamento } from "../_shared/pagam
 
 export type LinhaConferir = { payment_id: string; provider_payment_id: string | null; external_reference: string; status: string; amount_cents: number; pix_ready: boolean; motivo: "sem_id" | "sem_qr" | "conferir" };
 export type Expirado = { payment_id: string; request_id: string; status: string; provider_payment_id: string | null; amount_cents: number; external_reference: string };
-export type EventoRecon = { eventId: string; evento: string; provedorId: string; referenciaExterna: string | null; valorCentavos: number; statusAsaas: string };
+export type EventoRecon = { eventId: string; evento: string; provedorId: string; referenciaExterna: string | null; valorCentavos: number; statusAsaas: string; billingType?: string | null };
 export type TipoRevisao =
   | "sem_id_no_provedor" | "multiplas_no_provedor" | "orfa_no_provedor" | "divergencia_financeira" | "hold_expirado_sem_id" | "falha_cancelamento_hold" | "liberacao_bloqueada";
 
@@ -75,6 +75,17 @@ function iguais(a: string, b: string): boolean {
   let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return d === 0;
 }
+// HOM-PROD-07B: confere a resposta REAL do provedor contra o que o banco gravou. Devolve o primeiro campo divergente (ou null).
+// Nenhum valor local e usado para "completar" o que o provedor disse: o que o provedor informou e o que segue adiante.
+// exigirMeio: em acao destrutiva (cancelar), a ausencia do meio de pagamento na resposta tambem e inconclusiva.
+export type EsperadoCobranca = { id: string; valorCentavos: number; referenciaExterna: string };
+export function divergenciaDaCobranca(c: CobrancaAsaas, e: EsperadoCobranca, exigirMeio = false): string | null {
+  if (c.id !== e.id) return "identidade";
+  if (c.valorCentavos !== e.valorCentavos) return "valor";
+  if (c.referenciaExterna !== e.referenciaExterna) return "referencia_externa";
+  if (c.billingType === undefined) return exigirMeio ? "meio_de_pagamento_ausente" : null;
+  return c.billingType === "PIX" ? null : "meio_de_pagamento";
+}
 const responder = (status: number, corpo: Record<string, unknown>) => Response.json(corpo, { status, headers: { "Cache-Control": "no-store" } });
 
 export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
@@ -119,7 +130,7 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
     };
 
     const asaas = criarClienteAsaas({ baseUrl: config.baseUrl, apiKey: config.apiKey, fetch: deps.fetch, log: deps.log, permitirProducao: config.ambiente === "production" });
-    const n = { asaas_autenticado: false, vinculadas: 0, qr_recuperados: 0, eventos_aplicados: 0, cursos_conferidos: 0, cursos_com_falha: 0, revisoes_abertas: 0, canceladas_no_asaas: 0, cancelamentos_evitados: 0, reservas_liberadas: 0, erros: 0, orfas: 0, tentativas_registradas: 0, interrompido: null as string | null, reservas_sem_cobranca_liberadas: null as number | null };
+    const n = { asaas_autenticado: false, vinculadas: 0, qr_recuperados: 0, eventos_aplicados: 0, cursos_conferidos: 0, cursos_com_falha: 0, revisoes_abertas: 0, canceladas_no_asaas: 0, cancelamentos_evitados: 0, cancelamento_inconclusivo: 0, reservas_liberadas: 0, erros: 0, orfas: 0, tentativas_registradas: 0, interrompido: null as string | null, reservas_sem_cobranca_liberadas: null as number | null };
     // Sucesso = o item chegou a um desfecho automatico nesta rodada. Resposta inconclusiva do Asaas, erro de RPC e
     // item mandado para revisao contam como FALHA: entram no backoff e, no teto de 24 h, viram revisao propria.
     const anotar = async (pagamentoId: string, ok: boolean, motivo: string | null) => {
@@ -129,8 +140,10 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
     const revisar = async (pagId: string | null, asaasId: string | null, tipo: TipoRevisao, detalhe: Record<string, unknown>) => {
       await deps.abrirRevisao(pagId, asaasId, tipo, detalhe).then(() => { n.revisoes_abertas++; }).catch(() => { n.erros++; });
     };
-    const aplicar = async (pag: { payment_id: string; external_reference: string }, c: CobrancaAsaas, evento: string) => {
-      const r = await deps.aplicarEvento({ eventId: `recon:${c.id}:${c.removida ? "DELETED" : c.status}`.slice(0, 120), evento, provedorId: c.id, referenciaExterna: pag.external_reference, valorCentavos: c.valorCentavos, statusAsaas: c.status }).catch(() => ({ error: true, resultado: undefined }));
+    // HOM-PROD-07B: referencia externa, valor e meio de pagamento enviados ao banco sao os que o PROVEDOR informou. O banco
+    // os confere contra o que gravou (divergencia vira 'divergente' + revisao); valores locais nunca encobrem o provedor.
+    const aplicar = async (c: CobrancaAsaas, evento: string) => {
+      const r = await deps.aplicarEvento({ eventId: `recon:${c.id}:${c.removida ? "DELETED" : c.status}`.slice(0, 120), evento, provedorId: c.id, referenciaExterna: c.referenciaExterna, valorCentavos: c.valorCentavos, statusAsaas: c.status, billingType: c.billingType ?? null }).catch(() => ({ error: true, resultado: undefined }));
       if (r.error) { n.erros++; return null; }
       if (r.resultado && r.resultado !== "duplicado" && r.resultado !== "sem_mudanca") n.eventos_aplicados++;
       return r.resultado ?? null;
@@ -146,7 +159,8 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
           if (achadas.length === 0) { await revisar(l.payment_id, null, "sem_id_no_provedor", { acao: "nenhuma_cobranca_encontrada_nao_cancelar" }); await anotar(l.payment_id, false, "sem_id_no_provedor"); continue; }
           if (achadas.length > 1) { await revisar(l.payment_id, null, "multiplas_no_provedor", { quantidade: achadas.length }); await anotar(l.payment_id, false, "multiplas_no_provedor"); continue; }
           const c = achadas[0];
-          if (c.valorCentavos !== l.amount_cents || c.referenciaExterna !== l.external_reference) { await revisar(l.payment_id, c.id, "divergencia_financeira", { campo: "valor_ou_referencia" }); await anotar(l.payment_id, false, "divergencia_financeira"); continue; }
+          const dvAchada = divergenciaDaCobranca(c, { id: c.id, valorCentavos: l.amount_cents, referenciaExterna: l.external_reference });
+          if (dvAchada) { await revisar(l.payment_id, c.id, "divergencia_financeira", { campo: dvAchada, acao: "nada_vinculado" }); await anotar(l.payment_id, false, "divergencia_financeira"); continue; }
           const reg = await deps.registrarId(l.payment_id, c.id, null);
           if (reg.error) { n.erros++; await anotar(l.payment_id, false, "registro_falhou"); continue; }
           n.vinculadas++;
@@ -160,14 +174,21 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
         }
         if (l.motivo === "conferir" && l.provider_payment_id) {
           const c = await asaas.obterCobranca(l.provider_payment_id);
-          if (c.valorCentavos !== l.amount_cents) { await revisar(l.payment_id, c.id, "divergencia_financeira", { campo: "valor" }); await anotar(l.payment_id, false, "divergencia_financeira"); }
-          if (c.removida) { if (l.status !== "cancelado") { const r = await aplicar(l, c, "PAYMENT_DELETED"); await anotar(l.payment_id, r !== null, r === null ? "aplicar_falhou" : null); } continue; }
-          if (c.status === "REFUND_REQUESTED" || c.status === "REFUND_IN_PROGRESS") { const r = await aplicar(l, c, "PAYMENT_REFUND_IN_PROGRESS"); await anotar(l.payment_id, r !== null, r === null ? "aplicar_falhou" : null); continue; }
+          const dvConferir = divergenciaDaCobranca(c, { id: l.provider_payment_id, valorCentavos: l.amount_cents, referenciaExterna: l.external_reference });
+          if (dvConferir) {
+            // A evidencia do provedor nao confere com o banco (identidade, valor, referencia ou meio): nada e aplicado,
+            // o item vai para revisao e conta como FALHA (backoff), nunca como sucesso.
+            await revisar(l.payment_id, c.id, "divergencia_financeira", { campo: dvConferir, status_asaas: c.status, acao: "nada_aplicado" });
+            await anotar(l.payment_id, false, "divergencia_financeira");
+            continue;
+          }
+          if (c.removida) { if (l.status !== "cancelado") { const r = await aplicar(c, "PAYMENT_DELETED"); await anotar(l.payment_id, r !== null, r === null ? "aplicar_falhou" : null); } continue; }
+          if (c.status === "REFUND_REQUESTED" || c.status === "REFUND_IN_PROGRESS") { const r = await aplicar(c, "PAYMENT_REFUND_IN_PROGRESS"); await anotar(l.payment_id, r !== null, r === null ? "aplicar_falhou" : null); continue; }
           const estado = STATUS_ASAAS_PARA_ESTADO[c.status];
           // Status que nao sabemos traduzir e INCONCLUSIVO: nunca conta como sucesso financeiro.
           if (!estado) { deps.log?.({ evento: "recon_status_desconhecido", status: c.status }); await anotar(l.payment_id, false, "status_desconhecido"); continue; }
           const evento = EVENTO_DO_ESTADO[estado];
-          if (estado !== l.status && evento) { const r = await aplicar(l, c, evento); await anotar(l.payment_id, r !== null, r === null ? "aplicar_falhou" : null); }
+          if (estado !== l.status && evento) { const r = await aplicar(c, evento); await anotar(l.payment_id, r !== null, r === null ? "aplicar_falhou" : null); }
           else await anotar(l.payment_id, true, null); // conferido e ja em dia: desfecho conclusivo
         }
       } catch (e) {
@@ -243,13 +264,13 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
         if (x.status !== "cancelado") {
           if (!x.provider_payment_id) { await revisar(x.payment_id, null, "hold_expirado_sem_id", { acao: "horario_mantido_ate_revisao" }); continue; }
           const idCobranca = x.provider_payment_id;
-          const ref = { payment_id: x.payment_id, external_reference: x.external_reference };
+          const esperado: EsperadoCobranca = { id: idCobranca, valorCentavos: x.amount_cents, referenciaExterna: x.external_reference };
           // Aplica o estado real (se traduzivel e diferente do banco) pela mesma funcao do webhook. Nunca cancela nem libera.
           const aplicarReal = async (c: CobrancaAsaas) => {
-            if (c.status === "REFUND_REQUESTED" || c.status === "REFUND_IN_PROGRESS") return await aplicar(ref, c, "PAYMENT_REFUND_IN_PROGRESS");
+            if (c.status === "REFUND_REQUESTED" || c.status === "REFUND_IN_PROGRESS") return await aplicar(c, "PAYMENT_REFUND_IN_PROGRESS");
             const estado = STATUS_ASAAS_PARA_ESTADO[c.status];
             const evento = estado ? EVENTO_DO_ESTADO[estado] : undefined;
-            if (evento && estado !== x.status) return await aplicar(ref, c, evento);
+            if (evento && estado !== x.status) return await aplicar(c, evento);
             return null;
           };
 
@@ -261,16 +282,17 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
             await revisar(x.payment_id, idCobranca, "falha_cancelamento_hold", { etapa: "consulta_previa", tipo: e instanceof AsaasErro ? e.tipo : "erro", acao: "nada_cancelado_nem_liberado" });
             continue;
           }
-          // 3) identidade, valor e referencia precisam bater com o banco
-          if (antes.id !== idCobranca || antes.valorCentavos !== x.amount_cents || antes.referenciaExterna !== x.external_reference) {
+          // 3) identidade, valor, referencia e meio de pagamento da resposta REAL precisam bater com o banco
+          const dvAntes = divergenciaDaCobranca(antes, esperado, true);
+          if (dvAntes) {
             n.cancelamentos_evitados++;
-            await revisar(x.payment_id, idCobranca, "divergencia_financeira", { etapa: "consulta_previa", campo: "identidade_valor_ou_referencia", acao: "nada_cancelado_nem_liberado" });
+            await revisar(x.payment_id, idCobranca, "divergencia_financeira", { etapa: "consulta_previa", campo: dvAntes, acao: "nada_cancelado_nem_liberado" });
             continue;
           }
 
           if (antes.removida) {
             // Ja removida no Asaas (por exemplo, por outra via): so alinha o banco; o fluxo segue para a liberacao.
-            if ((await aplicar(ref, antes, "PAYMENT_DELETED")) === null) { n.cancelamentos_evitados++; continue; }
+            if ((await aplicar(antes, "PAYMENT_DELETED")) === null) { n.cancelamentos_evitados++; continue; }
           } else {
             // 4) qualquer coisa que nao seja PENDING/OVERDUE e dinheiro, analise, estorno, contestacao ou desconhecido.
             if (antes.status !== "PENDING" && antes.status !== "OVERDUE") {
@@ -281,6 +303,8 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
               }
               continue;
             }
+            // Acao externa irreversivel: so segue se esta execucao ainda e a dona da rodada (renova o lease perto de expirar).
+            if (!(await aindaDono())) { n.interrompido = "lease_perdido"; break; }
             // 5) cancelamento
             try {
               await asaas.cancelarCobranca(idCobranca);
@@ -293,14 +317,30 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
               await revisar(x.payment_id, idCobranca, "falha_cancelamento_hold", { etapa: "cancelamento", tipo: e instanceof AsaasErro ? e.tipo : "erro", status_asaas: c?.status ?? null });
               continue;
             }
-            // 6) confirmacao pos-cancelamento. DELETE aceito + consulta falhou: o Asaas ja confirmou a exclusao, segue como removida.
+            // 6) confirmacao pos-cancelamento. HTTP 200 do DELETE NAO e prova suficiente do estado financeiro: o horario so
+            // e liberado com a RESPOSTA REAL do provedor mostrando a MESMA cobranca removida. Nunca se fabrica resposta.
             const depois = await asaas.obterCobranca(idCobranca).catch(() => null);
-            if (depois && !depois.removida) {
+            if (!depois) {
+              // DELETE aceito, mas a consulta posterior falhou: nao presume remocao, nao aplica, nao libera. O banco segue
+              // como estava; a proxima rodada (ou o webhook PAYMENT_DELETED do Asaas) conclui de forma idempotente.
+              n.cancelamento_inconclusivo++;
+              await revisar(x.payment_id, idCobranca, "falha_cancelamento_hold", { etapa: "pos_cancelamento", motivo: "consulta_posterior_inconclusiva", delete_aceito: true, acao: "horario_mantido_ate_confirmacao_do_provedor" });
+              continue;
+            }
+            const dvDepois = divergenciaDaCobranca(depois, esperado, true);
+            if (dvDepois) {
+              n.cancelamentos_evitados++;
+              await revisar(x.payment_id, idCobranca, "divergencia_financeira", { etapa: "pos_cancelamento", campo: dvDepois, acao: "nada_aplicado_nem_liberado" });
+              continue;
+            }
+            if (!depois.removida) {
               await aplicarReal(depois);
               await revisar(x.payment_id, idCobranca, "falha_cancelamento_hold", { etapa: "pos_cancelamento", motivo: "nao_aparece_removida", status_asaas: depois.status });
               continue;
             }
-            await aplicar(ref, depois ?? { id: idCobranca, status: "DELETED", valorCentavos: x.amount_cents, referenciaExterna: x.external_reference, vencimento: null, removida: true }, "PAYMENT_DELETED");
+            // A resposta do provedor chegou depois de tempo de rede: antes de gravar e liberar, confirma que o lease segue nosso.
+            if (!(await aindaDono())) { n.interrompido = "lease_perdido"; break; }
+            if ((await aplicar(depois, "PAYMENT_DELETED")) === null) { n.cancelamentos_evitados++; continue; }
           }
         }
         // 7) liberacao (a funcao do banco ainda recusa se houver outra cobranca aberta ou pagamento recebido)

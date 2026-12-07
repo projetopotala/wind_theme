@@ -20,7 +20,10 @@
 --   - a solicitacao segue recebida/em_contato/encerrada (nao cancelada);
 --   - o horario esta 'held' ou 'booked' e held_by_request_id e ESTE pedido;
 --   - oferta do pagamento, da solicitacao e do horario coincidem; profissional do horario = o do pedido, quando houver;
---   - o atendimento ainda pode ocorrer (fim do horario no futuro).
+--   - o atendimento ainda pode ocorrer: o horario nao terminou e, se a reserva ainda NAO foi confirmada ('held'), tambem nao
+--     comecou (inicio no futuro). Reserva confirmada ('booked') segue elegivel ate o FIM do horario (operacao em andamento);
+--   - nenhum estorno, contestacao ou divergencia ja registrados (eventos do pagamento ou revisao financeira aberta), inclusive
+--     em pagamento que a regra antiga ja tinha classificado 'pagamento_tardio'.
 --
 -- Quatro instantes DISTINTOS (nenhuma precisao que o provedor nao fornece e inventada):
 --   1) pagamento efetivo pelo cliente: o Asaas informa apenas DATA (paymentDate/confirmedDate/creditDate), sem hora.
@@ -39,14 +42,18 @@
 -- (Owner). Nao fabrica evento, nao toca em eventos anteriores, nao altera estado financeiro, nao contorna idempotencia,
 -- exige justificativa, so promove pagamento 'recebido' + 'pagamento_tardio' cuja regra hoje se cumpre, e registra auditoria.
 --
+-- Reaplicacao: esta migration e idempotente (colunas 'if not exists', funcoes 'create or replace', constraints recriadas), de modo
+-- que reaplicar depois do rollback (que mantem as 3 colunas de auditoria) ou aplicar duas vezes e seguro e nao toca em dados.
+--
 -- Reversao: supabase/rollbacks/202612070003_rollback_hom_prod07_elegibilidade_pagamento_recebido.sql
 begin;
 
 -- 1) Auditoria no proprio pagamento (colunas anulaveis; o guard de imutabilidade nao as cobre).
 alter table public.appointment_payments
-  add column eligibility_basis text,
-  add column eligibility_decided_at timestamptz,
-  add column provider_event_at timestamptz;
+  add column if not exists eligibility_basis text,
+  add column if not exists eligibility_decided_at timestamptz,
+  add column if not exists provider_event_at timestamptz;
+alter table public.appointment_payments drop constraint if exists appointment_payments_eligibility_basis_check;
 alter table public.appointment_payments add constraint appointment_payments_eligibility_basis_check
   check (eligibility_basis is null or eligibility_basis in ('no_prazo', 'apos_prazo_reserva_mantida', 'reavaliado_reserva_mantida'));
 
@@ -58,7 +65,7 @@ alter table public.pay_reconciliation_log add constraint pay_reconciliation_log_
   'falha_conciliacao', 'pago_apos_prazo_reserva_mantida', 'reavaliacao_elegibilidade'));
 
 -- 3) Hora do evento do Asaas (formato 'YYYY-MM-DD HH24:MI:SS', horario de Brasilia). Formato invalido => nulo.
-create function public.pay_parse_provider_time(p_text text) returns timestamptz
+create or replace function public.pay_parse_provider_time(p_text text) returns timestamptz
 language plpgsql stable set search_path = '' as $$
 begin
   if p_text is null or p_text !~ '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$' then return null; end if;
@@ -69,7 +76,7 @@ end;
 $$;
 
 -- 4) Avaliacao unica de elegibilidade. Somente leitura. Devolve a base (quando elegivel) ou o motivo (quando nao).
-create function public.pay_evaluate_eligibility(p_payment_id uuid, p_now timestamptz default now())
+create or replace function public.pay_evaluate_eligibility(p_payment_id uuid, p_now timestamptz default now())
 returns table (eligible boolean, basis text, reason text)
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -78,6 +85,25 @@ begin
   select * into pay from public.appointment_payments where id = p_payment_id;
   if not found then v_reason := 'pagamento_inexistente'; end if;
   if v_reason is null and pay.reservation_outcome = 'revisao' then v_reason := 'em_revisao_financeira'; end if;
+  if v_reason is null and pay.status in ('estornado', 'em_contestacao', 'divergente', 'cancelado') then
+    v_reason := 'estado_financeiro_impeditivo';
+  end if;
+  -- Estorno, contestacao ou divergencia JA registrados. Olha o historico de eventos (e nao so o desfecho) para proteger tambem
+  -- o pagamento que a regra antiga classificou 'pagamento_tardio' e que depois recebeu PAYMENT_REFUND_IN_PROGRESS.
+  if v_reason is null and exists (
+    select 1 from public.appointment_payment_events e
+     where e.payment_id = pay.id
+       and e.event in ('PAYMENT_REFUND_IN_PROGRESS', 'PAYMENT_REFUNDED', 'PAYMENT_PARTIALLY_REFUNDED', 'PAYMENT_REFUND_DENIED',
+                       'PAYMENT_CHARGEBACK_REQUESTED', 'PAYMENT_CHARGEBACK_DISPUTE', 'PAYMENT_AWAITING_CHARGEBACK_REVERSAL',
+                       'PAYMENT_RECEIVED_IN_CASH_UNDONE')) then
+    v_reason := 'estorno_ou_contestacao_registrado';
+  end if;
+  if v_reason is null and exists (
+    select 1 from public.pay_reconciliation_log l
+     where l.payment_id = pay.id and l.resolved_at is null
+       and l.kind in ('divergencia_financeira', 'divergencia_status', 'revisao_financeira')) then
+    v_reason := 'revisao_financeira_aberta';
+  end if;
   if v_reason is null then
     select * into r from public.appointment_requests where id = pay.request_id;
     if not found then v_reason := 'solicitacao_inexistente';
@@ -98,7 +124,10 @@ begin
   if v_reason is null and r.professional_profile_id is not null and s.professional_profile_id is distinct from r.professional_profile_id then
     v_reason := 'profissional_divergente';
   end if;
+  -- Atendimento encerrado: nunca. Reserva ainda NAO confirmada ('held') que ja comecou: nao habilita atendimento retroativo.
+  -- Reserva confirmada ('booked') segue elegivel ate o fim do horario (operacao legitima em andamento).
   if v_reason is null and s.ends_at <= p_now then v_reason := 'horario_passado'; end if;
+  if v_reason is null and s.status = 'held' and s.starts_at <= p_now then v_reason := 'horario_ja_iniciado'; end if;
   eligible := v_reason is null;
   reason := v_reason;
   basis := case when v_reason is not null then null
@@ -187,8 +216,10 @@ begin
   -- R4: estorno em andamento NAO muda o estado financeiro (o historico fica), mas tira a elegibilidade para confirmar
   -- o atendimento: a cobranca vai para revisao manual. Nenhuma politica de reembolso e decidida aqui; REFUND_DENIED
   -- tambem nao devolve a elegibilidade sozinho (exige revisao do Owner).
+  -- HOM-PROD-07: inclui 'pagamento_tardio'. Sem isso, um pagamento recebido e classificado tardio que recebe o estorno em
+  -- andamento ficaria 'pagamento_tardio' e a reavaliacao poderia promove-lo a elegivel.
   if p_event = 'PAYMENT_REFUND_IN_PROGRESS' and resultado = 'sem_mudanca'
-     and pay.reservation_outcome in ('elegivel', 'pendente') then
+     and pay.reservation_outcome in ('elegivel', 'pendente', 'pagamento_tardio') then
     update public.appointment_payments set reservation_outcome = 'revisao', last_event_at = now() where id = pay.id;
     resultado := 'aplicado';
   end if;
@@ -202,7 +233,7 @@ end;
 $$;
 
 -- 6) Reavaliacao oficial de um pagamento 'recebido' + 'pagamento_tardio'. Idempotente; nunca reserva horario de novo.
-create function public.pay_reevaluate_eligibility(p_payment_id uuid, p_actor uuid, p_note text) returns jsonb
+create or replace function public.pay_reevaluate_eligibility(p_payment_id uuid, p_actor uuid, p_note text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare pay public.appointment_payments; ev record; v_note text := btrim(coalesce(p_note, ''));
 begin
@@ -232,7 +263,7 @@ begin
 end;
 $$;
 
-create function public.admin_pay_reevaluate_eligibility(p_payment_id uuid, p_note text) returns jsonb
+create or replace function public.admin_pay_reevaluate_eligibility(p_payment_id uuid, p_note text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 begin
   if not public.course_payment_is_owner() then
