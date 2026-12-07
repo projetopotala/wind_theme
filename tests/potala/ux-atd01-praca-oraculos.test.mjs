@@ -7,6 +7,8 @@ const atendimentos = await readFile(new URL("../../outputs/atendimentos.html", i
 const oraculos = await readFile(new URL("../../outputs/oraculos.html", import.meta.url), "utf8");
 const diretorio = await readFile(new URL("../../outputs/js/atendimentos/diretorio.js", import.meta.url), "utf8");
 const oraculosJs = await readFile(new URL("../../outputs/js/atendimentos/oraculos.js", import.meta.url), "utf8");
+const travessia = await readFile(new URL("../../outputs/travessia.html", import.meta.url), "utf8");
+const capitulos = await readFile(new URL("../../outputs/js/ux02-chapters.js", import.meta.url), "utf8");
 
 function secao(id) {
   return atendimentos.match(new RegExp('<section id="' + id + '"[\\s\\S]*?</section>'))?.[0] || "";
@@ -52,4 +54,14 @@ test("somente oferta pública de nome exato promove a ficha ao agendamento", () 
 test("as páginas não introduzem fluxo financeiro nem dados privados", () => {
   assert.doesNotMatch(atendimentos + oraculos + diretorio + oraculosJs, /create-appointment-payment|ASAAS_API_KEY|service_role|charges_enabled/i);
   assert.match(atendimentos, /list_public_appointment_offerings|data-care-catalog/);
+});
+
+test("a etapa de cuidado oferece os dois destinos sem acrescentar capítulo", () => {
+  assert.match(capitulos, /chapter\.id === "atendimentos"/);
+  assert.match(capitulos, /Conhecer os Atendimentos/);
+  assert.match(capitulos, /Conhecer os Oráculos/);
+  assert.match(capitulos, /href="oraculos\.html"/);
+  assert.match(travessia, /<a href="oraculos\.html"><strong>Oráculos<\/strong>/);
+  assert.match(capitulos, /\.slice\(0, 11\)/);
+  assert.equal((travessia.match(/id="chapters-list"/g) || []).length, 1);
 });

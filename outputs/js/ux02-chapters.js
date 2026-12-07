@@ -37,7 +37,12 @@ list.innerHTML = chapters.map((chapter, index) => {
           <section><h3>O que diferencia esta área?</h3><p>${esc(content.difference)}</p></section>
           <section><h3>Como começar?</h3><p>${esc(content.start)}</p></section>
         </div>` : ""}
-        <a class="chapter-action" href="${esc(chapter.href)}">${esc(content?.cta || `Conhecer ${chapter.title}`)} <span aria-hidden="true">→</span></a>
+        ${chapter.id === "atendimentos"
+          ? `<nav class="chapter-paths" aria-label="Caminhos do cuidado">
+              <a class="chapter-action" href="${esc(chapter.href)}">Conhecer os Atendimentos <span aria-hidden="true">→</span></a>
+              <a class="chapter-action chapter-action--oraculos" href="oraculos.html">Conhecer os Oráculos <span aria-hidden="true">→</span></a>
+            </nav>`
+          : `<a class="chapter-action" href="${esc(chapter.href)}">${esc(content?.cta || `Conhecer ${chapter.title}`)} <span aria-hidden="true">→</span></a>`}
       </div>
     </article>
   </li>`;
