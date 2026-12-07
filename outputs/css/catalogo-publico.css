@@ -16,7 +16,17 @@
 .cp-contato{display:inline-flex;align-items:center;min-height:2.75rem;margin-top:.5rem;font-weight:600}
 .cp-mensagem{grid-column:1/-1;padding:1.25rem;border:1px dashed color-mix(in srgb,currentColor 30%,transparent);border-radius:.9rem;max-width:42rem}
 .cp-mensagem p{margin:0 0 .75rem}
-.cp-interesse{min-height:2.75rem;padding:.5rem 1rem;font:inherit;font-weight:600;cursor:pointer;justify-self:start}
+/* Botoes do catalogo: declaravam so tamanho e fonte, entao o navegador aplicava o botao nativo (cinza e
+   quadrado) sobre o tema do Potala. Mesma linguagem color-mix dos cartoes, sem cor nova. */
+.cp-interesse{min-height:2.75rem;padding:.5rem 1.1rem;font:inherit;font-weight:600;cursor:pointer;justify-self:start;
+  color:inherit;background:color-mix(in srgb,currentColor 7%,transparent);
+  border:1px solid color-mix(in srgb,currentColor 28%,transparent);border-radius:.6rem;
+  transition:background-color .18s ease,border-color .18s ease}
+.cp-interesse:hover,.cp-interesse:focus-visible{background:color-mix(in srgb,currentColor 14%,transparent);border-color:color-mix(in srgb,currentColor 45%,transparent)}
+.cp-interesse:disabled{opacity:.55;cursor:not-allowed}
+/* "Inscrever-se" e a acao principal do cartao: mais presente, ainda sem cor fora do tema. */
+.cp-inscrever{background:color-mix(in srgb,currentColor 16%,transparent);border-color:color-mix(in srgb,currentColor 50%,transparent);font-weight:700}
+.cp-inscrever:hover,.cp-inscrever:focus-visible{background:color-mix(in srgb,currentColor 24%,transparent)}
 .cp-interesse-status{margin:0;min-height:1.2em}
 .cp-tentar{min-height:2.75rem;padding:.5rem 1rem;font:inherit;cursor:pointer}
 @media (max-width:480px){.catalogo-publico{padding-inline:16px}.cp-lista{grid-template-columns:1fr}}

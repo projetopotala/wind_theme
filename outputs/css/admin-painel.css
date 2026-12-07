@@ -126,6 +126,8 @@
 .pg-situacao{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase}
 .pg-alerta{border:1px solid currentColor;border-radius:999px;padding:0 .45rem;margin-left:.4rem;letter-spacing:0}
 .pg-detalhe,.pg-trava{font-size:.88rem}
+/* Por que esta turma nao pode habilitar Pix: explicacao, nao so botao desabilitado. */
+.pg-impedimento{margin:.35rem 0 0;font-size:.88rem;line-height:1.4;color:var(--admin-gold,#d8b26a)}
 .pg-falha,.pg-erro{font-weight:600}
 .pg-eventos,.pg-revisoes{margin:.4rem 0 0;padding-left:1.1rem;display:grid;gap:.3rem;font-size:.88rem}
 .pg-eventos li[data-falha],.pg-revisoes li[data-falha]{font-weight:600}
@@ -135,6 +137,18 @@
 .pg-config-lista{list-style:none;margin:0;padding:0;display:grid;gap:.75rem}
 .pg-config-item{display:grid;gap:.6rem;border:1px solid var(--admin-hairline,rgba(0,0,0,.18));border-radius:.7rem;padding:.85rem 1rem;overflow-wrap:anywhere}
 .pg-config-item[data-bloqueado]{opacity:.8}.pg-config-item label{display:grid;gap:.25rem;font-size:.88rem;max-width:22rem}
+/* Campos da Central: o CSS declarava apenas tamanho, entao o navegador desenhava o controle CLARO
+   (inputs brancos) e o seletor de data/hora nativo claro sobre o tema escuro. color-scheme resolve os
+   controles nativos; o resto segue a linguagem do .op-button, sem cor nova. */
+.admin{color-scheme:dark}
+.admin :is(input,select,textarea):not([type="checkbox"]):not([type="radio"]){
+  color:var(--admin-ivory,inherit);background:color-mix(in srgb,currentColor 7%,transparent);
+  border:1px solid var(--admin-line,color-mix(in srgb,currentColor 25%,transparent));border-radius:9px;
+  padding:8px 11px;font:inherit}
+.admin :is(input,select,textarea):focus-visible{outline:2px solid var(--admin-gold,#d8b26a);outline-offset:1px;border-color:var(--admin-gold,#d8b26a)}
+.admin :is(input,select,textarea)::placeholder{color:inherit;opacity:.55}
+.admin :is(input,select,textarea):disabled{opacity:.6}
+.admin :is(input,textarea,select):-webkit-autofill{-webkit-text-fill-color:var(--admin-ivory,inherit)}
 .pg-config-item input{min-height:44px;width:100%;box-sizing:border-box}.pg-acoes{display:flex;flex-wrap:wrap;gap:.5rem}
 .pg-acoes .op-button{min-height:44px}.pg-aviso{border-left:3px solid var(--admin-gold,#b88a4f);padding:.6rem .75rem;background:var(--admin-gold-soft,rgba(184,138,79,.08));font-size:.9rem}
 .pg-sucesso{border-left:3px solid var(--admin-green,#6c9b68);padding:.6rem .75rem;font-weight:600}
