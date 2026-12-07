@@ -37,6 +37,7 @@ import configuracoes from "./vistas/configuracoes.js";
 import atendimentos, { periodoEncerrado } from "./vistas/atendimentos.js";
 import { APPOINTMENT_REQUESTS_ENABLED } from "../../appointments/config.js";
 import { PAGAMENTOS_PIX_ATIVO, PAGAMENTOS_PIX_INFORMATIVO, SUPORTE_PILOTO_PIX } from "../pagamentos/config.js";
+import { chaveDeEnvio } from "../pagamentos/painel-pix.js";
 import { erroDaUrl } from "../confirmar-conta.js";
 import { lerArtigosPublicados } from "../../blog/artigos-publicados.js";
 import { abrirPixDemonstrativo, fecharPixDemonstrativo } from "../pagamentos/pix-demonstracao.js";
@@ -578,12 +579,14 @@ export async function montarMeuPotala({ documento = document, janela = window } 
       const aviso = pagarPix.querySelector("[data-form-status]");
       if (!globalThis.crypto?.randomUUID) { aviso.textContent = "Seu navegador não oferece a proteção necessária para pagar agora."; return; }
       if (pagarPix.querySelector("[name='documento']") && (!String(campos.nome || "").trim() || !String(campos.documento || "").trim())) { aviso.textContent = "Informe o nome completo e o CPF ou CNPJ."; return; }
-      if (!chavesPix.has(pedidoId)) chavesPix.set(pedidoId, globalThis.crypto.randomUUID());
+      if (pagarPix.querySelector("[type='submit']")?.getAttribute("aria-busy") === "true") return; // envio em andamento: nao gera outra chave
+      const chaveDoEnvio = chaveDeEnvio(chavesPix, pedidoId, pagarPix.closest("[data-pagamento-pix]")?.dataset.status, () => globalThis.crypto.randomUUID());
       agir(pagarPix.querySelector("[type='submit']"), async () => {
-        const resposta = await sessao.criarPagamentoPix({ pedidoId, idempotencia: chavesPix.get(pedidoId), nome: campos.nome, documento: campos.documento });
+        const resposta = await sessao.criarPagamentoPix({ pedidoId, idempotencia: chaveDoEnvio, nome: campos.nome, documento: campos.documento });
         /* O documento digitado nunca fica na tela nem em memoria: so o resultado volta. */
         resultadosPix[pedidoId] = resposta;
-        if (resposta?.pix) chavesPix.delete(pedidoId);
+        /* needs_payer: o servidor ja encerrou aquela chave como "cancelado"; o proximo envio (com os dados) usa chave nova. */
+        if (resposta?.pix || resposta?.needsPayer) chavesPix.delete(pedidoId);
         dados = null;
         dono = null;
       }, null);
