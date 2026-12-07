@@ -3,7 +3,7 @@ import "./feedback.js";
 import { SECTION_RESOURCES, filterSectionResources, normalizeResourceQuery } from "../home/section-resources.js";
 import { buscarInstituto } from "../ux02-institutional-search.js";
 import { pontuarBloco } from "../home/home-busca.js";
-import { correspondeAoElenco, recusaConsulta, termosDoElenco } from "./consulta-elenco.js";
+import { caminhosDaConsulta, correspondeAoElenco, recusaConsulta, termosDoElenco } from "./consulta-elenco.js";
 
 const diretorio = document.querySelector("[data-care-directory]");
 const busca = diretorio.querySelector("[data-care-directory-search]");
@@ -62,7 +62,9 @@ function atualizar() {
   }
   alfabeto.hidden = Boolean(recusando || termos.length || filtrandoOfertas || (categoriaEscolhida && categoriaEscolhida !== "tecnicas"));
   const relacionados = recusando ? [{ label: "Conversar com a Recepção", href: "recepcao.html#fale-conosco" }]
-    : termos.length ? filterSectionResources(SECTION_RESOURCES.atendimentos.resources, termos.join(" ")) : [];
+    : consulta.trim() ? [...caminhosDaConsulta(consulta), ...filterSectionResources(SECTION_RESOURCES.atendimentos.resources, consulta)]
+      .filter((caminho, indice, caminhos) => caminhos.findIndex((outro) => outro.href === caminho.href) === indice).slice(0, 4)
+    : [];
   orientacao.replaceChildren(...relacionados.map(({ label, href }) => {
     const item = document.createElement("li");
     const link = document.createElement("a");
@@ -98,6 +100,15 @@ function atualizar() {
 
 busca.hidden = false;
 campo.addEventListener("input", atualizar);
+// A pesquisa de caminhos na abertura e o elenco compartilham a mesma consulta.
+const buscaDaAbertura = document.querySelector('[data-resource-hero="atendimentos"] [data-resource-hero-search]');
+buscaDaAbertura?.addEventListener("input", () => { campo.value = buscaDaAbertura.value; atualizar(); });
+buscaDaAbertura?.addEventListener("keydown", (evento) => {
+  if (evento.key !== "Enter") return;
+  evento.preventDefault();
+  diretorio.scrollIntoView({ behavior: "auto", block: "start" });
+  campo.focus();
+});
 categoria.addEventListener("change", atualizar);
 profissional.addEventListener("change", atualizar);
 modo.addEventListener("change", atualizar);

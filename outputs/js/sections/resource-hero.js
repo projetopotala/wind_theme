@@ -84,6 +84,9 @@ export function mountResourceHero(root) {
 
   const update = (query = "") => {
     const filtered = query.trim() ? filterSectionResources(config.resources, query) : config.resources.slice(0, 6);
+    if (root.dataset.resourceHero === "atendimentos" && query.trim() && !filtered.length) {
+      filtered.push({ label: "Ver resultados no elenco", description: "Consulte técnicas e caminhos relacionados abaixo.", icon: "search", href: `atendimentos.html?busca=${encodeURIComponent(query.trim())}#explorar-atendimentos` });
+    }
     const antes = new Map([...list.children].map((item) => [item.getAttribute("href"), item.getBoundingClientRect().top]));
     list.innerHTML = filtered.map(renderResource).join("");
     animarTroca(list, antes);
