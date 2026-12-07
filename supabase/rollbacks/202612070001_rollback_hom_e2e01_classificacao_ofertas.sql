@@ -122,6 +122,7 @@ begin
   if not found then raise exception 'Oferta nao encontrada ou inativa.' using errcode = 'P0002'; end if;
 
   if v_offering.document ->> 'professional_id' is not null then
+    /* Oferta legada: regra anterior, sem mudanca. */
     select * into v_professional from public.op_records
      where collection = 'profiles' and id = nullif(btrim(v_offering.document ->> 'professional_id'), '');
     if not found
@@ -134,6 +135,7 @@ begin
       raise exception 'Ofertas de teste ou demonstracao nao podem receber preco.' using errcode = '22023';
     end if;
   else
+    /* Oferta multiprofissional: precisa de ao menos um profissional elegivel pela regra da MP-02. */
     if public.pay_admin_offering_is_test(v_offering.document, null::jsonb) then
       raise exception 'Ofertas de teste ou demonstracao nao podem receber preco.' using errcode = '22023';
     end if;

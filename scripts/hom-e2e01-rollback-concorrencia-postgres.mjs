@@ -93,10 +93,17 @@ try {
   const pre = /await db\.exec\(`([\s\S]*?)`\);/.exec(teste)?.[1];
   if (!pre) throw Error("preambulo nao encontrado no teste do portal");
   arquivo(`create extension if not exists pgcrypto;\n${pre}`);
-  for (const nome of readdirSync(join(root, "supabase/migrations")).filter((x) => x.endsWith(".sql")).sort()) {
-    arquivo(readFileSync(join(root, "supabase/migrations", nome), "utf8"));
-  }
+  /* Aplica tudo MENOS a 202612070001, fotografa o texto das cinco funcoes (o estado que esta em producao
+     antes da publicacao), e so entao aplica a migration. Assim o rollback e comparado com o original. */
+  const todas = readdirSync(join(root, "supabase/migrations")).filter((x) => x.endsWith(".sql")).sort();
+  const ALVO = "202612070001_hom_e2e01_classificacao_ofertas.sql";
+  for (const nome of todas.filter((x) => x !== ALVO)) arquivo(readFileSync(join(root, "supabase/migrations", nome), "utf8"));
+  const textoDasFuncoes = () => sql(`select string_agg(p.proname || '=' || md5(p.prosrc), ',' order by p.proname) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in ('admin_list_appointment_service_prices','admin_list_course_pix','admin_set_appointment_service_price','admin_set_pay_offering_policy','submit_appointment_slot_request')`);
+  const textoOriginal = textoDasFuncoes();
+  checar("fotografia do texto original das cinco funcoes (antes da 202612070001)", textoOriginal.split(",").length === 5, textoOriginal);
+  arquivo(readFileSync(join(root, "supabase/migrations", ALVO), "utf8"));
   checar("todas as migrations reais aplicadas, inclusive 202612070001", helperExiste());
+  checar("a migration de fato mudou o texto das funcoes (a comparacao nao e vazia)", textoDasFuncoes() !== textoOriginal);
   checar("a configuracao financeira nasce desligada", cobrancas() === "f", `charges_enabled=${cobrancas()}`);
 
   const ant = impressao();
@@ -134,6 +141,8 @@ try {
   checar("R4 o rollback esperou a transacao que desligava a trava", r4.ms >= 2000, `esperou ${r4.ms} ms`);
   checar("R4 cobrancas desligadas: o rollback e PERMITIDO e termina sem erro", r4.code === 0, `code=${r4.code} err=${r4.err.slice(0, 300)}`);
   checar("R4 o rollback restaurou as definicoes anteriores (o helper novo saiu)", !helperExiste() && impressao() !== ant);
+  const depoisDoRollback = textoDasFuncoes();
+  checar("R4 FIDELIDADE: o texto das CINCO funcoes e identico ao original, funcao por funcao", depoisDoRollback === textoOriginal, `original=${textoOriginal} | apos=${depoisDoRollback}`);
   checar("R4 a trava segue desligada, nao foi alterada pelo rollback", cobrancas() === "f");
   checar("R4 nenhum registro apagado pelo rollback", Number(sql("select count(*) from public.op_records")) >= registros);
 } catch (e) {
