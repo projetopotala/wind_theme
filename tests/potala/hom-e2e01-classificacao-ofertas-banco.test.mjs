@@ -45,6 +45,8 @@ async function comoOwner(sql, p = []) {
   return r.rows[0];
 }
 async function tx(fn) { await db.exec("begin"); try { return await fn(); } finally { await db.exec("rollback"); } }
+/* O arquivo de rollback traz begin/commit proprios; dentro da transacao do teste isso encerraria tudo. */
+const semTransacao = (sql) => sql.replace(/^[ \t]*begin;[ \t]*$/im, "").replace(/^[ \t]*commit;[ \t]*$/im, "");
 
 /* Espelha producao: um atendimento com preco e uma turma de curso, cada um com sua definicao. */
 async function cenario({ turmaPublicada = true, preco = 15000, aulaFutura = true, demo = false, vagas = 5 } = {}) {
@@ -244,10 +246,83 @@ test("matriz de categoria: so appointment grava preco e politica de atendimento"
   assert.equal((await um("select public.pay_offering_is_appointment('of-multi') v")).v, true, "multiprofissional e atendimento pela definicao");
 }));
 
+/* §3 — a reversao nao pode reabrir a gravacao financeira com as cobrancas ligadas. */
+test("rollback RECUSA com charges_enabled ligada, e preserva as definicoes", () => tx(async () => {
+  await cenario();
+  await db.exec("update public.pay_runtime_settings set charges_enabled = true where singleton");
+  assert.equal((await um("select public.pay_charges_enabled() v")).v, true);
+  let recusou = false; let msg = "";
+  await db.exec("savepoint r");
+  try { await db.exec(semTransacao(readFileSync(ROLLBACK, "utf8"))); await db.exec("release savepoint r"); }
+  catch (e) { recusou = true; msg = String(e.message); await db.exec("rollback to savepoint r"); }
+  assert.equal(recusou, true, "a reversao deveria ser recusada");
+  assert.match(msg, /desligue charges_enabled/i);
+  /* E as definicoes seguem as da migration: o vazamento NAO voltou. */
+  const r = await comoOwner("select public.admin_list_appointment_service_prices() v");
+  assert.deepEqual(r.v.map((x) => x.offering_id), ["of-atend"], "a lista nova foi preservada");
+  assert.equal((await um("select to_regprocedure('public.pay_offering_is_appointment(text)') is not null v")).v, true, "o helper continua");
+  /* Nenhuma configuracao financeira foi alterada pela tentativa. */
+  assert.equal((await um("select charges_enabled from public.pay_runtime_settings")).charges_enabled, true, "a trava nao foi mexida para viabilizar o rollback");
+}));
+
+test("rollback AUTORIZADO com as cobrancas desligadas restaura as CINCO funcoes e preserva registros", () => tx(async () => {
+  await cenario();
+  /* Dados que precisam sobreviver intactos. */
+  await comoOwner("select public.admin_set_appointment_service_price('of-atend', 12345, true) v");
+  await comoOwner("select public.admin_set_pay_offering_policy('of-atend', false, true) v");
+  const registros = Number((await um("select count(*)::int n from public.op_records")).n);
+  const precos = Number((await um("select count(*)::int n from public.appointment_service_prices")).n);
+  const politicas = Number((await um("select count(*)::int n from public.pay_offering_policies")).n);
+  assert.equal((await um("select public.pay_charges_enabled() v")).v, false, "cenario nasce com a trava desligada");
+
+  await db.exec(semTransacao(readFileSync(ROLLBACK, "utf8")));
+
+  /* 1 e 2: as duas leituras voltam ao texto anterior. */
+  const r = await comoOwner("select public.admin_list_appointment_service_prices() v");
+  assert.ok(r.v.some((x) => x.offering_id === "of-curso"), "a lista de precos volta a incluir curso");
+  const c = await comoOwner("select public.admin_list_course_pix() v");
+  assert.equal(c.v.policies[0].blocker, undefined, "a lista de cursos volta sem motivo");
+  /* 3 e 4: as duas gravacoes voltam a aceitar oferta de curso. */
+  const preco = await comoOwner("select public.admin_set_appointment_service_price('of-curso', 15000, true) v");
+  assert.equal(preco.v.amount_cents, 15000);
+  const pol = await comoOwner("select public.admin_set_pay_offering_policy('of-curso', false, true) v");
+  assert.equal(pol.v.offering_id, "of-curso");
+  /* 5: a reserva de horario volta ao corpo anterior, sem a releitura da chave depois do lock. */
+  const def = (await um("select pg_get_functiondef(to_regprocedure('public.submit_appointment_slot_request(uuid,uuid)')) d")).d;
+  assert.doesNotMatch(def, /releia a chave|HOM-E2E-01/i, "o corpo anterior da reserva foi restaurado");
+  assert.match(def, /for update/i, "e o lock do horario continua la");
+  /* Somente o auxiliar novo sai. */
+  assert.equal((await um("select to_regprocedure('public.pay_offering_is_appointment(text)') is null v")).v, true);
+  for (const f of ["admin_list_appointment_service_prices()", "admin_list_course_pix()", "admin_set_appointment_service_price(text,integer,boolean)", "admin_set_pay_offering_policy(text,boolean,boolean)", "submit_appointment_slot_request(uuid,uuid)"]) {
+    assert.equal((await um(`select to_regprocedure('public.${f}') is not null v`)).v, true, `${f} continua existindo`);
+  }
+  /* Registros intactos. A contagem CRESCE de propria: as gravacoes acima geram auditoria em op_records,
+     entao o que se verifica e que nada foi APAGADO e que os cadastros seguidos continuam lá. */
+  assert.ok(Number((await um("select count(*)::int n from public.op_records")).n) >= registros, "nenhum registro apagado");
+  for (const id of ["of-atend", "of-curso", "def-atend", "def-curso", "prof", "aula-1"]) {
+    assert.equal(Number((await um("select count(*)::int n from public.op_records where id = $1", [id])).n), 1, `${id} preservado`);
+  }
+  assert.ok(Number((await um("select count(*)::int n from public.appointment_service_prices")).n) >= precos);
+  assert.ok(Number((await um("select count(*)::int n from public.pay_offering_policies")).n) >= politicas);
+  assert.equal(Number((await um("select amount_cents::int n from public.appointment_service_prices where offering_id='of-atend'")).n), 12345, "o preco do atendimento ficou como estava");
+}));
+
+test("rollback FALHA SEGURA quando o estado das travas nao pode ser determinado", () => tx(async () => {
+  await cenario();
+  /* Sem pay_charges_enabled nao ha como saber se as cobrancas estao ligadas: a reversao para. */
+  await db.exec("drop function public.pay_charges_enabled() cascade");
+  let recusou = false; let msg = "";
+  await db.exec("savepoint s");
+  try { await db.exec(semTransacao(readFileSync(ROLLBACK, "utf8"))); await db.exec("release savepoint s"); }
+  catch (e) { recusou = true; msg = String(e.message); await db.exec("rollback to savepoint s"); }
+  assert.equal(recusou, true, "sem como determinar o estado, nao reverte");
+  assert.match(msg, /nao foi possivel determinar|indeterminado/i);
+}));
+
 test("rollback devolve os textos anteriores e nao toca dados", () => tx(async () => {
   await cenario();
   const antes = Number((await um("select count(*)::int n from public.op_records")).n);
-  await db.exec(readFileSync(ROLLBACK, "utf8").replace(/^[ \t]*begin;[ \t]*$/im, "").replace(/^[ \t]*commit;[ \t]*$/im, ""));
+  await db.exec(semTransacao(readFileSync(ROLLBACK, "utf8")));
   const r = await comoOwner("select public.admin_list_appointment_service_prices() v");
   assert.ok(r.v.some((x) => x.offering_id === "of-curso"), "revertido, o vazamento volta (comportamento anterior)");
   const c = await comoOwner("select public.admin_list_course_pix() v");

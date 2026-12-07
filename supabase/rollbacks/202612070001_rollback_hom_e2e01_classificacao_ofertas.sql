@@ -6,9 +6,35 @@
 -- a tela volta a oferecer "Habilitar Pix nesta turma" sem motivo, e as duas GRAVACOES voltam a aceitar
 -- oferta de curso: admin_set_appointment_service_price e admin_set_pay_offering_policy perdem a guarda de
 -- categoria. A validacao de admin_set_course_pix_policy permanece intacta em todos os casos.
--- Os corpos restaurados abaixo sao exatamente os de FIN-UX-01 (202612010001) e PAY-11 (202611270002).
+-- Os corpos restaurados abaixo sao exatamente os de FIN-UX-01 (202612010001), PAY-11 (202611270002) e
+-- MP-02 (202611300002, reserva de horario).
+--
+-- GUARDA: reverter com as cobrancas LIGADAS reabriria, no mesmo instante, o caminho de gravacao financeira
+-- sobre oferta de curso. A reversao so e permitida com a trava global desligada, e FALHA DE FORMA SEGURA
+-- quando o estado das travas nao pode ser determinado — sem nunca alterar configuracao financeira para
+-- viabilizar a propria reversao. pay_charges_enabled() e o mecanismo oficial (PAY-02), o mesmo que PAY-13
+-- usa; o lock consultivo serializa contra uma mudanca de trava em curso em outra sessao.
 
 begin;
+
+do $$
+declare v_ligada boolean;
+begin
+  if to_regprocedure('public.pay_charges_enabled()') is null
+     or to_regclass('public.pay_runtime_settings') is null then
+    raise exception 'hom-e2e01 rollback: nao foi possivel determinar o estado das travas financeiras (pay_charges_enabled ausente). Reversao interrompida.';
+  end if;
+  /* Mesma chave do PAY-02/PAY-13: impede que a trava mude no meio desta verificacao. */
+  perform pg_advisory_xact_lock(hashtextextended('pay-runtime-settings', 0));
+  execute 'select public.pay_charges_enabled()' into v_ligada;
+  if v_ligada is null then
+    raise exception 'hom-e2e01 rollback: estado das travas financeiras indeterminado. Reversao interrompida.';
+  end if;
+  if v_ligada then
+    raise exception 'hom-e2e01 rollback: desligue charges_enabled antes de reverter. Reverter com as cobrancas ligadas reabre a gravacao financeira sobre oferta de curso.';
+  end if;
+end;
+$$;
 
 create or replace function public.admin_list_appointment_service_prices() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
