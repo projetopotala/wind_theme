@@ -51,7 +51,7 @@ function origens(env: CriarPagamentoDeps["env"]) { return (env("PAYMENT_ALLOWED_
 function cors(request: Request, deps: CriarPagamentoDeps): Record<string, string> {
   const origem = request.headers.get("origin");
   return origem && origens(deps.env).includes(origem)
-    ? { "Access-Control-Allow-Origin": origem, "Access-Control-Allow-Headers": "apikey, authorization, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS", Vary: "Origin" }
+    ? { "Access-Control-Allow-Origin": origem, "Access-Control-Allow-Headers": "apikey, authorization, content-type, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS", Vary: "Origin" }
     : {};
 }
 const responder = (status: number, corpo: Record<string, unknown>, h: Record<string, string>) =>
