@@ -31,6 +31,19 @@
 -- bloqueado. A lista passa a trazer 'availability' e 'spots_left' em separado, e o motivo nomeia apenas o que
 -- de fato impede habilitar: ausencia de aula futura.
 --
+-- Problema 5 (idempotencia sob concorrencia real): em submit_appointment_slot_request a leitura idempotente
+-- por idempotency_key acontece ANTES do `for update` no horario. Com duas conexoes de verdade, a segunda
+-- sessao le a chave quando a primeira ainda nao confirmou (nada encontrado), espera no lock do horario e,
+-- ao prosseguir, ve status 'held' e recusa com PT409 'Horario nao esta mais disponivel' — mesmo sendo a
+-- REPETICAO da propria reserva que acabou de dar certo. Para o cliente, um duplo clique mostra falha numa
+-- reserva bem-sucedida. Os dados ficam corretos (um pedido so); o que se perde e a resposta idempotente.
+--   Nenhum teste em PGlite podia pegar isso: PGlite abre uma conexao e serializa as chamadas. O defeito
+--   apareceu em scripts/hom-e2e01-slot-concorrencia-postgres.mjs, com duas conexoes reais.
+--   Correcao: com o horario ja travado, reler a chave antes de recusar. Se o pedido desta chave, deste
+--   cliente e deste horario existe, devolve-o como repeticao. Em READ COMMITTED a releitura apos o lock ve
+--   o commit da outra sessao. Nada mais do corpo muda, e a recusa legitima (horario de outra pessoa,
+--   vencido ou inexistente) continua PT409.
+--
 -- Nao altera preco, politica, estado financeiro, cobranca, matricula, cadastro ou LiveKit. As duas listas sao
 -- somente leitura; as duas gravacoes apenas ganham uma recusa a mais, sem mudar o que ja era aceito.
 -- Reversao: supabase/rollbacks/202612070001_rollback_hom_e2e01_classificacao_ofertas.sql
@@ -49,12 +62,16 @@ end;
 $$;
 
 -- 0) Categoria oficial da oferta, pelo kind da definicao e nunca pelo titulo.
---    As gravacoes usam uma NEGATIVA deliberada: recusam apenas o que e comprovadamente de curso. Oferta sem
---    definicao, ou com kind desconhecido, continua aceita como hoje — a guarda nao inventa recusa nova para
---    cadastro incompleto, so fecha o caminho que o escopo pediu. A LEITURA (abaixo) usa o criterio positivo
---    kind = 'appointment', o mesmo de list_appointment_offerings, para o Owner precificar exatamente o que o
---    Cliente pode agendar. Em producao as duas coincidem: toda oferta ativa tem definicao com kind.
-create or replace function public.pay_offering_is_course_kind(p_offering_id text) returns boolean
+--    Criterio POSITIVO: a oferta precisa ter definicao com kind = 'appointment'. E o mesmo criterio de
+--    list_appointment_offerings e list_appointment_selection, entao o Owner precifica exatamente o que o
+--    Cliente pode agendar, e qualquer outra categoria — course, workshop, lecture, event, cultural, ou
+--    qualquer kind futuro ainda nao previsto — fica fora por construcao, sem lista de exclusao a manter.
+--    Cadastro incompleto (sem definition_id, ou apontando definicao inexistente) tambem fica fora: uma
+--    categoria financeira indefinida nao e base legitima para preco nem para politica de pre-pagamento.
+--    Levantamento em producao (04/12): das 13 ofertas existentes, 8 sao appointment e 5 course. NENHUMA
+--    sem definicao, NENHUMA com kind desconhecido. Preco existe em 2 ofertas e politica em 1, todas
+--    appointment. Logo a regra positiva nao retira nada legitimo que exista hoje.
+create or replace function public.pay_offering_is_appointment(p_offering_id text) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (
     select 1
@@ -63,13 +80,13 @@ language sql stable security definer set search_path = '' as $$
        and d.id = nullif(btrim(o.document ->> 'definition_id'), '')
      where o.collection = 'activity_offerings'
        and o.id = nullif(btrim(p_offering_id), '')
-       and d.document ->> 'kind' in ('course', 'workshop', 'lecture', 'event', 'cultural')
+       and d.document ->> 'kind' = 'appointment'
   )
 $$;
-revoke all on function public.pay_offering_is_course_kind(text) from public, anon, authenticated;
+revoke all on function public.pay_offering_is_appointment(text) from public, anon, authenticated;
 do $$ begin
   if exists (select 1 from pg_roles where rolname = 'service_role') then
-    execute 'grant execute on function public.pay_offering_is_course_kind(text) to service_role';
+    execute 'grant execute on function public.pay_offering_is_appointment(text) to service_role';
   end if;
 end $$;
 
@@ -183,16 +200,17 @@ begin
      or p_active is null then
     raise exception 'Preco de atendimento invalido.' using errcode = '22023';
   end if;
-  -- HOM-E2E-01: turma de curso nao recebe preco de ATENDIMENTO. Curso tem seu proprio caminho financeiro.
-  if public.pay_offering_is_course_kind(p_offering_id) then
-    raise exception 'Esta oferta e de curso, nao de atendimento: use o Pix dos cursos.' using errcode = '22023';
-  end if;
-
   perform pg_advisory_xact_lock(hashtextextended('appointment-price:' || btrim(p_offering_id), 0));
   select * into v_offering from public.op_records
    where collection = 'activity_offerings' and id = btrim(p_offering_id)
      and coalesce((document ->> 'active')::boolean, true);
   if not found then raise exception 'Oferta nao encontrada ou inativa.' using errcode = 'P0002'; end if;
+  -- HOM-E2E-01: preco de ATENDIMENTO exige oferta de atendimento, pela categoria oficial do cadastro.
+  -- A guarda vem DEPOIS da busca de proposito: oferta inexistente ou inativa continua devolvendo P0002,
+  -- que e mais informativo e e o contrato que a Central ja trata.
+  if not public.pay_offering_is_appointment(v_offering.id) then
+    raise exception 'Esta oferta nao e de atendimento: confira a atividade do cadastro.' using errcode = '22023';
+  end if;
 
   if v_offering.document ->> 'professional_id' is not null then
     /* Oferta legada: regra anterior, sem mudanca. */
@@ -261,13 +279,14 @@ declare v_actor uuid := (select auth.uid()); v_before public.pay_offering_polici
 begin
   if not public.course_payment_is_owner() then raise exception 'Somente o Owner administra pagamentos por oferta.' using errcode='42501'; end if;
   if p_offering_id is null or p_enabled is null or p_require_prepayment is null then raise exception 'Politica de pagamento invalida.' using errcode='22023'; end if;
-  -- HOM-E2E-01: turma de curso nao recebe politica de pre-pagamento de ATENDIMENTO.
-  if public.pay_offering_is_course_kind(p_offering_id) then
-    raise exception 'Esta oferta e de curso, nao de atendimento: use o Pix dos cursos.' using errcode='22023';
-  end if;
   perform pg_advisory_xact_lock(hashtextextended('pay-offering:' || btrim(p_offering_id), 0));
   select * into v_offer from public.op_records where collection='activity_offerings' and id=btrim(p_offering_id);
   if not found then raise exception 'Oferta nao encontrada.' using errcode='P0002'; end if;
+  -- HOM-E2E-01: politica de pre-pagamento de ATENDIMENTO exige oferta de atendimento. Depois da busca,
+  -- para oferta inexistente continuar em P0002.
+  if not public.pay_offering_is_appointment(v_offer.id) then
+    raise exception 'Esta oferta nao e de atendimento: confira a atividade do cadastro.' using errcode='22023';
+  end if;
   if p_enabled and not coalesce((v_offer.document->>'active')::boolean,true) then
     raise exception 'Oferta inativa nao pode habilitar pagamentos.' using errcode='22023';
   end if;
@@ -292,5 +311,79 @@ begin
   return jsonb_build_object('offering_id',v_after.offering_id,'enabled',v_after.enabled,'require_prepayment',v_after.require_prepayment);
 end;
 $$;
+
+-- 4) Idempotencia da reserva sob concorrencia real. Mesmo corpo vigente da MP-02, com a releitura da
+--    chave depois do lock do horario. Assinatura, privilegios e demais recusas inalterados.
+CREATE OR REPLACE FUNCTION public.submit_appointment_slot_request(p_idempotency_key uuid, p_slot_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  actor uuid := (select auth.uid());
+  slot public.appointment_slots%rowtype;
+  prior public.appointment_requests%rowtype;
+  offering public.op_records%rowtype;
+  receipt jsonb;
+  request_id uuid;
+  period text;
+begin
+  if actor is null then raise exception 'Entre no Meu Potala para solicitar atendimento.' using errcode = '42501'; end if;
+  if p_idempotency_key is null or p_slot_id is null then raise exception 'Escolha um horário válido.' using errcode = '22023'; end if;
+
+  select * into prior from public.appointment_requests where idempotency_key = p_idempotency_key;
+  if found then
+    if prior.requester_user_id is distinct from actor or prior.appointment_slot_id is distinct from p_slot_id then
+      raise exception 'Chave reutilizada com outro horário.' using errcode = 'PT409';
+    end if;
+    return jsonb_build_object('id', prior.id, 'status', prior.status, 'replayed', true);
+  end if;
+
+  select * into slot from public.appointment_slots where id = p_slot_id for update;
+  if not found or slot.status <> 'available' or slot.starts_at <= now() then
+    -- HOM-E2E-01: sob concorrencia real a leitura idempotente acima pode ter ocorrido ANTES de a outra
+    -- sessao confirmar; esta sessao entao esperou no lock do horario e encontrou 'held'. Com o horario
+    -- travado, releia a chave: se o pedido desta mesma chave, deste mesmo cliente e deste mesmo horario
+    -- ja existe, ele e devolvido como repeticao, em vez de recusar uma reserva que deu certo.
+    select * into prior from public.appointment_requests where idempotency_key = p_idempotency_key;
+    if found and prior.requester_user_id = actor and prior.appointment_slot_id = p_slot_id then
+      return jsonb_build_object('id', prior.id, 'status', prior.status, 'replayed', true);
+    end if;
+    raise exception 'Horário não está mais disponível.' using errcode = 'PT409';
+  end if;
+  if exists (select 1 from public.appointment_profile_accounts a
+      where a.user_id = actor and a.active and a.profile_id = slot.professional_profile_id) then
+    raise exception 'Este horário é seu como profissional; ele fica disponível para os clientes.' using errcode = '42501';
+  end if;
+  select * into offering from public.op_records
+    where collection = 'activity_offerings' and id = slot.offering_id
+      and coalesce((document ->> 'active')::boolean, true);
+  if not found or not public.appointment_professional_authorized(slot.offering_id, slot.professional_profile_id, true) then
+    raise exception 'Serviço indisponível para este profissional.' using errcode = '22023';
+  end if;
+  if not exists (select 1 from public.op_records p where p.collection = 'profiles'
+      and p.id = slot.professional_profile_id
+      and coalesce((p.document ->> 'active')::boolean, true)
+      and coalesce((p.document ->> 'published')::boolean, false)
+      and coalesce(p.document -> 'roles', '[]'::jsonb) ? 'professional') then
+    raise exception 'Profissional indisponível.' using errcode = '22023';
+  end if;
+
+  period := case when extract(hour from slot.starts_at at time zone 'America/Sao_Paulo') < 12 then 'manha'
+                 when extract(hour from slot.starts_at at time zone 'America/Sao_Paulo') < 18 then 'tarde' else 'noite' end;
+  receipt := public.submit_authenticated_appointment_request(p_idempotency_key, slot.offering_id,
+    coalesce(offering.document ->> 'mode', 'presencial'),
+    (slot.starts_at at time zone 'America/Sao_Paulo')::date, period);
+  request_id := (receipt ->> 'id')::uuid;
+  update public.appointment_requests set appointment_slot_id = slot.id where id = request_id;
+  update public.appointment_slots set status = 'held', held_by_request_id = request_id, updated_at = now() where id = slot.id;
+  insert into public.appointment_request_events(request_id, actor_id, event_type, to_status)
+    values(request_id, actor, 'requested', 'recebida');
+  return jsonb_build_object('id', request_id, 'status', 'recebida', 'replayed', false);
+exception when unique_violation then
+  raise exception 'Horário não está mais disponível.' using errcode = 'PT409';
+end;
+$function$;
 
 commit;

@@ -127,8 +127,18 @@ test("curso com varias turmas: a edicao usa a turma pedida e avisa que ha outras
   const html = renderizarNovoCurso(segunda, duas, { interessados: [], imagens: [] });
   assert.match(html, /2 turmas/, "o Owner precisa saber que ha outras turmas");
   assert.match(html, /Organizar um curso/, "e para onde ir para as demais");
-  /* Turma inexistente nao vira turma nova silenciosa: recai na primeira. */
-  assert.equal(dadosDoCurso(duas, "d-med", "o-inexistente").turmaId, "o-med");
+  /* Turma inexistente NAO cai em outra turma: trocar a turma editada sem o Owner perceber era o defeito
+     que §4.2 nomeia. Fica sem turma, sinalizada, e gravar e recusado com mensagem propria. */
+  const invalida = dadosDoCurso(duas, "d-med", "o-inexistente");
+  assert.equal(invalida.turmaInvalida, true);
+  assert.equal(invalida.turmaId, "", "nenhuma substituicao silenciosa");
+  assert.match(validarNovoCurso(invalida, duas).join(" | "), /n[aã]o existe mais/i);
+  assert.match(mensagemDoSalvamento(invalida), /n[aã]o existe mais/i);
+  /* Varias turmas sem escolha explicita: leitura permitida, gravacao exige escolha inequivoca. */
+  assert.equal(primeira.turmaAmbigua, true);
+  assert.match(validarNovoCurso({ ...primeira, publicar: true }, duas).join(" | "), /mais de uma turma/i);
+  assert.equal(segunda.turmaAmbigua, false, "com id explicito nao ha ambiguidade");
+  assert.deepEqual(validarNovoCurso({ ...segunda, publicar: true, aula: { data: dia(AMANHA), inicio: "9:00".padStart(5, "0"), fim: "10:00" } }, duas).filter((x) => /turma/i.test(x)), []);
 });
 
 test("a aula e apresentada no fuso do Instituto, sem deslocar o dia", () => {
@@ -138,4 +148,33 @@ test("a aula e apresentada no fuso do Instituto, sem deslocar o dia", () => {
   assert.match(texto, /18:00/);
   assert.match(texto, /22:00/, "o termino tambem e local");
   assert.equal(textoDaAula({ starts_at: "invalido" }), "");
+});
+
+/* §4.3 — a confirmacao distingue cada motivo pelo qual o catalogo nao mostra a turma como aberta. */
+test("a confirmacao nomeia o impedimento real: inativa, incompleta, sem aula, esgotada", () => {
+  const base = { ...dadosDoCurso(comAulaFutura, "d-med"), publicar: true };
+  assert.match(mensagemDoSalvamento(base), /inscri[çc][aã]o aberta/i, "tudo em ordem: inscricao aberta");
+  assert.match(mensagemDoSalvamento({ ...base, turmaAtiva: false }), /desativada/i);
+  assert.match(mensagemDoSalvamento({ ...base, turmaPublicada: false }), /n[aã]o foi divulgada/i);
+  assert.match(mensagemDoSalvamento({ ...base, professorId: "" }), /incompleto/i);
+  assert.match(mensagemDoSalvamento({ ...base, capacidade: "" }), /incompleto/i);
+  assert.match(mensagemDoSalvamento({ ...base, aulasFuturas: 0 }), /aula futura/i);
+  /* Esgotada aparece no site e NAO bloqueia quem ja se inscreveu de pagar. */
+  const lotada = mensagemDoSalvamento({ ...base, esgotada: true });
+  assert.match(lotada, /lotada/i);
+  assert.match(lotada, /segue podendo pagar/i, "nao pode sugerir que o recebimento parou");
+  assert.doesNotMatch(lotada, /inscri[çc][aã]o aberta/i);
+});
+
+test("esgotada e lida das inscricoes ocupadas, nao presumida", () => {
+  const cheia = {
+    ...comAulaFutura,
+    enrollments: [{ id: "e1", offering_id: "o-med", profile_id: "p1", status: "active" },
+      { id: "e2", offering_id: "o-med", profile_id: "p2", status: "active" },
+      { id: "e3", offering_id: "o-med", profile_id: "p3", status: "active" },
+      { id: "e4", offering_id: "o-med", profile_id: "p4", status: "active" },
+      { id: "e5", offering_id: "o-med", profile_id: "p5", status: "active" }],
+  };
+  assert.equal(dadosDoCurso(comAulaFutura, "d-med").esgotada, false, "5 vagas, ninguem inscrito");
+  assert.equal(dadosDoCurso(cheia, "d-med").esgotada, true, "5 vagas, 5 ocupadas");
 });

@@ -8,7 +8,7 @@
  * (regra no banco: list_public_courses / list_public_course_definitions).
  */
 import { enderecoDoSite } from "../shared/endereco-do-site.js";
-import { aulasDaTurma, executarPlano, idsPorColecao, participantesDaAula, professoresAdequados, simularPlano, turmasDoCurso, validarAula } from "./organizar-curso.js";
+import { aulasDaTurma, executarPlano, idsPorColecao, ocupadas, participantesDaAula, professoresAdequados, simularPlano, turmasDoCurso, validarAula } from "./organizar-curso.js";
 
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const e = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
@@ -43,7 +43,14 @@ export function dadosDoCurso(s, cursoId, turmaId = "") {
   const d = cursosEditaveis(s).find((x) => x.id === cursoId);
   if (!d) return novoFormulario();
   const turmas = turmasDoCurso(s, d.id);
-  const t = (turmaId ? turmas.find((x) => x.id === turmaId) : null) || turmas[0] || null;
+  /* Turma pedida que nao existe NAO cai silenciosamente em outra: isso trocaria a turma editada sem o
+     Owner perceber. Fica sem turma e a tela diz o que houve. */
+  const pedida = turmaId ? turmas.find((x) => x.id === turmaId) || null : null;
+  const turmaInvalida = Boolean(turmaId) && !pedida;
+  const t = turmaInvalida ? null : (pedida || turmas[0] || null);
+  /* Varias turmas e nenhuma escolha explicita: a primeira e carregada para leitura, mas gravar exige
+     escolha inequivoca (ver validarNovoCurso) ou o fluxo "Organizar um curso". */
+  const turmaAmbigua = !turmaId && turmas.length > 1;
   const preco = Number.isInteger(t?.price_cents) ? t.price_cents : d.price_cents;
   return {
     cursoId: d.id, turmaId: t?.id || "", nome: d.title || "", nomeOriginal: d.title || "", descricao: d.summary || t?.summary || "", imagem: d.image || "",
@@ -54,6 +61,10 @@ export function dadosDoCurso(s, cursoId, turmaId = "") {
     /* O que decide a vitrine: list_public_courses exige turma publicada E aula com termino futuro.
        Sem isso o curso publicado aparece apenas com "Tenho interesse". */
     turmaPublicada: t?.published === true, aulasFuturas: t ? aulasDaTurma(s, t.id).length : 0,
+    turmaInvalida, turmaAmbigua, turmaPedida: turmaId || "",
+    /* Esgotada: capacidade definida e ja ocupada. Informativo, nunca impedimento de publicacao. */
+    esgotada: Boolean(t) && Number.isInteger(t.capacity) && t.capacity > 0 && ocupadas(s, t.id) >= t.capacity,
+    turmaAtiva: t ? t.active !== false : false,
     aulasDaTurmaFuturas: t ? aulasDaTurma(s, t.id).map((a) => ({ id: a.id, starts_at: a.starts_at, ends_at: a.ends_at, status: a.status || "booked", mode: a.mode || t.mode || "online" })) : [],
     totalTurmas: turmas.length,
     aula: { data: "", inicio: "", fim: "", salaId: "", link: "" },
@@ -61,7 +72,7 @@ export function dadosDoCurso(s, cursoId, turmaId = "") {
 }
 
 export function novoFormulario() {
-  return { cursoId: "", turmaId: "", nome: "", nomeOriginal: "", precoTipo: "", descricao: "", imagem: "", professorId: "", modalidade: "online", valor: "", comTurma: false, capacidade: "", publicar: false, turmaPublicada: false, aulasFuturas: 0, aulasDaTurmaFuturas: [], totalTurmas: 0, aula: { data: "", inicio: "", fim: "", salaId: "", link: "" } };
+  return { cursoId: "", turmaId: "", nome: "", nomeOriginal: "", precoTipo: "", descricao: "", imagem: "", professorId: "", modalidade: "online", valor: "", comTurma: false, capacidade: "", publicar: false, turmaPublicada: false, aulasFuturas: 0, aulasDaTurmaFuturas: [], totalTurmas: 0, turmaInvalida: false, turmaAmbigua: false, turmaPedida: "", turmaAtiva: false, esgotada: false, aula: { data: "", inicio: "", fim: "", salaId: "", link: "" } };
 }
 
 export function validarNovoCurso(dados, s, agora = Date.now()) {
@@ -76,7 +87,12 @@ export function validarNovoCurso(dados, s, agora = Date.now()) {
   if (dados.imagem && !IMAGEM.test(dados.imagem)) erros.push("A imagem deve ser um arquivo do site em media/.");
   const centavos = reaisParaCentavos(dados.valor);
   if (String(dados.valor || "").trim() && centavos === null) erros.push("Valor inválido. Use, por exemplo, 150 ou 150,00.");
+  if (dados.turmaInvalida) {
+    erros.push("A turma indicada não existe mais neste curso. Abra o curso de novo, ou use “Organizar um curso” para escolher a turma.");
+  }
   if (dados.comTurma) {
+    /* Com varias turmas e sem escolha explicita, gravar poderia alterar a turma errada. */
+    if (dados.turmaAmbigua) erros.push("Este curso tem mais de uma turma. Escolha a turma em “Organizar um curso” antes de alterar vagas, professor ou aulas.");
     if (!dados.professorId) erros.push("Escolha o professor responsável pela turma.");
     const cap = Number(dados.capacidade);
     if (!Number.isInteger(cap) || cap < 1) erros.push("Informe a quantidade de vagas da turma.");
@@ -179,16 +195,29 @@ export function textoDaAula(a, fuso = "America/Sao_Paulo") {
 }
 
 export function mensagemDoSalvamento(dados) {
+  if (dados?.turmaInvalida === true) return "A turma indicada não existe mais neste curso: nada foi alterado nela.";
   if (dados?.publicar !== true) return "Rascunho salvo. O curso não aparece no site.";
-  const aberta = dados.comTurma === true && dados.turmaPublicada === true && Number(dados.aulasFuturas) > 0;
-  if (aberta) return "Curso publicado com inscrição aberta: o site já mostra a turma e o botão de inscrição.";
-  if (dados.comTurma === true && Number(dados.aulasFuturas) === 0) {
-    return "Curso publicado, mas a turma não tem aula futura: o site mostra apenas “Tenho interesse”. Informe a data da próxima aula para abrir inscrições.";
+  if (dados.comTurma !== true) return "Curso publicado. Sem turma aberta, o site mostra o curso com o botão “Tenho interesse”.";
+  /* Ordem dos impedimentos, do mais estrutural ao mais circunstancial. Cada um e um motivo distinto
+     pelo qual list_public_courses nao devolve a turma como aberta. */
+  if (dados.turmaAtiva === false) {
+    return "Curso publicado, mas a turma está desativada: o site mostra apenas “Tenho interesse”. Reative a turma para abrir inscrições.";
   }
-  if (dados.comTurma === true && dados.turmaPublicada !== true) {
+  if (dados.turmaPublicada !== true) {
     return "Curso publicado, mas a turma ainda não foi divulgada: o site mostra apenas “Tenho interesse”.";
   }
-  return "Curso publicado. Sem turma aberta, o site mostra o curso com o botão “Tenho interesse”.";
+  if (!dados.professorId || !String(dados.capacidade ?? "").trim()) {
+    return "Curso publicado, mas o cadastro da turma está incompleto (professor ou vagas): o site mostra apenas “Tenho interesse”.";
+  }
+  if (Number(dados.aulasFuturas) === 0) {
+    return "Curso publicado, mas a turma não tem aula futura: o site mostra apenas “Tenho interesse”. Informe a data da próxima aula para abrir inscrições.";
+  }
+  /* Esgotada nao e impedimento de publicacao: a turma aparece, sem aceitar nova inscricao. Alunos ja
+     inscritos continuam podendo pagar, e a confirmacao nao pode sugerir o contrario. */
+  if (dados.esgotada === true) {
+    return "Curso publicado com a turma à vista, mas sem vaga livre: o site mostra “Turma lotada”. Quem já se inscreveu segue podendo pagar.";
+  }
+  return "Curso publicado com inscrição aberta: o site já mostra a turma e o botão de inscrição.";
 }
 const finalDoId = (id) => String(id || "").slice(-6);
 
@@ -308,8 +337,8 @@ export function createNovoCurso({ root, operations, client = null, onSalvo = () 
     interessados = !error && Array.isArray(data) ? data : [];
   }
 
-  async function abrir(cursoId = "", { inscricoes = false, interessadosEmFoco = false } = {}) {
-    dados = cursoId ? dadosDoCurso(s(), cursoId) : novoFormulario();
+  async function abrir(cursoId = "", { inscricoes = false, interessadosEmFoco = false, turmaId = "" } = {}) {
+    dados = cursoId ? dadosDoCurso(s(), cursoId, turmaId) : novoFormulario();
     if (inscricoes) dados = { ...dados, comTurma: true };
     desenhar();
     if (!dialog.open) dialog.showModal?.();
@@ -350,7 +379,9 @@ export function createNovoCurso({ root, operations, client = null, onSalvo = () 
       desenhar({ erros: [`Não foi possível salvar: ${r.falha.motivo}. O que já foi gravado permanece; salve de novo para continuar.`] });
       return;
     }
-    dados = dadosDoCurso(s(), r.refs.curso || dados.cursoId);
+    /* A releitura precisa voltar para a MESMA turma que acabou de ser gravada; sem o id explicito ela
+       cairia na primeira turma do curso e a tela passaria a mostrar outra. */
+    dados = dadosDoCurso(s(), r.refs.curso || dados.cursoId, r.refs.turma || dados.turmaId);
     desenhar({ mensagem: mensagemDoSalvamento(dados) });
     onSalvo(r.refs);
   });
@@ -360,6 +391,7 @@ export function createNovoCurso({ root, operations, client = null, onSalvo = () 
       ev.preventDefault();
       void abrir(botao.getAttribute("data-novo-curso") || "", {
         inscricoes: botao.hasAttribute("data-nc-abrir-inscricoes"), interessadosEmFoco: botao.hasAttribute("data-nc-ver-interessados"),
+        turmaId: botao.getAttribute("data-nc-turma") || "",
       });
     }
   });

@@ -45,7 +45,13 @@ async function seed({ test = false, price = false } = {}) {
   const title = test ? "TESTE INTERNO - Demo" : "Atendimento Potala";
   const prof = test ? "Profissional de Demonstração" : "Profissional Potala";
   await db.query("insert into public.op_records(collection,id,document) values ('profiles',$1::text,jsonb_build_object('id',$1::text,'display_name',$2::text,'active',true,'published',true,'roles',jsonb_build_array('professional')))", [PROF, prof]);
-  await db.query("insert into public.op_records(collection,id,document) values ('activity_offerings',$1::text,jsonb_build_object('id',$1::text,'title',$2::text,'active',true,'published',true,'mode','online','professional_id',$3::text))", [OFFER, title, PROF]);
+  /* HOM-E2E-01: a oferta passa a ter a definicao de atendimento que o cadastro real sempre tem. A fixture
+     anterior criava a oferta SEM definition_id, um cadastro incompleto que nao existe em producao (todas as
+     13 ofertas tem definicao: 8 appointment e 5 course). As gravacoes financeiras de atendimento agora
+     exigem a categoria oficial, e aceitar categoria indefinida seria aceitar preco sem contrato. O contrato
+     legado — oferta sem definicao — tem teste proprio em hom-e2e01-classificacao-ofertas-banco. */
+  await db.query("insert into public.op_records(collection,id,document) values ('activity_definitions','pay10-def',jsonb_build_object('id','pay10-def','kind','appointment','title','Atendimento'))");
+  await db.query("insert into public.op_records(collection,id,document) values ('activity_offerings',$1::text,jsonb_build_object('id',$1::text,'title',$2::text,'active',true,'published',true,'mode','online','professional_id',$3::text,'definition_id','pay10-def'))", [OFFER, title, PROF]);
   if (price) await db.query("insert into public.appointment_service_prices(offering_id,amount_cents,active) values ($1,15000,true)", [OFFER]);
   const req = (await db.query(`insert into public.appointment_requests(idempotency_key,service,modality,requester_name,contact_type,contact,preferred_date,preferred_period,requester_user_id,offering_id)
     values(gen_random_uuid(),'Atendimento Potala','online','Cliente','email','cliente@pay10.test',current_date+3,'tarde',$1,$2) returning id`, [U.CLIENT, OFFER])).rows[0].id;

@@ -181,3 +181,42 @@ test("reabrir depois de salvar apresenta o que foi de fato persistido", async ()
   assert.equal(d.totalTurmas, 1);
   await db.close();
 });
+
+test("§4.2 segunda turma: salvar a turma pedida nao troca para a primeira na releitura", async () => {
+  const { db, como } = await montar();
+  /* Curso com DUAS turmas, criadas pelo caminho real da operacao. */
+  const um = await salvar(db, como, formulario());
+  assert.equal(um.r.ok, true, um.r.falha?.motivo);
+  const cursoId = um.r.refs.curso; const turma1 = um.r.refs.turma;
+  const operations = createOperationsClient({ client: cliente(como, OWNER) });
+  await operations.refresh();
+  /* A segunda turma entra pelo mesmo comando oficial, com outro horario para nao bater na agenda. */
+  const t2 = await operations.command("offering.save", {
+    title: "Turma da tarde", definition_id: cursoId, professional_id: "prof-ana",
+    mode: "online", capacity: 9, price_cents: 15000, summary: "Curso para iniciantes", published: false,
+  });
+  await operations.refresh();
+  const turma2 = t2.id;
+  assert.notEqual(turma2, turma1);
+
+  /* Sem id explicito, dadosDoCurso encontra ambiguidade e nao escolhe por conta propria. */
+  const ambiguo = dadosDoCurso(operations.snapshot, cursoId);
+  assert.equal(ambiguo.totalTurmas, 2);
+  assert.equal(ambiguo.turmaAmbigua, true);
+
+  /* Com id explicito, a gravacao vai para a turma pedida e a releitura VOLTA para ela. */
+  const d2 = dadosDoCurso(operations.snapshot, cursoId, turma2);
+  assert.equal(d2.turmaId, turma2);
+  assert.equal(String(d2.capacidade), "9");
+  const r2 = await salvar(db, como, { ...d2, capacidade: "7", publicar: false });
+  assert.equal(r2.r.ok, true, r2.r.falha?.motivo);
+  assert.equal(r2.r.refs.turma || turma2, turma2, "gravou a turma pedida");
+  await r2.operations.refresh();
+  const relido = dadosDoCurso(r2.operations.snapshot, cursoId, r2.r.refs.turma || turma2);
+  assert.equal(relido.turmaId, turma2, "a releitura volta para a MESMA turma, nao para a primeira");
+  assert.equal(String(relido.capacidade), "7", "a alteracao foi na turma pedida");
+  /* E a primeira turma ficou intacta. */
+  const outra = dadosDoCurso(r2.operations.snapshot, cursoId, turma1);
+  assert.equal(String(outra.capacidade), "4", "a outra turma nao foi tocada");
+  assert.equal(await conta(db, "activity_offerings"), 2, "nenhuma turma nova criada");
+});
