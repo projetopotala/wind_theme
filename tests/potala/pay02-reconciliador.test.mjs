@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { criarReconciliadorHandler } from "../../supabase/functions/reconcile-appointment-payments/handler.ts";
+import { criarDepsSupabase } from "../../supabase/functions/reconcile-appointment-payments/rpc.ts";
 
 /*
  * PAY-02 | Reconciliador. Tudo com fetch simulado e dependencias em memoria: nenhuma rede, nenhuma credencial real.
@@ -199,14 +200,14 @@ test("conferir | cobranca coerente com o banco: segue o fluxo normal e conta com
 });
 
 test("aplicar | o evento leva a referencia, o valor e o meio de pagamento REAIS do provedor (nunca os locais)", async () => {
-  // O provedor muda a referencia depois da consulta previa: o evento aplicado carrega o que o provedor disse, para o banco
-  // marcar divergencia, em vez de o reconciliador "completar" com a referencia local.
+  // HOM-PROD-07C: toda resposta aplicada ja foi validada contra o banco; o que segue e exatamente o que o provedor disse.
+  // A resposta divergente nunca chega a ser aplicada (ver os testes "DELETE recusado" abaixo).
   const m = montar({ expirados: [expirado()], rotas: {
     "DELETE /payments/pay_1": new Response("{}", { status: 400 }),
-    "GET /payments/pay_1": seq(cob(), cob({ status: "RECEIVED", externalReference: "appointment:do-provedor", value: 99, billingType: "BOLETO" })) } });
+    "GET /payments/pay_1": seq(cob(), cob({ status: "RECEIVED" })) } });
   await m.chamar();
   assert.equal(m.eventos.length, 1);
-  assert.deepEqual([m.eventos[0].referenciaExterna, m.eventos[0].valorCentavos, m.eventos[0].billingType], ["appointment:do-provedor", 9900, "BOLETO"]);
+  assert.deepEqual([m.eventos[0].provedorId, m.eventos[0].referenciaExterna, m.eventos[0].valorCentavos, m.eventos[0].billingType], ["pay_1", REF, 15000, "PIX"]);
   assert.equal(m.liberadas.length, 0);
 });
 
@@ -372,15 +373,16 @@ test("protecao B | consulta previa sem meio de pagamento ou com meio diferente d
 });
 
 test("lease (simulado) | perdido ANTES do DELETE: nenhuma exclusao externa, nenhum evento, nenhuma liberacao", async () => {
-  // ttl curto = a execucao reconfirma o lease a cada item. Chamada 1 = abrir, 2 = inicio do item, 3 = antes do DELETE.
-  const m = montar({ ttlLease: 30, lease: (n) => ({ ok: n < 3 }), expirados: [expirado()], rotas: { "DELETE /payments/pay_1": { deleted: true, id: "pay_1" }, "GET /payments/pay_1": cob() } });
+  // ttl curto = a execucao reconfirma o lease a cada checagem. Chamada 1 = abrir, 2 = inicio do item, 3 = depois da consulta previa,
+  // 4 = antes do DELETE (perdido aqui).
+  const m = montar({ ttlLease: 30, lease: (n) => ({ ok: n < 4 }), expirados: [expirado()], rotas: { "DELETE /payments/pay_1": { deleted: true, id: "pay_1" }, "GET /payments/pay_1": cob() } });
   const corpo = await (await m.chamar()).json();
   assert.deepEqual([m.deletes().length, m.eventos.length, m.liberadas.length, corpo.interrompido], [0, 0, 0, "lease_perdido"]);
 });
 
 test("lease (simulado) | perdido DEPOIS da resposta do Asaas (resposta chegou tarde): nao grava nem libera; a proxima rodada conclui", async () => {
-  // Chamada 4 = depois do DELETE + consulta posterior, antes de gravar.
-  const m = montar({ ttlLease: 30, lease: (n) => ({ ok: n < 4 }), expirados: [expirado()], rotas: { "DELETE /payments/pay_1": { deleted: true, id: "pay_1" }, "GET /payments/pay_1": seq(cob(), cob({ deleted: true })) } });
+  // Chamada 1 = abrir, 2 = inicio do item, 3 = depois da consulta previa, 4 = antes do DELETE, 5 = depois da consulta posterior, antes de gravar.
+  const m = montar({ ttlLease: 30, lease: (n) => ({ ok: n < 5 }), expirados: [expirado()], rotas: { "DELETE /payments/pay_1": { deleted: true, id: "pay_1" }, "GET /payments/pay_1": seq(cob(), cob({ deleted: true })) } });
   const corpo = await (await m.chamar()).json();
   assert.deepEqual([m.deletes().length, m.eventos.length, m.liberadas.length, corpo.interrompido], [1, 0, 0, "lease_perdido"]);
   const proxima = montar({ expirados: [expirado()], rotas: { "GET /payments/pay_1": cob({ deleted: true }) } });
@@ -574,10 +576,11 @@ test("PAY-12 | falha da RPC do lease (nao e ausencia): nao processa, por seguran
 });
 
 test("PAY-12 | perdeu o lease no meio: para, marca interrompido e nao solta a rodada de outro", async () => {
-  // ttl 30 s com margem de 60 s: tenta renovar antes de cada item. A segunda renovacao falha.
+  // ttl 30 s com margem de 60 s: renova a cada checagem (abrir, inicio do item 1, depois da consulta do item 1, inicio do item 2).
+  // A checagem do inicio do item 2 falha.
   const m = montarLease({
     ttl: 30,
-    lease: [{ ok: true }, { ok: true }, { ok: false, ocupado: true }],
+    lease: [{ ok: true }, { ok: true }, { ok: true }, { ok: false, ocupado: true }],
     conferir: [linha({ payment_id: "p1" }), linha({ payment_id: "p2" }), linha({ payment_id: "p3" })],
     rotas: { "GET /payments/pay_1": cob({ status: "RECEIVED", value: 150 }) },
   });
@@ -681,4 +684,218 @@ test("PAY-12 | falha da varredura conta erro e nao derruba a execucao", async ()
   const resp = await handler(new Request("https://edge.example", { method: "POST", headers: { "x-reconcile-token": SEGREDO } }));
   const r = await resp.json();
   assert.equal(resp.status, 200); assert.ok(r.erros >= 1); assert.equal(r.reservas_sem_cobranca_liberadas, null);
+});
+
+/* ---------------- HOM-PROD-07C | erros de RPC, reconsulta apos DELETE recusado e lease nos caminhos residuais ---------------- */
+// O cliente Supabase devolve { data, error } e NAO lanca. rpc.ts (a ligacao real usada pelo index.ts) tem de conferir `error`.
+const DB_ERRO = { code: "XX000", message: `falha interna com CPF 123.456.789-00, email a@b.co e chave ${CHAVE}` };
+function adminFalso(respostas = {}, chamadas = []) {
+  return { rpc: async (nome, args) => { chamadas.push([nome, args]); const r = respostas[nome]; const v = typeof r === "function" ? r(args) : r; return v ?? { data: null, error: null }; } };
+}
+function montarRpc({ respostas = {}, rotas = {}, chamadas = [] } = {}) {
+  const logs = [];
+  const handler = criarReconciliadorHandler({
+    env: (n) => ENV[n],
+    fetch: async (url, init) => {
+      const caminho = new URL(url).pathname.replace(/^\/v3/, "");
+      const r = rotas[`${init.method} ${caminho}`] ?? rotas[`${init.method} *`];
+      if (r === undefined) return new Response("{}", { status: 404 });
+      const v = typeof r === "function" ? r(url, init) : r;
+      if (v instanceof Error) throw v;
+      return v instanceof Response ? v.clone() : Response.json(v);
+    },
+    agora: () => new Date("2026-11-25T12:00:00Z"),
+    ...criarDepsSupabase(adminFalso({ pay_reconcile_begin: { data: true, error: null }, pay_list_reconcilable: { data: [], error: null }, pay_list_expired_unpaid: { data: [], error: null }, pay_release_unpaid_prepayment_holds: { data: 0, error: null }, ...respostas }, chamadas)),
+    execucaoId: () => "exec-rpc-1",
+    log: (l) => logs.push(l),
+  });
+  return { chamar: () => handler(new Request("https://edge.example", { method: "POST", headers: { "x-reconcile-token": SEGREDO } })), logs, chamadas };
+}
+
+test("RPC | index.ts usa a ligacao verificada (nenhuma chamada admin.rpc solta) e rpc.ts nunca ignora o retorno de uma RPC", () => {
+  const index = readFileSync(new URL("../../supabase/functions/reconcile-appointment-payments/index.ts", import.meta.url), "utf8");
+  assert.match(index, /criarDepsSupabase\(admin\)/);
+  assert.doesNotMatch(index, /admin\.rpc\(/, "o index nao pode voltar a chamar RPC sem conferir o erro");
+  const rpc = readFileSync(new URL("../../supabase/functions/reconcile-appointment-payments/rpc.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(rpc, /^\s*await admin\.rpc\(/m, "toda RPC precisa ter o retorno lido");
+});
+
+test("RPC | pay_log_review, pay_reconcile_note_attempt e pay_reconcile_end: error do banco LANCA, sem repassar a mensagem do banco", async () => {
+  const deps = criarDepsSupabase(adminFalso({
+    pay_log_review: { data: null, error: DB_ERRO }, pay_reconcile_note_attempt: { data: null, error: DB_ERRO }, pay_reconcile_end: { data: null, error: DB_ERRO },
+  }));
+  for (const [nome, chamar] of [
+    ["abrirRevisao", () => deps.abrirRevisao(PAG, "pay_1", "divergencia_financeira", {})],
+    ["registrarTentativa", () => deps.registrarTentativa(PAG, false, "x")],
+    ["encerrarLease", () => deps.encerrarLease("exec")],
+  ]) {
+    await assert.rejects(chamar, (e) => { assert.equal(/CPF|123\.456|@|chave_sbx|falha interna/.test(String(e.message)), false, nome); return true; }, nome);
+  }
+});
+
+test("RPC | pay_log_review devolve true (gravou) ou false (ja havia revisao aberta); pay_reconcile_end false = nao era o dono", async () => {
+  assert.equal(await criarDepsSupabase(adminFalso({ pay_log_review: { data: true, error: null } })).abrirRevisao(PAG, null, "orfa_no_provedor", {}), true);
+  assert.equal(await criarDepsSupabase(adminFalso({ pay_log_review: { data: false, error: null } })).abrirRevisao(PAG, null, "orfa_no_provedor", {}), false);
+  await assert.doesNotReject(criarDepsSupabase(adminFalso({ pay_reconcile_end: { data: true, error: null } })).encerrarLease("exec"));
+  await assert.rejects(criarDepsSupabase(adminFalso({ pay_reconcile_end: { data: false, error: null } })).encerrarLease("exec"), /lease_nao_era_dono/);
+  await assert.doesNotReject(criarDepsSupabase(adminFalso({ pay_reconcile_note_attempt: { data: { attempts: 0, gave_up: false }, error: null } })).registrarTentativa(PAG, true, null));
+});
+
+test("RPC | o reconciliador NAO conta revisao, tentativa nem encerramento que o banco recusou, e nao vaza segredo nem dado pessoal", async () => {
+  const m = montarRpc({
+    respostas: {
+      pay_list_reconcilable: { data: [linha()], error: null },
+      pay_log_review: { data: null, error: DB_ERRO }, pay_reconcile_note_attempt: { data: null, error: DB_ERRO }, pay_reconcile_end: { data: null, error: DB_ERRO },
+    },
+    rotas: { "GET /payments/pay_1": cob({ value: 99 }) }, // divergente: o item vai para revisao e para o backoff
+  });
+  const corpo = await (await m.chamar()).json();
+  assert.deepEqual([corpo.revisoes_abertas, corpo.revisoes_ja_abertas, corpo.tentativas_registradas], [0, 0, 0], "nada foi gravado, nada pode ser contado");
+  assert.ok(corpo.erros >= 2, "revisao e tentativa recusadas contam como erro");
+  const eventos = m.logs.map((l) => l.evento);
+  for (const esperado of ["recon_revisao_nao_registrada", "recon_tentativa_nao_registrada", "recon_lease_nao_solto"]) assert.ok(eventos.includes(esperado), esperado);
+  const tudo = JSON.stringify({ corpo, logs: m.logs });
+  for (const proibido of ["123.456.789-00", "a@b.co", CHAVE, "falha interna", SEGREDO]) assert.equal(tudo.includes(proibido), false, proibido);
+});
+
+test("RPC | revisao ja aberta (pay_log_review = false) nao e contada como gravacao nova; revisao gravada (true) e contada", async () => {
+  for (const [data, abertas, jaAbertas] of [[true, 1, 0], [false, 0, 1]]) {
+    const m = montarRpc({ respostas: { pay_list_reconcilable: { data: [linha()], error: null }, pay_log_review: { data, error: null } }, rotas: { "GET /payments/pay_1": cob({ value: 99 }) } });
+    const corpo = await (await m.chamar()).json();
+    assert.deepEqual([corpo.revisoes_abertas, corpo.revisoes_ja_abertas], [abertas, jaAbertas], String(data));
+  }
+});
+
+test("RPC | tentativa confirmada pelo banco e contada; encerramento confirmado solta o lease sem alarme", async () => {
+  const m = montarRpc({ respostas: { pay_list_reconcilable: { data: [linha()], error: null }, pay_reconcile_note_attempt: { data: { attempts: 0, gave_up: false }, error: null }, pay_reconcile_end: { data: true, error: null } }, rotas: { "GET /payments/pay_1": cob(), "GET /payments": { data: [], hasMore: false } } });
+  const corpo = await (await m.chamar()).json();
+  assert.deepEqual([corpo.tentativas_registradas, corpo.erros], [1, 0]);
+  assert.equal(m.logs.some((l) => l.evento === "recon_lease_nao_solto"), false);
+  assert.ok(m.chamadas.some(([nome]) => nome === "pay_reconcile_end"));
+});
+
+/* --- reconsulta apos DELETE recusado: mesma exigencia da consulta previa --- */
+const recusa = (segunda) => montar({ expirados: [expirado()], rotas: { "DELETE /payments/pay_1": new Response("{}", { status: 400 }), "GET /payments/pay_1": seq(cob(), segunda) } });
+const nadaAplicadoNemLiberado = (m) => assert.deepEqual([m.eventos.length, m.liberadas.length, m.deletes().length, m.posts().length], [0, 0, 1, 0]);
+
+test("DELETE recusado | reconsulta com identidade, referencia, valor ou meio diferentes (ou meio ausente): NAO aplica evento, NAO libera e abre revisao de divergencia", async () => {
+  for (const [extra, campo] of [
+    [{ id: "pay_9" }, "identidade"], [{ value: 99 }, "valor"], [{ externalReference: "appointment:outro" }, "referencia_externa"],
+    [{ billingType: "BOLETO" }, "meio_de_pagamento"], [{ billingType: undefined }, "meio_de_pagamento_ausente"],
+  ]) {
+    const m = recusa(cob({ status: "RECEIVED", ...extra }));
+    await m.chamar();
+    nadaAplicadoNemLiberado(m);
+    assert.deepEqual(m.tipos(), ["divergencia_financeira"], campo);
+    assert.deepEqual([m.revisoes[0][3].etapa, m.revisoes[0][3].campo], ["cancelamento_recusado", campo], campo);
+  }
+});
+
+test("DELETE recusado | reconsulta inconclusiva (timeout, 5xx, 404): NAO aplica evento, NAO libera e abre revisao", async () => {
+  for (const segunda of [new Error("timeout"), new Response("{}", { status: 503 }), new Response("{}", { status: 404 })]) {
+    const m = recusa(segunda);
+    await m.chamar();
+    nadaAplicadoNemLiberado(m);
+    assert.deepEqual(m.tipos(), ["falha_cancelamento_hold"]);
+    assert.deepEqual([m.revisoes[0][3].etapa, m.revisoes[0][3].reconsulta, m.revisoes[0][3].status_asaas], ["cancelamento", "inconclusiva", null]);
+  }
+});
+
+test("DELETE recusado | status que nao sabemos traduzir: NAO aplica evento, NAO libera e abre revisao", async () => {
+  const m = recusa(cob({ status: "STATUS_QUE_NAO_CONHECEMOS" }));
+  await m.chamar();
+  nadaAplicadoNemLiberado(m);
+  assert.deepEqual(m.tipos(), ["falha_cancelamento_hold"]);
+  assert.equal(m.revisoes[0][3].acao, "nada_aplicado_nem_liberado");
+});
+
+test("DELETE recusado | reconsulta mostra a cobranca removida: NAO aplica status, NAO libera agora; a rodada seguinte conclui sem novo DELETE", async () => {
+  const m = recusa(cob({ deleted: true }));
+  await m.chamar();
+  nadaAplicadoNemLiberado(m);
+  assert.deepEqual(m.tipos(), ["falha_cancelamento_hold"]);
+  assert.equal(m.revisoes[0][3].removida, true);
+  const proxima = montar({ expirados: [expirado()], rotas: { "GET /payments/pay_1": cob({ deleted: true }) } });
+  await proxima.chamar();
+  assert.deepEqual([proxima.deletes().length, proxima.eventos.map((e) => e.evento), proxima.liberadas.length], [0, ["PAYMENT_DELETED"], 1]);
+});
+
+test("DELETE recusado | reconsulta VALIDA com dinheiro ou reembolso: aplica o estado real (evento do provedor, sem inventar nada) e NUNCA libera", async () => {
+  for (const [status, evento] of [["RECEIVED", "PAYMENT_RECEIVED"], ["CONFIRMED", "PAYMENT_CONFIRMED"], ["REFUND_REQUESTED", "PAYMENT_REFUND_IN_PROGRESS"]]) {
+    const m = recusa(cob({ status }));
+    await m.chamar();
+    assert.deepEqual([m.eventos.map((e) => e.evento), m.liberadas.length], [[evento], 0], status);
+    assert.deepEqual([m.eventos[0].provedorId, m.eventos[0].valorCentavos, m.eventos[0].referenciaExterna, m.eventos[0].billingType], ["pay_1", 15000, REF, "PIX"]);
+    assert.deepEqual(m.tipos(), ["falha_cancelamento_hold"], status);
+  }
+});
+
+/* --- lease nos caminhos residuais (SIMULADO em JavaScript; a exclusao mutua real esta em ops/payments/concorrencia-real) --- */
+// Chamada ao lease: 1 = abrir, 2 = inicio do item, 3 = depois da primeira consulta externa, 4 = antes do DELETE,
+// 5 = depois da reconsulta (DELETE recusado ou consulta posterior). `ok: n < K` perde o lease exatamente na K-esima checagem.
+const perdeEm = (k) => ({ ttlLease: 30, lease: (n) => ({ ok: n < k }) });
+const nadaGravado = (m, corpo) => assert.deepEqual([m.eventos.length, m.revisoes.length, m.liberadas.length, m.registros.length, corpo.interrompido], [0, 0, 0, 0, "lease_perdido"]);
+
+test("lease (simulado) | passo A: consulta de conferencia que chega depois de perder o lease nao aplica evento nem abre revisao", async () => {
+  for (const [rota, nome] of [[cob({ status: "RECEIVED" }), "evento"], [cob({ value: 99 }), "divergencia"]]) {
+    const m = montar({ ...perdeEm(3), conferir: [linha({ status: "vencido" })], rotas: { "GET /payments/pay_1": rota } });
+    nadaGravado(m, await (await m.chamar()).json());
+    assert.ok(m.logs.some((l) => l.evento === "recon_lease_perdido"), nome);
+  }
+});
+
+test("lease (simulado) | passo A: recuperacao de ID (consulta por referencia) que chega depois de perder o lease nao vincula nem abre revisao", async () => {
+  for (const rota of [{ data: [cob()] }, { data: [] }]) {
+    const m = montar({ ...perdeEm(3), conferir: [linha({ provider_payment_id: null, pix_ready: false, motivo: "sem_id" })], rotas: { "GET /payments": rota } });
+    nadaGravado(m, await (await m.chamar()).json());
+  }
+});
+
+test("lease (simulado) | passo A: recuperacao de QR que chega depois de perder o lease nao grava o QR", async () => {
+  const m = montar({ ...perdeEm(3), conferir: [linha({ motivo: "sem_qr", pix_ready: false })], rotas: { "GET /payments/pay_1/pixQrCode": { encodedImage: "aW1n", payload: "000201", expirationDate: "2099-12-01 10:00:00" } } });
+  nadaGravado(m, await (await m.chamar()).json());
+});
+
+test("lease (simulado) | passo B: cobranca ja removida no provedor, lease perdido depois da consulta: nao alinha o banco e nao libera", async () => {
+  const m = montar({ ...perdeEm(3), expirados: [expirado()], rotas: { "GET /payments/pay_1": cob({ deleted: true }) } });
+  const corpo = await (await m.chamar()).json();
+  nadaGravado(m, corpo);
+  assert.equal(m.deletes().length, 0);
+});
+
+test("lease (simulado) | passo B: consulta previa que falha depois de perder o lease nao abre revisao", async () => {
+  const m = montar({ ...perdeEm(3), expirados: [expirado()], rotas: { "GET /payments/pay_1": new Error("timeout") } });
+  nadaGravado(m, await (await m.chamar()).json());
+});
+
+test("lease (simulado) | passo B: DELETE recusado, lease perdido na reconsulta: nao aplica evento, nao revisa e nao libera", async () => {
+  const m = montar({ ...perdeEm(5), expirados: [expirado()], rotas: { "DELETE /payments/pay_1": new Response("{}", { status: 400 }), "GET /payments/pay_1": seq(cob(), cob({ status: "RECEIVED" })) } });
+  const corpo = await (await m.chamar()).json();
+  nadaGravado(m, corpo);
+  assert.equal(m.deletes().length, 1, "o unico DELETE foi feito enquanto ainda era dono");
+});
+
+test("lease (simulado) | passo B: resposta posterior nao removida, lease perdido na consulta posterior: nao aplica estado, nao revisa e nao libera", async () => {
+  const m = montar({ ...perdeEm(5), expirados: [expirado()], rotas: { "DELETE /payments/pay_1": { deleted: true, id: "pay_1" }, "GET /payments/pay_1": seq(cob(), cob({ status: "RECEIVED" })) } });
+  const corpo = await (await m.chamar()).json();
+  nadaGravado(m, corpo);
+  assert.equal(m.deletes().length, 1);
+});
+
+test("lease (simulado) | passo B: liberacao de reserva ja cancelada no banco so ocorre com o lease nosso", async () => {
+  const perdido = montar({ ...perdeEm(3), expirados: [expirado({ status: "cancelado" })] });
+  nadaGravado(perdido, await (await perdido.chamar()).json());
+  assert.equal(perdido.fetches.length, 0);
+  const dono = montar({ ttlLease: 30, lease: () => ({ ok: true }), expirados: [expirado({ status: "cancelado" })] });
+  await dono.chamar();
+  assert.equal(dono.liberadas.length, 1, "com o lease, a liberacao continua acontecendo");
+});
+
+test("lease (simulado) | cobrancas orfas: revisao so e aberta por quem ainda e dono depois das consultas paginadas", async () => {
+  const rotas = { "GET /payments": { data: [{ id: "pay_x", externalReference: "appointment:a" }], hasMore: false } };
+  const perdido = montar({ ...perdeEm(2), rotas, desconhecidas: (itens) => itens });
+  const corpo = await (await perdido.chamar()).json();
+  assert.deepEqual([perdido.revisoes.length, corpo.orfas, corpo.interrompido], [0, 0, "lease_perdido"]);
+  const dono = montar({ ttlLease: 30, lease: () => ({ ok: true }), rotas, desconhecidas: (itens) => itens });
+  assert.equal((await (await dono.chamar()).json()).orfas, 1);
 });

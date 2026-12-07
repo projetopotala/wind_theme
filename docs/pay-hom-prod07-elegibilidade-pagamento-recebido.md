@@ -68,7 +68,7 @@ Arquivos: `supabase/functions/reconcile-appointment-payments/handler.ts` e `inde
 ## 5. Testes
 
 - `tests/potala/pay-hom-prod07-elegibilidade-banco.test.mjs` (**38**, eram 26; revisão final acrescentou RLS com valor diferente, limites de horário início/fim, reembolso em andamento × reavaliação, reaplicação após rollback): no prazo; webhook atrasado; reserva vencida há horas; booked; horário liberado; horário de terceiro; atendimento cancelado; horário passado; oferta e profissional divergentes; valor, referência e meio divergentes; estorno e contestação; duplicado; reprocessamento; fora de ordem; confirmado antes de recebido; cancelamento versus pagamento; reavaliação (promove, mantém, restrições, idempotência); privilégios e Owner; RLS; parser de horário; escopo da migration; rollback executado de verdade.
-- `tests/potala/pay02-reconciliador.test.mjs` (64 com o reconciliador de cursos): 2 testes ajustados (modelam a consulta prévia), 12 novos para o passo B e, na revisão final, testes de reconsulta inconclusiva após DELETE (não libera), referência/meio do provedor no passo A e divergência de valor no passo A.
+- `tests/potala/pay02-reconciliador.test.mjs` (**84** com o reconciliador de cursos; eram 64 na 07B): 2 testes ajustados (modelam a consulta prévia), 12 novos para o passo B, na 07B testes de reconsulta inconclusiva após DELETE (não libera), referência/meio do provedor no passo A e divergência de valor no passo A, e na 07C cerca de 20 testes novos (erros de RPC, validação completa da reconsulta após DELETE recusado, perda de lease em cada caminho residual). Três testes antigos foram atualizados pelas mudanças semânticas intencionais da 07C (seção 10).
 - **Concorrência real** (`ops/payments/concorrencia-real/`, fora do CI, sem Docker): PostgreSQL embarcado, conexões e transações independentes, 11 cenários (webhook × cancelamento, webhook × liberação, reavaliação × estorno, troca de reserva × pagamento, entrega duplicada ×8, 12 leases simultâneos, 80 rodadas aleatórias sem deadlock). **Simulado apenas em JS (não é concorrência real):** perda de lease durante consulta externa e resposta do Asaas após expiração do lease. Cron × Edge publicada só é observável em produção.
 - **Mutações contra o HEAD anterior (9f7c90d):** 8 testes de banco e 10 do reconciliador falham no código anterior e passam no novo.
 - `tests/potala/pay01-pagamentos-banco.test.mjs`: 1 teste que codificava a regra defeituosa foi atualizado.
@@ -134,3 +134,74 @@ O fechamento do piloto é **independente do recibo pendente**: não depende de o
 3. Não tocar em **Habilitar Pix nesta oferta** nem nas travas globais (`charges_enabled`, `pilot_only`).
 
 Aprovação do Owner necessária antes de qualquer um destes cliques.
+
+
+## 10. Revisão final HOM-PROD-07C (ajustes localizados, publicação e contenção)
+
+Mesma branch e mesma PR #158 (Draft). Nada aqui foi executado em produção: sem merge, sem migration, sem publicação da Edge Function.
+
+### 10.1 Base
+
+A `main` passou a ser `63f6f64` (PR #159, Atendimentos). Ela foi incorporada por merge (sem rebase e sem force push), preservando a entrega de Atendimentos. O diff da PR contra a nova `main` continua exclusivamente financeiro: migration, rollback, Edge Function do reconciliador, testes de pagamentos, `ops/payments/concorrencia-real` e este documento.
+
+### 10.2 Ajustes de código
+
+Arquivos: `supabase/functions/reconcile-appointment-payments/{handler.ts,index.ts,rpc.ts}` e `tests/potala/pay02-reconciliador.test.mjs`.
+
+1. **Erros de RPC verificados.** O cliente Supabase devolve `{data, error}` sem lançar exceção. As chamadas ficaram em `rpc.ts` (`criarDepsSupabase`), que lê `error` em `pay_log_review`, `pay_reconcile_note_attempt` e `pay_reconcile_end`, lançando apenas códigos genéricos (`falha_revisao`, `falha_tentativa`, `falha_lease_fim`, `lease_nao_era_dono`), sem mensagem do banco, segredo ou dado pessoal. O handler só conta como feita a escrita confirmada; falha vira log `recon_revisao_nao_registrada` / `recon_tentativa_nao_registrada` e não incrementa contadores. `pay_log_review` devolvendo `false` significa "já existe revisão aberta do mesmo tipo" (contador `revisoes_ja_abertas`, sem duplicar).
+2. **Reconsulta após DELETE recusado validada por completo.** Antes de `aplicarReal(c)` a resposta precisa bater em identidade, referência externa, valor, meio de pagamento, status e estado de remoção. Inconclusiva: revisão `falha_cancelamento_hold`. Divergente: revisão `divergencia_financeira` (etapa `cancelamento_recusado`). Removida: nenhum evento aplicado; a rodada seguinte conclui. Traduzível e íntegra: aplica o estado real. Em nenhum caso libera a reserva e nenhuma informação do provedor é inventada.
+3. **Lease nos caminhos residuais.** O novo `seguirComoDono()` renova/verifica a posse e, ao perdê-la, marca `interrompido = "lease_perdido"` e para. Cobre: provedor já removido, DELETE recusado + reconsulta, resposta posterior não removida, aplicação de evento do passo A, recuperação de ID/QR, liberação de reserva já cancelada e revisão de órfãs. Uma execução que perdeu o lease não faz mais ação financeira. A arquitetura não foi reescrita.
+
+Mutação: 7 mutantes aplicados ao código novo (M1 a M7: ignorar `error` das 3 RPCs, ignorar "não era dono", não validar a reconsulta, `seguirComoDono` sem conferir o lease, revisão já aberta contada como nova); 6 são derrubados pelos testes. **M3** (`encerrarLease` ignorando `error`) é um mutante **equivalente**: com erro, `data` vem nulo e a checagem seguinte (`data !== true`) lança do mesmo modo, apenas com outro código genérico.
+
+### 10.3 Política comercial (decisão do Owner; recomendação técnica: aprovar)
+
+Honrar pagamento legitimamente recebido depois do prazo original **somente se**: o horário futuro ainda estiver reservado ao mesmo cliente/pedido, o pedido não estiver cancelado, valor, referência e meio conferirem, e não houver estorno, contestação, reembolso em andamento ou divergência. **Nunca:** recuperar horário já liberado, tomar horário de terceiro, confirmar pedido cancelado, confirmar retroativamente ou liberar pagamento com estorno, contestação ou divergência. A publicação depende de autorização expressa do Owner.
+
+### 10.4 Pix real do piloto (leitura, sem alteração)
+
+Distinguir sempre: (a) **último status consultado diretamente no Asaas** = `PENDING`; (b) **estado interno** = `aguardando_pagamento`, 1 evento, sem `received_at`, sem evidência financeira nova, reserva `held` (07/12/2026 20:00–20:45 BRT). O reconciliador não é executado em produção. Risco de tempo: Pix reconhecido depois das 20:00 BRT para horário ainda `held` não é elegível e vai para revisão financeira.
+
+### 10.5 Encerramento do piloto: independência do recibo pendente (verificada por leitura)
+
+- **(A) Revogar a autorização individual do pedido `5504ecd1`** e **(B) restaurar o preço da Tironi Tech para R$ 100,00** só são consultados na **criação** de cobrança (`pay_insert_guard` é `BEFORE INSERT`). Webhook (`pay_apply_webhook_event`), reconciliador e reserva não leem autorização nem preço; a cobrança existente permanece em R$ 5,00.
+- Cliques exatos: seção 9. A autorização do piloto também expira sozinha às 23:00Z (20:00 BRT). Manter `charges_enabled=false`, `pilot_only=true` e cron inativo. Nada é executado sem aprovação do Owner.
+
+### 10.6 Procedimento de publicação controlada (preparado, NÃO executado)
+
+Só com autorização final expressa. Interromper em qualquer falha e não improvisar.
+
+1. **Main e HEAD:** confirmar que `main` ainda é a base esperada e que o HEAD da PR é o aprovado (`gh pr view 158 --json headRefOid,mergeStateStatus,isDraft`). Se a `main` andou, parar e reavaliar o escopo.
+2. **CI obrigatório** verde no HEAD final.
+3. **Guarda profissional** verde (e Vercel sem erro).
+4. **Backup das definições instaladas** (somente leitura): `pg_get_functiondef` de `pay_apply_webhook_event` (e das funções que a migration substitui ou cria, se existirem), definição do CHECK `pay_reconciliation_log_kind_check`, ACL das funções. Pasta local fora do repositório.
+5. **Backup controlado dos registros financeiros relevantes** (somente leitura): linhas de `appointment_payments`, `appointment_payment_events`, `pay_reconciliation_log`, pedido e horário do piloto. Sem segredos, sem código Pix completo, sem CPF.
+6. **Checagem de travas:** `charges_enabled=false`, `pilot_only=true`, cron financeiro inativo, nenhum lease ativo, nenhuma transação longa nas tabelas financeiras, histórico remoto de migrations igual ao esperado com somente `202612070003` pendente.
+7. **Merge controlado:** tirar do Draft e fazer merge commit, sem squash, com `--match-head-commit <HEAD>` (`gh pr ready 158` e `gh pr merge 158 --merge --match-head-commit <HEAD>`). A PR não altera o front; o deploy da Vercel acontece na `main`.
+8. **Aplicar somente a migration `202612070003`**, em uma transação, com `supabase migration up --linked` em diretório isolado contendo o histórico remoto completo mais essa migration. Sem `db push`, sem `--include-all`, sem `migration repair`, sem Docker.
+9. **Verificar funções e ACL:** funções novas existentes, `pay_apply_webhook_event` com a assinatura e a ACL anteriores (somente `service_role`), `admin_pay_reevaluate_eligibility` apenas para `authenticated` com checagem de Owner, CHECK de tipos ampliado, 3 colunas de auditoria presentes.
+10. **Publicar exclusivamente a Edge Function `reconcile-appointment-payments`** (`functions deploy --use-api`, a partir do commit mesclado). Nenhuma outra função.
+11. **Smoke não destrutivo:** chamadas sem token à função devem ser recusadas; `pay_evaluate_eligibility` do pagamento do piloto apenas dentro de `begin read only; ... rollback;` (resultado informativo); sem executar o reconciliador, sem webhook simulado, sem alterar status.
+12. **Estado do piloto:** conferir que continuam iguais: cobrança de R$ 5,00, pagamento `aguardando_pagamento`, 1 evento, reserva `held`, `charges_enabled=false`, `pilot_only=true`, cron inativo.
+
+A migration vai antes da Edge Function: o handler novo funciona com a função já instalada, e a função nova mantém a assinatura que a Edge antiga usa.
+
+### 10.7 Contenção, se o rollback convencional não puder ser usado
+
+O rollback SQL **recusa** rodar quando já existem linhas de auditoria da HOM-PROD-07 (`pago_apos_prazo_reserva_mantida`, `reavaliacao_elegibilidade`). **Não apagar auditoria financeira para permitir o rollback.** Procedimento, sempre com aprovação do Owner:
+
+1. Manter `charges_enabled=false`, `pilot_only=true` e cron inativo; não executar o reconciliador.
+2. **Edge Function:** republicar a versão anterior a partir do commit da `main` anterior à PR (a função anterior é compatível com o banco novo).
+3. **Banco, correção para frente:** nova migration (versão própria, nunca `migration repair`) que restaura por `CREATE OR REPLACE` o texto anterior de `pay_apply_webhook_event` (backup do passo 4) e, se necessário, revoga `EXECUTE` de `admin_pay_reevaluate_eligibility`, **mantendo** as 3 colunas e a lista ampliada do CHECK para que as linhas de auditoria continuem válidas. Efeito conhecido: volta a regra antiga, que encaminha recebimento fora do prazo para `pagamento_tardio` (revisão financeira); dinheiro nunca é perdido.
+4. Pagamentos já marcados `elegivel` continuam válidos; qualquer reclassificação é decisão individual do Owner.
+5. Registrar o ocorrido em auditoria própria; não alterar status por SQL e não simular webhook.
+
+### 10.8 Limites declarados
+
+- Concorrência **real** (PostgreSQL embarcado, fora do CI) cobre o banco. A perda de lease durante chamada externa e a resposta do Asaas após a expiração do lease são **simuladas em JS**. Cron × Edge publicada só é observável em produção.
+- Fluxos de cursos do reconciliador permanecem como estavam; as guardas de lease novas cobrem o fluxo de agendamentos.
+- Hora do evento do Asaas é só auditoria, nunca decide elegibilidade.
+
+### 10.9 Próxima etapa preservada
+
+HOM-PROD-08 (confirmação automática após pagamento, seção 8.1) segue como proposta independente, **não implementada** nesta PR. Cron e cobranças gerais permanecem desligados.
