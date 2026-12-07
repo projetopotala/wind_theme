@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { buscarInstituto } from "../../outputs/js/ux02-institutional-search.js";
 import { filterSectionResources, SECTION_RESOURCES } from "../../outputs/js/home/section-resources.js";
+import { correspondeAoElenco, termosDoElenco } from "../../outputs/js/atendimentos/consulta-elenco.js";
 
 const raiz = new URL("../../outputs/", import.meta.url);
 const ler = (caminho) => readFileSync(new URL(caminho, raiz), "utf8");
@@ -10,10 +11,39 @@ const indice = JSON.parse(ler("js/home/busca-indice.json"));
 const html = ler("atendimentos.html");
 const diretorio = ler("js/atendimentos/diretorio.js");
 const oraculos = ler("oraculos.html");
+const nomesDoElenco = [...html.matchAll(/<li(?:\s[^>]*)?>(?:<a [^>]+>)?([^<]+)(?:<\/a>)?<\/li>/g)].map(([, nome]) => nome.trim());
+
+test("frases completas encontram práticas reais do elenco e orientações existentes", () => {
+  for (const [consulta, esperado] of [
+    ["massagem", "Massagem Relaxante"],
+    ["Quero uma massagem", "Massagem Relaxante"],
+    ["Procuro psicoterapia", "Psicoterapia Energética"],
+    ["Quero conhecer Tarô", "Tarô de Marselha"],
+  ]) {
+    const termos = termosDoElenco(consulta);
+    assert.ok(nomesDoElenco.some((nome) => nome === esperado && correspondeAoElenco(nome, termos)), `${consulta} deve exibir ${esperado}`);
+  }
+  for (const [consulta, destino] of [
+    ["Quero atendimento online", "atendimentos.html?modalidade=online#explorar-atendimentos"],
+    ["Não sei qual técnica escolher", "atendimentos.html#orientacao"],
+    ["Gostaria de orientação sobre ansiedade", "recepcao.html#fale-conosco"],
+    ["Procuro informações sobre sono", "recepcao.html#fale-conosco"],
+  ]) {
+    const termos = termosDoElenco(consulta);
+    assert.ok(filterSectionResources(SECTION_RESOURCES.atendimentos.resources, termos.join(" ")).some(({ href }) => href === destino), `${consulta} deve oferecer ${destino}`);
+  }
+});
+
+test("a Praça oferece descoberta publicada antes da busca", () => {
+  const descoberta = html.indexOf('class="care-descoberta-publicada"');
+  assert.ok(descoberta > 0 && descoberta < html.indexOf('data-care-directory-search'));
+  assert.match(html.slice(descoberta, html.indexOf('data-care-directory-search')), /artigo\.html\?post=oraculo-de-hoje/);
+  assert.match(html.slice(descoberta, html.indexOf('data-care-directory-search')), /escritor\.html\?nome=nucleo-de-oraculos/);
+});
 
 test("a Praça reutiliza a busca institucional para conteúdos de outras áreas", () => {
   assert.match(html, /data-care-related/);
-  assert.match(diretorio, /buscarInstituto\(consulta, indiceInstitucional/);
+  assert.match(diretorio, /buscarInstituto\(termos\.join\(" "\), indiceInstitucional/);
   assert.match(diretorio, /busca-indice\.json/);
   for (const [consulta, destino] of [["yoga", "atividades"], ["oficina", "cursos"], ["evento", "programacao"], ["profissional", "profissionais"], ["blog", "blog"]]) {
     assert.ok(buscarInstituto(consulta, indice).some(({ id }) => id === destino), `${consulta} deve encontrar ${destino}`);

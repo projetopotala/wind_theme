@@ -654,6 +654,11 @@ body[data-section="atendimentos"] .portal-header__nav a { padding-block: 16px; }
   margin: 1.5rem auto 0;
 }
 .care-diretorio-entradas a { min-height: 44px; display: inline-flex; align-items: center; color: #24473c; font-weight: 700; text-underline-offset: .24em; }
+.care-descoberta-publicada { max-width: 78rem; margin: 1.2rem auto; padding: 1rem 1.25rem; border-inline-start: 3px solid #7f6747; background: #fffaf2; }
+.care-descoberta-publicada h3 { margin: 0 0 .35rem; font: 400 1.45rem/1.2 Georgia, serif; }
+.care-descoberta-publicada p { margin: 0 0 .45rem; }
+.care-descoberta-publicada ul { margin: 0; padding-inline-start: 1.25rem; line-height: 1.65; }
+.care-descoberta-publicada a { color: #24473c; text-underline-offset: .2em; }
 .care-busca-linha { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
 .care-busca-linha input { flex: 1 1 17rem; }
 .care-busca-linha button {
