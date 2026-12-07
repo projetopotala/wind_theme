@@ -30,6 +30,7 @@ import { CADASTRO_PROFISSIONAL_ATIVO } from "./cadastro-profissional-ativo.js";
 export const MENU_ITEMS = Object.freeze([
   { key: "agendar", grupo: "servicos", label: "Agendar atendimento", hint: "Escolher profissional e horário · pede para entrar na conta", href: "/meu-potala/atendimentos" },
   { key: "atendimentos", grupo: "servicos", label: "Atendimentos", hint: "Caminhos de cuidado", href: "atendimentos.html" },
+  { key: "oraculos", grupo: "servicos", label: "Oráculos", hint: "Leituras simbólicas e suas tradições", href: "oraculos.html" },
   { key: "profissionais", grupo: "servicos", label: "Profissionais", hint: "Quem cuida e ensina", href: "profissionais.html", ...(CADASTRO_PROFISSIONAL_ATIVO ? { extra: { label: "Cadastrar-se", href: "cadastro-profissional.html" } } : {}) },
   { key: "loja", grupo: "servicos", label: "Loja", hint: "O Marketplace do Instituto", href: "marketplace.html" },
   { key: "cursos", grupo: "aprendizado", label: "Cursos e Eventos", hint: "Aprender e conviver", href: "cursos.html", extra: { label: "Eventos", href: "eventos.html" } },
@@ -53,7 +54,7 @@ export function itemAtual(pathname = "") {
   const limpo = String(pathname).replace(/^\/+/, "").replace(/\/+$/, "");
   if (limpo === "meu-potala/atendimentos") return "agendar";
   if (/^meu-potala/.test(limpo)) return "meu-potala";
-  const mapa = { transcender: "chegada", "atendimentos-conceito": "institucional", transcendido: "materia", travessia: "home", atendimentos: "atendimentos", profissionais: "profissionais", "cadastro-profissional": "profissionais", cursos: "cursos", eventos: "cursos", blog: "blog", revista: "blog", artigo: "blog", marketplace: "loja", recepcao: "recepcao" };
+  const mapa = { transcender: "chegada", "atendimentos-conceito": "institucional", transcendido: "materia", travessia: "home", atendimentos: "atendimentos", oraculos: "oraculos", profissionais: "profissionais", "cadastro-profissional": "profissionais", cursos: "cursos", eventos: "cursos", blog: "blog", revista: "blog", artigo: "blog", marketplace: "loja", recepcao: "recepcao" };
   return mapa[nome] || "";
 }
 

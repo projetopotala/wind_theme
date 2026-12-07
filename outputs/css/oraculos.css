@@ -34,6 +34,8 @@
   border-radius: .3rem;
   font: inherit;
 }
+.oraculos-busca select { display: block; width: min(100%, 31rem); min-height: 44px; margin-top: .4rem; padding: .65rem; background: #fffaf3; color: inherit; border: 1px solid #52685d; border-radius: .3rem; font: inherit; }
+.oraculos-busca label + select { margin-bottom: .5rem; }
 .oraculos-busca p { min-height: 1.5em; }
 .oraculos-conteudo section { margin-top: 2.5rem; }
 .oraculos-conteudo h2 { font: 400 clamp(1.8rem, 5vw, 2.8rem)/1.2 Georgia, serif; margin: 0 0 1rem; }

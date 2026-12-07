@@ -9,7 +9,7 @@ const { MENU_ITEMS, itemAtual, menuHtml, mountPortalMenu } = await import("../..
 test("o menu global oferece os caminhos essenciais, agrupados, com destinos reais", () => {
   assert.deepEqual(
     MENU_ITEMS.map((i) => i.href),
-    ["/meu-potala/atendimentos", "atendimentos.html", "profissionais.html", "marketplace.html", "cursos.html", "blog.html", "transcendido.html", "atendimentos-conceito.html", "travessia.html", "/transcender.html", "recepcao.html", "/meu-potala"],
+    ["/meu-potala/atendimentos", "atendimentos.html", "oraculos.html", "profissionais.html", "marketplace.html", "cursos.html", "blog.html", "transcendido.html", "atendimentos-conceito.html", "travessia.html", "/transcender.html", "recepcao.html", "/meu-potala"],
   );
   for (const item of MENU_ITEMS) {
     if (item.href.startsWith("/meu-potala")) continue;
@@ -41,7 +41,7 @@ test("o menu não depende de Supabase nem de dados remotos", () => {
 
 test("o HTML do menu é acessível: navegação nomeada, diálogo rotulado e destino atual marcado", () => {
   const html = menuHtml("atendimentos");
-  assert.equal((html.match(/class="potala-menu__link"/g) || []).length, 12);
+  assert.equal((html.match(/class="potala-menu__link"/g) || []).length, MENU_ITEMS.length);
   assert.match(html, /<nav aria-label="Caminhos do Portal">/);
   assert.match(html, /id="potala-menu-titulo"/);
   assert.match(html, /aria-label="Fechar menu"/);
