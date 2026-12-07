@@ -194,7 +194,34 @@ export function textoDaAula(a, fuso = "America/Sao_Paulo") {
   return `${dia}, ${hora(i)}${fim ? `–${fim}` : ""}`;
 }
 
-export function mensagemDoSalvamento(dados) {
+/*
+ * Estado OFICIAL da turma no catalogo, lido de list_public_courses() — a mesma RPC que o site usa.
+ * O frontend nao tem como reproduzir a contagem de vagas do servidor: course_seats_taken soma as
+ * matriculas E os pedidos de inscricao que comprometem vaga (solicitada, aguardando_pagamento,
+ * pagamento_confirmado), enquanto ocupadas() so ve as matriculas. Duplicar a regra aqui levaria a
+ * anunciar inscricao aberta com as vagas ja comprometidas.
+ * Devolve { ok: false } quando a consulta falha, para a confirmacao dizer que o salvamento deu certo
+ * mas o estado do catalogo nao pode ser conferido — que e diferente de falhar ao salvar.
+ */
+export async function estadoOficialDaTurma(client, turmaId) {
+  if (!client?.rpc || !turmaId) return { ok: false };
+  try {
+    const { data, error } = await client.rpc("list_public_courses");
+    if (error || !Array.isArray(data)) return { ok: false };
+    const linha = data.find((c) => c && c.id === turmaId) || null;
+    if (!linha) return { ok: true, aberta: false };
+    return {
+      ok: true,
+      aberta: linha.availability !== "esgotado",
+      esgotada: linha.availability === "esgotado",
+      vagasRestantes: Number.isInteger(linha.spots_left) ? linha.spots_left : null,
+    };
+  } catch {
+    return { ok: false };
+  }
+}
+
+export function mensagemDoSalvamento(dados, oficial = null) {
   if (dados?.turmaInvalida === true) return "A turma indicada não existe mais neste curso: nada foi alterado nela.";
   if (dados?.publicar !== true) return "Rascunho salvo. O curso não aparece no site.";
   if (dados.comTurma !== true) return "Curso publicado. Sem turma aberta, o site mostra o curso com o botão “Tenho interesse”.";
@@ -212,12 +239,28 @@ export function mensagemDoSalvamento(dados) {
   if (Number(dados.aulasFuturas) === 0) {
     return "Curso publicado, mas a turma não tem aula futura: o site mostra apenas “Tenho interesse”. Informe a data da próxima aula para abrir inscrições.";
   }
-  /* Esgotada nao e impedimento de publicacao: a turma aparece, sem aceitar nova inscricao. Alunos ja
-     inscritos continuam podendo pagar, e a confirmacao nao pode sugerir o contrario. */
-  if (dados.esgotada === true) {
-    return "Curso publicado com a turma à vista, mas sem vaga livre: o site mostra “Turma lotada”. Quem já se inscreveu segue podendo pagar.";
+  /* Impedimentos do cadastro ja descartados. Agora quem decide e o SERVIDOR: nenhuma afirmacao de
+     inscricao aberta sem ele, porque a contagem de vagas aqui nao ve os pedidos pendentes. */
+  if (oficial && oficial.ok === false) {
+    return "Curso salvo. Não conseguimos conferir agora como o site está mostrando esta turma: abra a página Cursos para confirmar.";
   }
-  return "Curso publicado com inscrição aberta: o site já mostra a turma e o botão de inscrição.";
+  if (oficial && oficial.ok === true) {
+    if (oficial.esgotada === true) {
+      return "Curso publicado com a turma à vista, mas sem vaga livre: o site mostra “Turma lotada”. Quem já se inscreveu continua no fluxo de pagamento vigente.";
+    }
+    if (oficial.aberta === true) {
+      const n = oficial.vagasRestantes;
+      const vagas = Number.isInteger(n) ? ` ${n === 1 ? "Resta 1 vaga" : `Restam ${n} vagas`}.` : "";
+      return `Curso publicado com inscrição aberta: o site já mostra a turma e o botão de inscrição.${vagas}`;
+    }
+    return "Curso publicado com a turma divulgada, mas o site ainda não a lista como aberta: confira vagas e aula futura.";
+  }
+  /* Sem estado oficial (uso antigo, sem client): a contagem local e apenas um indicio, e a frase evita
+     afirmar que a inscricao abriu. Esgotada nao e impedimento de publicacao. */
+  if (dados.esgotada === true) {
+    return "Curso publicado com a turma à vista, mas sem vaga livre: o site mostra “Turma lotada”. Quem já se inscreveu continua no fluxo de pagamento vigente.";
+  }
+  return "Curso publicado. Abra a página Cursos para conferir como a turma está sendo mostrada.";
 }
 const finalDoId = (id) => String(id || "").slice(-6);
 
@@ -382,7 +425,9 @@ export function createNovoCurso({ root, operations, client = null, onSalvo = () 
     /* A releitura precisa voltar para a MESMA turma que acabou de ser gravada; sem o id explicito ela
        cairia na primeira turma do curso e a tela passaria a mostrar outra. */
     dados = dadosDoCurso(s(), r.refs.curso || dados.cursoId, r.refs.turma || dados.turmaId);
-    desenhar({ mensagem: mensagemDoSalvamento(dados) });
+    /* O estado do catalogo vem do servidor, nunca da contagem local de vagas. */
+    const oficial = dados.publicar && dados.comTurma ? await estadoOficialDaTurma(client, dados.turmaId) : null;
+    desenhar({ mensagem: mensagemDoSalvamento(dados, oficial) });
     onSalvo(r.refs);
   });
   root.addEventListener("click", (ev) => {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { dadosDoCurso, mensagemDoSalvamento, montarPlanoNovoCurso, novoFormulario, renderizarNovoCurso, textoDaAula, validarNovoCurso } from "../../outputs/js/admin/novo-curso.js";
+import { dadosDoCurso, estadoOficialDaTurma, mensagemDoSalvamento, montarPlanoNovoCurso, novoFormulario, renderizarNovoCurso, textoDaAula, validarNovoCurso } from "../../outputs/js/admin/novo-curso.js";
 
 /*
  * HOM-E2E-01 | Abertura de turma: o curso publicado com turma SEM aula futura nao entra no catalogo como
@@ -50,8 +50,8 @@ test("publicar turma SEM aula futura e recusado: era isso que produzia 'Sem turm
 });
 
 test("a confirmacao diz o que de fato acontece no site, e nunca inscricao que nao abriu", () => {
-  /* Publicado com turma e aula futura: inscricao aberta. */
-  assert.match(mensagemDoSalvamento(dadosDoCurso(comAulaFutura, "d-med")), /inscri/i);
+  /* Publicado com turma e aula futura, confirmado pelo servidor: inscricao aberta. */
+  assert.match(mensagemDoSalvamento({ ...dadosDoCurso(comAulaFutura, "d-med"), publicar: true }, { ok: true, aberta: true }), /inscri/i);
   /* Publicado sem turma: so interesse. Nao pode prometer inscricao. */
   const semTurma = { ...dadosDoCurso(S, "d-med"), comTurma: false, turmaId: "", aulasFuturas: 0 };
   const msg = mensagemDoSalvamento(semTurma);
@@ -153,7 +153,9 @@ test("a aula e apresentada no fuso do Instituto, sem deslocar o dia", () => {
 /* §4.3 — a confirmacao distingue cada motivo pelo qual o catalogo nao mostra a turma como aberta. */
 test("a confirmacao nomeia o impedimento real: inativa, incompleta, sem aula, esgotada", () => {
   const base = { ...dadosDoCurso(comAulaFutura, "d-med"), publicar: true };
-  assert.match(mensagemDoSalvamento(base), /inscri[çc][aã]o aberta/i, "tudo em ordem: inscricao aberta");
+  /* Sem estado oficial a frase NAO afirma inscricao aberta: isso agora depende do servidor. */
+  assert.doesNotMatch(mensagemDoSalvamento(base), /inscri[çc][aã]o aberta/i);
+  assert.match(mensagemDoSalvamento(base, { ok: true, aberta: true, vagasRestantes: 3 }), /inscri[çc][aã]o aberta/i);
   assert.match(mensagemDoSalvamento({ ...base, turmaAtiva: false }), /desativada/i);
   assert.match(mensagemDoSalvamento({ ...base, turmaPublicada: false }), /n[aã]o foi divulgada/i);
   assert.match(mensagemDoSalvamento({ ...base, professorId: "" }), /incompleto/i);
@@ -162,7 +164,7 @@ test("a confirmacao nomeia o impedimento real: inativa, incompleta, sem aula, es
   /* Esgotada aparece no site e NAO bloqueia quem ja se inscreveu de pagar. */
   const lotada = mensagemDoSalvamento({ ...base, esgotada: true });
   assert.match(lotada, /lotada/i);
-  assert.match(lotada, /segue podendo pagar/i, "nao pode sugerir que o recebimento parou");
+  assert.match(lotada, /fluxo de pagamento vigente/i, "nao afirma pagamento liberado nem interrompido");
   assert.doesNotMatch(lotada, /inscri[çc][aã]o aberta/i);
 });
 
@@ -177,4 +179,47 @@ test("esgotada e lida das inscricoes ocupadas, nao presumida", () => {
   };
   assert.equal(dadosDoCurso(comAulaFutura, "d-med").esgotada, false, "5 vagas, ninguem inscrito");
   assert.equal(dadosDoCurso(cheia, "d-med").esgotada, true, "5 vagas, 5 ocupadas");
+});
+
+/* §4.1 — as vagas vem do SERVIDOR. course_seats_taken soma matriculas E pedidos pendentes; a contagem
+ * local (ocupadas) so ve matriculas, e por isso nao pode decidir se a inscricao abriu. */
+test("estado oficial da turma e lido de list_public_courses, nao calculado aqui", async () => {
+  const chamadas = [];
+  const client = (resposta) => ({ rpc: async (nome) => { chamadas.push(nome); return resposta; } });
+
+  /* Turma com vagas: aberta, com o numero que o servidor informou. */
+  const comVaga = await estadoOficialDaTurma(client({ data: [{ id: "o-med", availability: "disponivel", spots_left: 3 }], error: null }), "o-med");
+  assert.deepEqual(comVaga, { ok: true, aberta: true, esgotada: false, vagasRestantes: 3 });
+  assert.deepEqual(chamadas, ["list_public_courses"], "usa a RPC existente, sem duplicar a regra");
+
+  /* Turma lotada: o servidor diz esgotado, qualquer que seja a causa (matriculas OU pedidos pendentes). */
+  const lotada = await estadoOficialDaTurma(client({ data: [{ id: "o-med", availability: "esgotado", spots_left: 0 }], error: null }), "o-med");
+  assert.equal(lotada.esgotada, true);
+  assert.equal(lotada.aberta, false);
+
+  /* Turma ausente do catalogo: nao esta aberta. */
+  assert.deepEqual(await estadoOficialDaTurma(client({ data: [], error: null }), "o-med"), { ok: true, aberta: false });
+
+  /* Falha na consulta e DIFERENTE de falha no salvamento. */
+  assert.deepEqual(await estadoOficialDaTurma(client({ data: null, error: { message: "rede" } }), "o-med"), { ok: false });
+  assert.deepEqual(await estadoOficialDaTurma({ rpc: async () => { throw new Error("caiu"); } }, "o-med"), { ok: false });
+  assert.deepEqual(await estadoOficialDaTurma(null, "o-med"), { ok: false });
+});
+
+test("a confirmacao separa falha de consulta de falha de salvamento", () => {
+  const base = { ...dadosDoCurso(comAulaFutura, "d-med"), publicar: true };
+  const naoConferido = mensagemDoSalvamento(base, { ok: false });
+  assert.match(naoConferido, /salvo/i, "o salvamento deu certo");
+  assert.match(naoConferido, /n[aã]o conseguimos conferir/i, "e isso e dito como falha de CONSULTA");
+  assert.doesNotMatch(naoConferido, /inscri[çc][aã]o aberta/i, "nunca afirma abertura sem confirmacao");
+  /* Vagas comprometidas por pedidos pendentes: o servidor diz esgotado e a frase acompanha. */
+  const porPedidos = mensagemDoSalvamento(base, { ok: true, aberta: false, esgotada: true, vagasRestantes: 0 });
+  assert.match(porPedidos, /lotada/i);
+  assert.doesNotMatch(porPedidos, /inscri[çc][aã]o aberta/i);
+  /* Turma divulgada que o servidor nao lista: diagnostico, sem afirmar abertura. */
+  const ausente = mensagemDoSalvamento(base, { ok: true, aberta: false });
+  assert.doesNotMatch(ausente, /inscri[çc][aã]o aberta/i);
+  assert.match(ausente, /ainda n[aã]o a lista como aberta/i);
+  /* Turma desativada continua com motivo proprio, antes de qualquer consulta. */
+  assert.match(mensagemDoSalvamento({ ...base, turmaAtiva: false }, { ok: true, aberta: true }), /desativada/i);
 });

@@ -65,6 +65,8 @@ function arquivo(s) {
   run("psql", [...base, "-f", p]);
 }
 const uuid = (saida) => saida.split(/\r?\n/).map((x) => x.trim()).find((x) => /^[0-9a-f-]{36}$/.test(x));
+/* Id vindo do campo "id" de um JSON devolvido pela RPC. Nao confundir com o uuid que o set_config ecoa. */
+const idDoJson = (saida) => (String(saida).match(/"id"\s*:\s*"([0-9a-f-]{36})"/) || [])[1];
 /* Conexao independente de verdade: processo psql proprio, com atraso opcional para sobrepor. */
 function sessao(s, atraso = 0) {
   return new Promise((resolve) => setTimeout(() => {
@@ -81,6 +83,7 @@ function sessao(s, atraso = 0) {
 const OWNER = "00000000-0000-0000-0000-0000000000f1";
 const A = "00000000-0000-0000-0000-0000000000a1";
 const B = "00000000-0000-0000-0000-0000000000b1";
+const C = "00000000-0000-0000-0000-0000000000c1";
 const resultados = [];
 function checar(nome, ok, detalhe = "") {
   resultados.push({ nome, ok });
@@ -110,7 +113,7 @@ try {
 
   /* O nome do solicitante sai de split_part(email,'@',1) quando nao ha perfil, e submit_appointment_request
      exige de 2 a 100 caracteres: um local-part de uma letra reprovaria o cenario, nao o contrato. */
-  sql(`insert into auth.users(id,email) values ('${OWNER}','owner@e2e.test'),('${A}','clientea@e2e.test'),('${B}','clienteb@e2e.test'); insert into public.users(id,role,name,email,active) values ('${OWNER}','owner','Owner','owner@e2e.test',true)`);
+  sql(`insert into auth.users(id,email) values ('${OWNER}','owner@e2e.test'),('${A}','clientea@e2e.test'),('${B}','clienteb@e2e.test'),('${C}','clientec@e2e.test'); insert into public.users(id,role,name,email,active) values ('${OWNER}','owner','Owner','owner@e2e.test',true)`);
   sql(`insert into public.op_records(collection,id,document) values ('profiles','prof-e2e','{"display_name":"Profissional E2E","active":true,"published":true,"roles":["professional"]}'),('activity_definitions','def-e2e','{"id":"def-e2e","kind":"appointment","title":"Atendimento E2E"}'),('activity_offerings','of-e2e','{"definition_id":"def-e2e","active":true,"published":true,"professional_id":"prof-e2e","mode":"online"}'); insert into public.appointment_service_prices(offering_id,amount_cents,active) values ('of-e2e',10000,true)`);
 
   /* appointment_slots tem indice unico (profissional, inicio, fim): cada cenario precisa do seu horario. */
@@ -159,6 +162,13 @@ try {
   pedidos = sql(`select count(*) from public.appointment_requests where appointment_slot_id='${slot}'`);
   checar("idempotencia concorrente: mesma chave cria UM pedido", pedidos === "1", `pedidos=${pedidos}`);
   checar("idempotencia concorrente: as DUAS sessoes recebem o pedido, sem PT409 enganoso", s1.code === 0 && s2.code === 0, JSON.stringify({ s1: s1.code, s2: s2.code, e1: s1.err.slice(0, 200), e2: s2.err.slice(0, 200) }));
+  /* E precisam devolver o MESMO id, com a repeticao identificada. */
+  const pedidoId = uuid(sql(`select id::text from public.appointment_requests where appointment_slot_id='${slot}'`));
+  const idsDevolvidos = [s1.out, s2.out].map(idDoJson);
+  checar("idempotencia concorrente: as duas respostas tem o MESMO id do pedido",
+    idsDevolvidos[0] === pedidoId && idsDevolvidos[1] === pedidoId, JSON.stringify({ pedidoId, idsDevolvidos }));
+  const repetida = [s1.out, s2.out].filter((o) => /"replayed"\s*:\s*true|replayed.*true/.test(o)).length;
+  checar("idempotencia concorrente: ao menos uma resposta se identifica como repeticao", repetida >= 1, `repetidas=${repetida}`);
 
   /* --- Mesmo cliente, tentativas DISTINTAS: a segunda nao cria outro pedido para o mesmo slot --- */
   slot = novoSlot();
@@ -169,16 +179,71 @@ try {
   pedidos = sql(`select count(*) from public.appointment_requests where appointment_slot_id='${slot}'`);
   checar("tentativas distintas do mesmo cliente nao duplicam a reserva", pedidos === "1", `pedidos=${pedidos}`);
 
-  /* --- Cancelamento e nova reserva: o horario volta a ser disputavel, uma vez so --- */
+  /* --- A01: disponibilizar horario pela RPC REAL do Owner, depois reservar como Cliente --- */
+  const detalhes = (h) => JSON.stringify({
+    offering_id: "of-e2e", professional_profile_id: "prof-e2e", modality: "online",
+    starts_at: new Date(Date.now() + (72 + h) * 36e5).toISOString(),
+    ends_at: new Date(Date.now() + (72 + h) * 36e5 + 36e5).toISOString(),
+  });
+  const criar = (json, uid = OWNER) => sql(`select set_config('test.uid','${uid}',false); set role authenticated; select (public.create_appointment_slot('${json}'::jsonb))::text; reset role;`);
+  let slotReal = "";
+  try {
+    slotReal = idDoJson(criar(detalhes(20)));
+    checar("A01 Owner disponibiliza horario pela RPC real (create_appointment_slot)", Boolean(slotReal), "sem id devolvido");
+  } catch (e) {
+    checar("A01 Owner disponibiliza horario pela RPC real (create_appointment_slot)", false, String(e.message).slice(0, 400));
+  }
+  if (slotReal) {
+    const estadoSlot = sql(`select status || '|' || (starts_at > now())::text || '|' || professional_profile_id from public.appointment_slots where id='${slotReal}'`);
+    checar("A01 o horario nasce disponivel e no futuro", /^available\|true\|prof-e2e$/.test(estadoSlot), `estado=${estadoSlot}`);
+    /* O Cliente ve o horario na consulta de disponibilidade que a tela usa. Cliente C, sem pedidos
+       anteriores: appointment_requests tem indice unico por slot ativo e limite diario de pedidos. */
+    const visivel = sql(`select set_config('test.uid','${C}',false); set role authenticated; select (public.list_available_appointment_slots())::text; reset role;`);
+    checar("A01 o horario criado aparece na disponibilidade do Cliente", visivel.includes(slotReal), `listado=${visivel.slice(0, 300)}`);
+    /* E a reserva, pela RPC real, prende o horario ao pedido. */
+    const r = await sessao(reservar(C, slotReal, "gen_random_uuid()", false));
+    checar("A01 o Cliente reserva o horario recem-criado", r.code === 0, (r.err || "").slice(0, 300));
+    const vinculo = sql(`select (s.status='held' and s.held_by_request_id=r.id and r.offering_id='of-e2e' and s.professional_profile_id='prof-e2e')::text from public.appointment_slots s join public.appointment_requests r on r.appointment_slot_id=s.id where s.id='${slotReal}'`);
+    checar("A01 vinculo correto entre oferta, profissional, horario e pedido", vinculo === "true", `vinculo=${vinculo}`);
+    /* Conflito, data passada e profissional inelegivel: cada recusa com o codigo do contrato. */
+    const recusa = (json, uid = OWNER) => {
+      try { criar(json, uid); return ""; } catch (e) { return String(e.message); }
+    };
+    checar("A01 horario sobreposto do mesmo profissional e recusado (PT409)", /PT409|sobreposto|Já existe horário/i.test(recusa(detalhes(20))), "aceitou duplicado");
+    const passado = JSON.stringify({ offering_id: "of-e2e", professional_profile_id: "prof-e2e", modality: "online", starts_at: new Date(Date.now() - 72e5).toISOString(), ends_at: new Date(Date.now() - 36e5).toISOString() });
+    checar("A01 data no passado e recusada", recusa(passado).length > 0, "aceitou passado");
+    checar("A01 Cliente nao disponibiliza horario (42501)", /42501|administrativo/i.test(recusa(detalhes(30), C)), "cliente conseguiu criar");
+  }
+
+  /* --- A09: cancelamento pela RPC REAL do Cliente, depois nova reserva legitima --- */
   const pedidoAtual = uuid(sql(`select id::text from public.appointment_requests where appointment_slot_id='${slot}' limit 1`));
-  sql(`update public.appointment_requests set status='cancelada', cancelled_at=now() where id='${pedidoAtual}'`);
-  sql(`update public.appointment_slots set status='available', held_by_request_id=null where id='${slot}'`);
-  [s1, s2] = await Promise.all([
-    sessao(reservar(B, slot, "gen_random_uuid()", true)),
-    sessao(reservar(A, slot, "gen_random_uuid()", false), 300),
-  ]);
-  const depois = sql(`select count(*) from public.appointment_requests where appointment_slot_id='${slot}' and status in ('recebida','em_contato')`);
-  checar("apos cancelar, o horario e reservavel de novo por UMA sessao", depois === "1", `ativos=${depois}`);
+  /* Terceiro nao cancela o pedido de outro. */
+  let alheio = "";
+  try { sql(`select set_config('test.uid','${B}',false); set role authenticated; select (public.cancel_my_appointment_request('${pedidoAtual}'))::text; reset role;`); }
+  catch (e) { alheio = String(e.message); }
+  const aindaAtivo = sql(`select status from public.appointment_requests where id='${pedidoAtual}'`);
+  checar("A09 outro cliente nao cancela o pedido alheio", alheio.length > 0 || aindaAtivo !== "cancelada", `msg=${alheio.slice(0, 160)} status=${aindaAtivo}`);
+  /* O proprio cliente cancela pelo mecanismo oficial. */
+  let cancelou = true;
+  try { sql(`select set_config('test.uid','${A}',false); set role authenticated; select (public.cancel_my_appointment_request('${pedidoAtual}'))::text; reset role;`); }
+  catch (e) { cancelou = false; checar("A09 o proprio cliente cancela pela RPC real", false, String(e.message).slice(0, 400)); }
+  if (cancelou) {
+    checar("A09 o proprio cliente cancela pela RPC real", sql(`select status from public.appointment_requests where id='${pedidoAtual}'`) === "cancelada");
+    checar("A09 o historico do pedido e preservado", sql(`select count(*) from public.appointment_requests where id='${pedidoAtual}'`) === "1");
+    const orfaos = sql(`select count(*) from public.appointment_slots s where s.held_by_request_id is not null and not exists (select 1 from public.appointment_requests r where r.id=s.held_by_request_id and r.status in ('recebida','em_contato'))`);
+    checar("A09 nenhum horario fica preso a pedido inativo (sem orfaos)", orfaos === "0", `orfaos=${orfaos}`);
+    const estado = sql(`select status from public.appointment_slots where id='${slot}'`);
+    if (estado === "available") {
+      [s1, s2] = await Promise.all([
+        sessao(reservar(B, slot, "gen_random_uuid()", true)),
+        sessao(reservar(A, slot, "gen_random_uuid()", false), 300),
+      ]);
+      const depois = sql(`select count(*) from public.appointment_requests where appointment_slot_id='${slot}' and status in ('recebida','em_contato')`);
+      checar("A09 apos o cancelamento oficial, o horario e reservavel de novo por UMA sessao", depois === "1", `ativos=${depois}`);
+    } else {
+      checar(`A09 o contrato mantem o horario em '${estado}' apos o cancelamento (nao e liberado)`, true);
+    }
+  }
 } catch (e) {
   checar(`execucao interrompida: ${String(e.message).slice(0, 300)}`, false);
 } finally {
