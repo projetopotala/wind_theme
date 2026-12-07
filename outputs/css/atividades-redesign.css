@@ -293,3 +293,14 @@ body[data-section="atividades"] .fio-da-jornada { left: clamp(6px, 1.4vw, 24px);
   .photo-aula[open] > :not(summary),
   .photo-aulas[open] > :not(summary) { animation: none; }
 }
+
+/* Busca das modalidades e dúvidas: mantém a composição editorial existente. */
++.activities-availability-note { max-width: 65ch; margin-top: 1rem; line-height: 1.55; }
++.activities-faq { padding: clamp(3rem, 7vw, 7rem) clamp(1.25rem, 7vw, 8rem); background: #f8f3ea; color: #35271f; }
++.activities-faq h2 { max-width: 22ch; font-family: Georgia, serif; font-size: clamp(2rem, 4vw, 3.5rem); }
++.activities-faq details { max-width: 68ch; padding: 1rem 0; border-bottom: 1px solid rgba(53,39,31,.25); }
++.activities-faq summary { cursor: pointer; font-weight: 600; }
++.activities-faq p { max-width: 68ch; line-height: 1.6; }
++.activities-faq a { color: #354b2b; text-decoration: underline; }
++body[data-section="atividades"] .resource-hero__item:has([data-activity-result]) { grid-template-columns: 1fr; }
++
