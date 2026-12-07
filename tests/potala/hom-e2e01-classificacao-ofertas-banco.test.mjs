@@ -307,17 +307,59 @@ test("rollback AUTORIZADO com as cobrancas desligadas restaura as CINCO funcoes 
   assert.equal(Number((await um("select amount_cents::int n from public.appointment_service_prices where offering_id='of-atend'")).n), 12345, "o preco do atendimento ficou como estava");
 }));
 
-test("rollback FALHA SEGURA quando o estado das travas nao pode ser determinado", () => tx(async () => {
-  await cenario();
-  /* Sem pay_charges_enabled nao ha como saber se as cobrancas estao ligadas: a reversao para. */
-  await db.exec("drop function public.pay_charges_enabled() cascade");
+/* Roda o arquivo de rollback dentro de um savepoint e devolve { recusou, msg }. */
+async function tentarRollback(nome) {
   let recusou = false; let msg = "";
-  await db.exec("savepoint s");
-  try { await db.exec(semTransacao(readFileSync(ROLLBACK, "utf8"))); await db.exec("release savepoint s"); }
-  catch (e) { recusou = true; msg = String(e.message); await db.exec("rollback to savepoint s"); }
-  assert.equal(recusou, true, "sem como determinar o estado, nao reverte");
-  assert.match(msg, /nao foi possivel determinar|indeterminado/i);
+  await db.exec(`savepoint ${nome}`);
+  try { await db.exec(semTransacao(readFileSync(ROLLBACK, "utf8"))); await db.exec(`release savepoint ${nome}`); }
+  catch (e) { recusou = true; msg = String(e.message); await db.exec(`rollback to savepoint ${nome}`); }
+  return { recusou, msg };
+}
+
+test("rollback RECUSA configuracao financeira AUSENTE (linha singleton inexistente), e preserva tudo", () => tx(async () => {
+  await cenario();
+  const registros = Number((await um("select count(*)::int n from public.op_records")).n);
+  await db.exec("delete from public.pay_runtime_settings where singleton");
+  assert.equal(Number((await um("select count(*)::int n from public.pay_runtime_settings")).n), 0, "linha removida");
+  /* Prova de que a guarda ANTERIOR era enganada: sem a linha, pay_charges_enabled() devolve false
+     (COALESCE), isto e, "ausente" se passava por "desligada" e o rollback seria PERMITIDO. */
+  assert.equal((await um("select public.pay_charges_enabled() v")).v, false, "a funcao mascara a ausencia");
+  const r = await tentarRollback("s1");
+  assert.equal(r.recusou, true, "sem a linha nao ha como saber: nao reverte");
+  assert.match(r.msg, /configuracao financeira ausente|singleton/i);
+  /* Nada mudou: as definicoes novas continuam e nenhum registro foi tocado. */
+  const lista = await comoOwner("select public.admin_list_appointment_service_prices() v");
+  assert.deepEqual(lista.v.map((x) => x.offering_id), ["of-atend"], "a lista nova foi preservada");
+  assert.equal((await um("select to_regprocedure('public.pay_offering_is_appointment(text)') is not null v")).v, true, "o helper continua");
+  assert.equal(Number((await um("select count(*)::int n from public.op_records")).n), registros, "nenhum registro tocado");
 }));
+
+test("rollback RECUSA com a tabela pay_runtime_settings ausente", () => tx(async () => {
+  await cenario();
+  await db.exec("drop table public.pay_runtime_settings cascade");
+  const r = await tentarRollback("s2");
+  assert.equal(r.recusou, true, "sem a tabela de configuracao nao reverte");
+  assert.match(r.msg, /pay_runtime_settings ausente|nao foi possivel determinar/i);
+  assert.equal((await um("select to_regprocedure('public.pay_offering_is_appointment(text)') is not null v")).v, true, "o helper continua");
+}));
+
+test("rollback RECUSA charges_enabled indeterminado (nulo)", () => tx(async () => {
+  await cenario();
+  /* A coluna nasce NOT NULL; se alguem a afrouxar e gravar nulo, o estado e indeterminado e para. */
+  await db.exec("alter table public.pay_runtime_settings alter column charges_enabled drop not null");
+  await db.exec("update public.pay_runtime_settings set charges_enabled = null where singleton");
+  const r = await tentarRollback("s3");
+  assert.equal(r.recusou, true, "nulo e indeterminado: nao reverte");
+  assert.match(r.msg, /indeterminado/i);
+}));
+
+test("rollback toma o bloqueio de LINHA do PAY-13 (FOR UPDATE), nao um advisory proprio", () => {
+  const sql = readFileSync(ROLLBACK, "utf8");
+  assert.match(sql, /pg_advisory_xact_lock\(8713001\)/, "mesma chave advisory que o PAY-13 usa");
+  assert.match(sql, /from public\.pay_runtime_settings s where s\.singleton for update/i, "bloqueio da linha singleton");
+  assert.doesNotMatch(sql, /hashtextextended\('pay-runtime-settings'/, "a chave inventada, que nada mais toma, saiu");
+  assert.doesNotMatch(sql, /execute 'select public\.pay_charges_enabled\(\)'/, "nao le pela funcao com COALESCE");
+});
 
 test("rollback devolve os textos anteriores e nao toca dados", () => tx(async () => {
   await cenario();

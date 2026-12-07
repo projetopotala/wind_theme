@@ -14,19 +14,30 @@
 -- quando o estado das travas nao pode ser determinado — sem nunca alterar configuracao financeira para
 -- viabilizar a propria reversao. pay_charges_enabled() e o mecanismo oficial (PAY-02), o mesmo que PAY-13
 -- usa; o lock consultivo serializa contra uma mudanca de trava em curso em outra sessao.
+-- CORRECAO (HOM-PROD-02): a primeira versao da guarda lia pay_charges_enabled(), que devolve false quando
+-- a linha singleton nao existe, e tomava um advisory de chave propria que ninguem mais usa. A guarda agora
+-- confirma a tabela e a linha, le charges_enabled direto com FOR UPDATE (o mesmo bloqueio de linha do
+-- PAY-13) e recusa linha ausente, valor nulo e valor ligado.
 
 begin;
 
 do $$
 declare v_ligada boolean;
 begin
-  if to_regprocedure('public.pay_charges_enabled()') is null
-     or to_regclass('public.pay_runtime_settings') is null then
-    raise exception 'hom-e2e01 rollback: nao foi possivel determinar o estado das travas financeiras (pay_charges_enabled ausente). Reversao interrompida.';
+  if to_regclass('public.pay_runtime_settings') is null then
+    raise exception 'hom-e2e01 rollback: nao foi possivel determinar o estado das travas financeiras (pay_runtime_settings ausente). Reversao interrompida.';
   end if;
-  /* Mesma chave do PAY-02/PAY-13: impede que a trava mude no meio desta verificacao. */
-  perform pg_advisory_xact_lock(hashtextextended('pay-runtime-settings', 0));
-  execute 'select public.pay_charges_enabled()' into v_ligada;
+  /* Mesma ordem do PAY-13 (admin_set_pay_pilot_only): advisory 8713001 e, depois, a linha singleton
+     FOR UPDATE. E o bloqueio da LINHA que serializa: toda mudanca de trava e um UPDATE dessa linha, e as
+     leituras do caminho de cobranca usam FOR SHARE. Le charges_enabled DIRETO da linha, porque
+     pay_charges_enabled() devolve false (COALESCE) quando a linha nao existe, o que faria "configuracao
+     ausente" passar por "cobrancas desligadas". */
+  perform pg_catalog.pg_advisory_xact_lock(8713001);
+  select s.charges_enabled into v_ligada
+    from public.pay_runtime_settings s where s.singleton for update;
+  if not found then
+    raise exception 'hom-e2e01 rollback: configuracao financeira ausente (linha singleton inexistente). Reversao interrompida.';
+  end if;
   if v_ligada is null then
     raise exception 'hom-e2e01 rollback: estado das travas financeiras indeterminado. Reversao interrompida.';
   end if;
