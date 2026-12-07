@@ -8,6 +8,11 @@ export function filtrarOfertas(ofertas, busca, modalidade, profissional = "") {
   });
 }
 
+export function encontrarOfertasExatas(ofertas, nome) {
+  const procurado = normalizeResourceQuery(nome);
+  return ofertas.filter((oferta) => normalizeResourceQuery(oferta.service) === procurado);
+}
+
 export async function buscarOfertasPublicas() {
   const { criarRestPublico } = await import("../supabase/rest.js");
   const ofertas = await criarRestPublico().rpc("list_public_appointment_offerings");

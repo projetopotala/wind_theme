@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+import { encontrarOfertasExatas } from "../../outputs/js/atendimentos/catalogo-publico.js";
+
+const atendimentos = await readFile(new URL("../../outputs/atendimentos.html", import.meta.url), "utf8");
+const oraculos = await readFile(new URL("../../outputs/oraculos.html", import.meta.url), "utf8");
+const diretorio = await readFile(new URL("../../outputs/js/atendimentos/diretorio.js", import.meta.url), "utf8");
+const oraculosJs = await readFile(new URL("../../outputs/js/atendimentos/oraculos.js", import.meta.url), "utf8");
+
+function secao(id) {
+  return atendimentos.match(new RegExp('<section id="' + id + '"[\\s\\S]*?</section>'))?.[0] || "";
+}
+
+test("o elenco inteiro fica visível sem JavaScript e preserva os totais publicados", () => {
+  for (const [id, total] of [["tecnicas", 145], ["lista-oraculos", 77], ["astrologias", 27]]) {
+    const bloco = secao(id);
+    assert.ok(bloco, id);
+    assert.equal((bloco.match(/<li(?:\s|>)/g) || []).length, total);
+    assert.doesNotMatch(bloco, /<details\b|Ver mais/i);
+  }
+  assert.match(secao("tecnicas"), /class="care-alfabeto"/);
+  assert.match(atendimentos, /data-care-reset/);
+  assert.match(diretorio, /normalizeResourceQuery/);
+});
+
+test("a entrada principal leva ao território próprio e as 77 fichas mantêm seus IDs", () => {
+  assert.match(atendimentos, /href="oraculos\.html">Conhecer os Oráculos/);
+  assert.match(oraculos, /<h1>Oráculos<\/h1>/);
+  assert.equal((oraculos.match(/data-oraculo>/g) || []).length, 77);
+  for (const id of ["baralho-cigano", "buzios", "i-ching", "runas-nordicas", "taro-de-marselha", "taro-de-waite", "oraculo-da-deusa", "leitura-oracular-contextual"]) {
+    assert.match(oraculos, new RegExp('id="' + id + '"'));
+    assert.match(atendimentos, new RegExp('oraculos\\.html#' + id));
+  }
+  assert.match(oraculos, /id="oraculos-duvidas"/);
+  assert.match(oraculos, /Uma leitura substitui acompanhamento médico ou psicológico/);
+});
+
+test("somente oferta pública de nome exato promove a ficha ao agendamento", () => {
+  const ofertas = [
+    { id: "1", service: "Tarô de Marselha" },
+    { id: "2", service: "Tarô de Marselha Avançado" },
+    { id: "3", service: "Búzios" },
+  ];
+  assert.deepEqual(encontrarOfertasExatas(ofertas, "Taro de Marselha").map((o) => o.id), ["1"]);
+  assert.deepEqual(encontrarOfertasExatas(ofertas, "Tarô").map((o) => o.id), []);
+  assert.deepEqual(encontrarOfertasExatas(ofertas, "Runas").map((o) => o.id), []);
+  assert.match(oraculosJs, /recepcao|Recepção/);
+  assert.doesNotMatch(oraculos, /atendimentos\.html\?busca=/);
+});
+
+test("as páginas não introduzem fluxo financeiro nem dados privados", () => {
+  assert.doesNotMatch(atendimentos + oraculos + diretorio + oraculosJs, /create-appointment-payment|ASAAS_API_KEY|service_role|charges_enabled/i);
+  assert.match(atendimentos, /list_public_appointment_offerings|data-care-catalog/);
+});

@@ -644,3 +644,57 @@ body[data-section="atendimentos"] .portal-header__nav a { padding-block: 16px; }
 .care-roteiro { margin-block: 1rem; }
 .care-roteiro summary { cursor: pointer; font-weight: 600; }
 .care-relacionados ul, .care-busca-caminhos { line-height: 1.65; }
+
+/* UX-ATD-01: elenco editorial à vista, sem grade de ofertas. */
+.care-diretorio-entradas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .65rem 1.25rem;
+  max-width: 78rem;
+  margin: 1.5rem auto 0;
+}
+.care-diretorio-entradas a { min-height: 44px; display: inline-flex; align-items: center; color: #24473c; font-weight: 700; text-underline-offset: .24em; }
+.care-busca-linha { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.care-busca-linha input { flex: 1 1 17rem; }
+.care-busca-linha button {
+  min-height: 44px;
+  padding: .5rem .9rem;
+  border: 1px solid #52685d;
+  border-radius: .3rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.care-busca-linha :focus-visible, .care-alfabeto a:focus-visible { outline: 2px solid #24473c; outline-offset: 3px; }
+.care-diretorio-grade { display: block; }
+.care-diretorio-grade section {
+  padding: clamp(1.5rem, 3vw, 2.8rem) 0;
+  background: transparent;
+  border-top: 1px solid #9c8d76;
+}
+.care-diretorio-grade section + section { margin-top: 1.2rem; }
+.care-diretorio-grade h3 { font-size: clamp(2rem, 4vw, 3.5rem); }
+.care-diretorio-grade .care-elenco-lista {
+  columns: 3 16rem;
+  column-gap: clamp(1.25rem, 4vw, 4rem);
+  list-style: none;
+  padding: 0;
+  margin: 1.25rem 0;
+}
+.care-diretorio-grade .care-elenco-lista li {
+  break-inside: avoid;
+  padding: .45rem 0;
+  margin: 0;
+  border-bottom: 1px solid rgba(33, 55, 46, .18);
+}
+.care-elenco-acao { display: block; width: fit-content; margin: .15rem 0 .3rem; font-size: .82rem; font-weight: 700; }
+.care-diretorio-nota { max-width: 49rem; line-height: 1.6; }
+.care-alfabeto { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: 1rem; }
+.care-alfabeto a { min-width: 40px; min-height: 44px; display: inline-grid; place-items: center; border-bottom: 1px solid currentColor; font-weight: 700; }
+.care-alfabeto[hidden] { display: none; }
+.care-hero-diretorio a[href="oraculos.html"] { color: #f0cb89; }
+@media (max-width: 600px) {
+  .care-diretorio-grade .care-elenco-lista { columns: 1; }
+  .care-diretorio-entradas { display: grid; gap: 0; }
+}
