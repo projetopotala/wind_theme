@@ -3,7 +3,8 @@ import "./feedback.js";
 import { SECTION_RESOURCES, filterSectionResources, normalizeResourceQuery } from "../home/section-resources.js";
 import { buscarInstituto } from "../ux02-institutional-search.js";
 import { pontuarBloco } from "../home/home-busca.js";
-import { caminhosDaConsulta, correspondeAoElenco, recusaConsulta, termosDoElenco } from "./consulta-elenco.js";
+import { caminhosDaConsulta, correspondeAoElenco, fichaOracularDaConsulta, recusaConsulta, termosDoElenco } from "./consulta-elenco.js";
+import { conectarConsultas } from "./sincronizar-consultas.js";
 
 const diretorio = document.querySelector("[data-care-directory]");
 const busca = diretorio.querySelector("[data-care-directory-search]");
@@ -12,6 +13,7 @@ const categoria = busca.querySelector("[data-care-category]");
 const modo = busca.querySelector("[data-care-mode]");
 const profissional = busca.querySelector("[data-care-professional]");
 const limpar = busca.querySelector("[data-care-reset]");
+const abertura = document.querySelector('[data-resource-hero="atendimentos"]');
 const catalogo = document.querySelector("[data-care-catalog]");
 const orientacao = busca.querySelector("[data-care-directory-links]");
 const relacionadosRaiz = busca.querySelector("[data-care-related]");
@@ -28,6 +30,7 @@ const secoes = Array.from(diretorio.querySelectorAll(".care-diretorio-grade sect
     texto: normalizeResourceQuery(item.textContent),
   })),
 }));
+const fichasOraculares = Array.from(diretorio.querySelectorAll("#lista-oraculos .care-elenco-lista a"), (link) => ({ nome: link.textContent, href: link.getAttribute("href") }));
 let ofertas = [];
 let estado = "carregando";
 let indiceInstitucional = {};
@@ -38,6 +41,9 @@ function atualizar() {
   const consulta = campo.value;
   const termos = termosDoElenco(consulta);
   const recusando = recusaConsulta(consulta);
+  const orientacaoSemTermo = Boolean(consulta.trim() && !termos.length);
+  const destinoExterno = caminhosDaConsulta(consulta).some(({ href }) => /^(atividades|cursos|especialistas|recepcao)\.html/.test(href));
+  const semOfertaDeAtendimento = caminhosDaConsulta(consulta).some(({ href }) => /^(atividades|cursos|recepcao)\.html/.test(href));
   const categoriaEscolhida = categoria.value;
   const filtrandoOfertas = Boolean(modo.value || profissional.value);
   const ofertasDaCategoria = categoriaEscolhida ? ofertas.filter((oferta) => {
@@ -45,14 +51,15 @@ function atualizar() {
     const nome = normalizeResourceQuery(oferta.service);
     return secao?.itens.some(({ texto }) => texto === nome);
   }) : ofertas;
-  const encontradas = recusando ? [] : filtrarOfertas(ofertasDaCategoria, termos.join(" "), modo.value, profissional.value);
+  const encontradas = recusando || semOfertaDeAtendimento || orientacaoSemTermo && !modo.value && !profissional.value ? []
+    : filtrarOfertas(ofertasDaCategoria, termos.join(" "), modo.value, profissional.value);
   const nomesDasOfertas = new Set(encontradas.map((oferta) => normalizeResourceQuery(oferta.service)));
   let total = 0;
   for (const { id, secao, lista, itens } of secoes) {
     let visiveis = 0;
     for (const { item, texto } of itens) {
-      item.hidden = recusando || Boolean(categoriaEscolhida && id !== categoriaEscolhida)
-        || !correspondeAoElenco(texto, termos)
+      item.hidden = recusando || orientacaoSemTermo || destinoExterno || Boolean(categoriaEscolhida && id !== categoriaEscolhida)
+        || Boolean(consulta.trim() && !correspondeAoElenco(texto, termos))
         || (filtrandoOfertas && !nomesDasOfertas.has(texto));
       if (!item.hidden) visiveis += 1;
     }
@@ -61,8 +68,9 @@ function atualizar() {
     total += visiveis;
   }
   alfabeto.hidden = Boolean(recusando || termos.length || filtrandoOfertas || (categoriaEscolhida && categoriaEscolhida !== "tecnicas"));
+  const fichaOracular = fichaOracularDaConsulta(consulta, fichasOraculares);
   const relacionados = recusando ? [{ label: "Conversar com a Recepção", href: "recepcao.html#fale-conosco" }]
-    : consulta.trim() ? [...caminhosDaConsulta(consulta), ...filterSectionResources(SECTION_RESOURCES.atendimentos.resources, consulta)]
+    : consulta.trim() ? [...(fichaOracular ? [{ label: `Conhecer ${fichaOracular.nome}`, href: fichaOracular.href }] : []), ...caminhosDaConsulta(consulta), ...filterSectionResources(SECTION_RESOURCES.atendimentos.resources, consulta)]
       .filter((caminho, indice, caminhos) => caminhos.findIndex((outro) => outro.href === caminho.href) === indice).slice(0, 4)
     : [];
   orientacao.replaceChildren(...relacionados.map(({ label, href }) => {
@@ -80,7 +88,7 @@ function atualizar() {
       && !destinosExistentes.has(documento.href.split(/[?#]/, 1)[0])).slice(0, 3)
     : [];
   status.textContent = recusando ? "A busca não interpreta preferências de exclusão. Converse com a Recepção para encontrar um caminho adequado."
-    : !termos.length && consulta.trim() ? "Digite o nome de uma prática ou percorra o elenco completo."
+    : orientacaoSemTermo || destinoExterno ? "Explore o caminho indicado. O elenco completo permanece disponível ao limpar a pesquisa."
     : !termos.length && !categoriaEscolhida && !filtrandoOfertas ? ""
     : total === 0 ? outrasAreas.length || relacionados.length
       ? "Nenhuma prática correspondente no elenco. Explore os caminhos relacionados ou consulte a Recepção."
@@ -99,10 +107,8 @@ function atualizar() {
 }
 
 busca.hidden = false;
-campo.addEventListener("input", atualizar);
-// A pesquisa de caminhos na abertura e o elenco compartilham a mesma consulta.
-const buscaDaAbertura = document.querySelector('[data-resource-hero="atendimentos"] [data-resource-hero-search]');
-buscaDaAbertura?.addEventListener("input", () => { campo.value = buscaDaAbertura.value; atualizar(); });
+const aplicarConsulta = conectarConsultas({ abertura, campo, atualizar });
+const buscaDaAbertura = abertura?.querySelector("[data-resource-hero-search]");
 buscaDaAbertura?.addEventListener("keydown", (evento) => {
   if (evento.key !== "Enter") return;
   evento.preventDefault();
@@ -113,10 +119,11 @@ categoria.addEventListener("change", atualizar);
 profissional.addEventListener("change", atualizar);
 modo.addEventListener("change", atualizar);
 limpar.addEventListener("click", () => {
-  campo.value = categoria.value = modo.value = profissional.value = "";
-  atualizar();
+  categoria.value = modo.value = profissional.value = "";
+  aplicarConsulta("", "diretorio");
   campo.focus();
 });
+if (campo.value) abertura?.dispatchEvent(new CustomEvent("resource-hero:set-query", { detail: { query: campo.value } }));
 atualizar();
 
 fetch(new URL("../home/busca-indice.json", import.meta.url))

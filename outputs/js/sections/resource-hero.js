@@ -85,7 +85,7 @@ export function mountResourceHero(root) {
   const update = (query = "") => {
     const filtered = query.trim() ? filterSectionResources(config.resources, query) : config.resources.slice(0, 6);
     if (root.dataset.resourceHero === "atendimentos" && query.trim() && !filtered.length) {
-      filtered.push({ label: "Ver resultados no elenco", description: "Consulte técnicas e caminhos relacionados abaixo.", icon: "search", href: `atendimentos.html?busca=${encodeURIComponent(query.trim())}#explorar-atendimentos` });
+      filtered.push({ label: "Ver resultados no elenco", description: "Consulte técnicas e caminhos relacionados abaixo.", icon: "search", href: "#explorar-atendimentos" });
     }
     const antes = new Map([...list.children].map((item) => [item.getAttribute("href"), item.getBoundingClientRect().top]));
     list.innerHTML = filtered.map(renderResource).join("");
@@ -97,7 +97,16 @@ export function mountResourceHero(root) {
       : "";
   };
 
-  input?.addEventListener("input", () => update(input.value));
+  input?.addEventListener("input", () => {
+    update(input.value);
+    root.dispatchEvent(new CustomEvent("resource-hero:query-change", { detail: { query: input.value } }));
+  });
+  root.addEventListener("resource-hero:set-query", (event) => {
+    if (!input || input.value === event.detail.query) return;
+    input.value = event.detail.query;
+    root.querySelectorAll("[data-resource-hero-chip]").forEach((item) => item.setAttribute("aria-pressed", "false"));
+    update(input.value);
+  });
   root.querySelectorAll("[data-resource-hero-chip]").forEach((button) => {
     button.addEventListener("click", () => {
       const selected = button.getAttribute("aria-pressed") !== "true";
@@ -105,6 +114,7 @@ export function mountResourceHero(root) {
       button.setAttribute("aria-pressed", String(selected));
       input.value = selected ? button.dataset.resourceHeroChip || "" : "";
       update(input.value);
+      root.dispatchEvent(new CustomEvent("resource-hero:query-change", { detail: { query: input.value, chip: true } }));
     });
   });
 }
