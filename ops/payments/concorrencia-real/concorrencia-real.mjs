@@ -77,7 +77,7 @@ try {
     const r = await admin.query(`insert into public.appointment_requests(idempotency_key, service, modality, requester_name, contact_type, contact, preferred_date, preferred_period, requester_user_id, offering_id)
       values (gen_random_uuid(),'Atendimento teste','online',$1,'email',$2,current_date + 3,'tarde',$3,$4) returning id`, [`Cliente ${n}`, `c${n}@conc.test`, uid, OFERTA]);
     const s = await admin.query(`insert into public.appointment_slots(offering_id, professional_profile_id, starts_at, ends_at, status, held_by_request_id, created_by)
-      values ($1,'prof-A', now() + interval '3 days' + $2::int * interval '2 hours', now() + interval '3 days 1 hour' + $2::int * interval '2 hours','held',$3,$4) returning id`, [OFERTA, n, r.rows[0].id, dono]);
+      values ($1,'prof-A', date_trunc('minute', now()) + interval '3 days' + $2::int * interval '2 hours', date_trunc('minute', now()) + interval '3 days 1 hour' + $2::int * interval '2 hours','held',$3,$4) returning id`, [OFERTA, n, r.rows[0].id, dono]);
     await admin.query("update public.appointment_requests set appointment_slot_id=$1 where id=$2", [s.rows[0].id, r.rows[0].id]);
     await admin.query("insert into public.pay_pilot_authorizations(request_id,user_id,expires_at,enabled,created_by) values ($1,$2,now()+interval '2 hours',true,$3)", [r.rows[0].id, uid, dono]);
     return { uid, req: r.rows[0].id, slot: s.rows[0].id };
@@ -278,7 +278,7 @@ try {
       assert.equal(res.filter((x) => x === "ja_confirmado").length, 7, JSON.stringify(res));
       assert.equal(await agendasDe(ped), 1); assert.equal(await auditoriasAuto(ped), 1);
       const pd = await pedidoDe(ped); assert.equal(pd.status, "encerrada"); assert.equal(pd.by, null, "ator de sistema: nunca o Owner");
-      assert.equal((await slotDe(ped)).h, null, "o horario deixou de estar preso ao pedido");
+      const sl = await slotDe(ped); assert.deepEqual([sl.status, sl.h], ["booked", ped.req], "horario reservado ao proprio pedido");
     } finally { await Promise.all(cs.map((c) => c.end())); }
   });
 
@@ -335,7 +335,7 @@ try {
       assert.equal(ra.resultado, "confirmado");
       assert.equal(await agendasDe(ped), 1, "uma unica reserva, " + (rb.e ? "manual recusada: " + rb.e.message : "manual repetiu sem duplicar"));
       assert.equal((await pedidoDe(ped)).by, null, "o ator gravado continua sendo o sistema (a auto chegou primeiro)");
-      assert.equal((await slotDe(ped)).h, null);
+      assert.equal((await slotDe(ped)).status, "booked");
     } finally { await A.query("rollback").catch(() => {}); await A.end(); await B.end(); }
   });
 
@@ -401,7 +401,7 @@ try {
         const e = await estado(p); const s = await slotDe(ped); const pd = await pedidoDe(ped); const ag = await agendasDe(ped);
         finais[`${e.status}/${pd.status}/${ag}`] = (finais[`${e.status}/${pd.status}/${ag}`] ?? 0) + 1;
         assert.ok(ag <= 1, `duas agendas para o mesmo pedido na rodada ${i}`);
-        assert.ok(pd.status !== "encerrada" || (ag === 1 && s.h === null), `encerrada sem agenda ou com horario ainda preso na rodada ${i}: ${JSON.stringify({ pd, ag, s })}`);
+        assert.ok(pd.status !== "encerrada" || (ag === 1 && s.status === "booked" && s.h === ped.req), `encerrada sem agenda ou sem horario reservado ao pedido na rodada ${i}: ${JSON.stringify({ pd, ag, s })}`);
         assert.ok(ag === 0 || pd.sid !== null, `agenda sem vinculo no pedido na rodada ${i}`);
         if (ag === 1) { // nenhuma agenda sem recebimento: precisa existir evento de recebimento aplicado para o pagamento
           const evs = (await admin.query("select event from public.appointment_payment_events where payment_id=$1 order by received_at, id", [p.id])).rows.map((x) => x.event);
