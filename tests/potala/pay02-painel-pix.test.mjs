@@ -159,8 +159,9 @@ test("painel | biblioteca vendorizada gera um QR real do payload persistido e co
   assert.ok(html.includes(`integrity="${sri}"`), "SRI fixa exatamente o arquivo auditado");
 });
 
-test("painel | estados: confirmado/recebido/vencido/cancelado/divergente nao oferecem novo Pix e nao pedem pagar de novo", () => {
-  for (const status of ["em_processamento", "confirmado", "recebido", "vencido", "cancelado", "estornado", "em_contestacao", "divergente"]) {
+/* HOM-PROD-05: "cancelado" sem Pix saiu desta lista de proposito (reabre o formulario do pagador); ver pay-pagador-cancelado.test.mjs. */
+test("painel | estados: confirmado/recebido/vencido/divergente nao oferecem novo Pix e nao pedem pagar de novo", () => {
+  for (const status of ["em_processamento", "confirmado", "recebido", "vencido", "estornado", "em_contestacao", "divergente"]) {
     const h = painelPix({ pedido: PEDIDO, pagamento: { ...PAGO, status, pix_copy_paste: null } });
     assert.equal(h.includes("pagar-pix"), false, status);
     assert.equal(h.includes("data-pix>"), false, status);

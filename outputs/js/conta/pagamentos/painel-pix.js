@@ -15,6 +15,7 @@ const ESTADOS_COM_PIX = new Set(["aguardando_pagamento"]);
 
 export const AJUDA_EM_CASO_DE_ERRO = "Se algo não funcionar, não pague de novo: fale com o Instituto e informe o seu atendimento.";
 
+export const AVISO_TENTATIVA_ENCERRADA = "A tentativa anterior foi encerrada sem gerar um Pix. Informe seus dados abaixo para gerar o Pix deste atendimento.";
 export const AVISO_PRAZO_ENCERRADO = "O prazo deste Pix terminou. Estamos aguardando a atualização da situação do pagamento. Se precisar de ajuda, entre em contato com o Instituto Potala.";
 
 function quandoExpira(valor) {
@@ -95,7 +96,10 @@ export function painelPix({ pedido, pagamento = null, resultado = undefined, per
   const valor = Number.isInteger(pagamento?.amount_cents) ? formatarReais(pagamento.amount_cents) : null;
   const situacao = estado ? situacaoFinanceira(estado) : null;
   const carregando = resultado?.carregando === true;
-  const podeGerar = !estado || (estado === "criando") || (ESTADOS_ABERTOS.has(estado) && !textoParaCopiar(pagamento) && !resultado?.pix);
+  /* "cancelado": o servidor so encerra assim uma tentativa sem Pix (ex.: faltava nome/documento do pagador). Reabre o formulario,
+   * que pede os dados do pagador; quem decide se uma nova cobranca pode nascer continua sendo o servidor (reserva, piloto, uma cobranca). */
+  const recomecavel = estado === "cancelado" && !resultado?.pix && !textoParaCopiar(pagamento);
+  const podeGerar = !estado || (estado === "criando") || recomecavel || (ESTADOS_ABERTOS.has(estado) && !textoParaCopiar(pagamento) && !resultado?.pix);
   const linhas = [
     pedido?.servico ? `<li><span>Atendimento</span> ${esc(pedido.servico)}</li>` : "",
     pedido?.profissional ? `<li><span>Profissional</span> ${esc(pedido.profissional)}</li>` : "",
@@ -111,15 +115,17 @@ export function painelPix({ pedido, pagamento = null, resultado = undefined, per
   const prazoEncerrado = estado !== null && ESTADOS_COM_PIX.has(estado) && prazoDoPixEncerrado(pagamento, resultado);
   const explicacao = prazoEncerrado
     ? `<p class="mp-aviso" role="status" data-pix-prazo-encerrado>${esc(AVISO_PRAZO_ENCERRADO)}</p>`
-    : situacao ? `<p class="mp-nota">${esc(situacao.descricao)} ${esc(situacao.proximoPasso)}</p>` : "";
+    : recomecavel && permitirCriacao ? `<p class="mp-nota" data-pix-tentativa-encerrada>${esc(AVISO_TENTATIVA_ENCERRADA)}</p>`
+      : situacao ? `<p class="mp-nota">${esc(situacao.descricao)} ${esc(situacao.proximoPasso)}</p>` : "";
   const erro = resultado?.mensagem && !resultado?.needsPayer && !resultado?.payerInvalid
     ? `<p class="mp-aviso" role="alert" data-pix-erro>${esc(resultado.mensagem)} ${esc(AJUDA_EM_CASO_DE_ERRO)}</p>` : "";
   // Prazo encerrado: o servidor ainda considera a cobranca aberta (e nunca cria outra para a mesma solicitacao); repetir o pedido
   // so induziria tentativas inuteis. O navegador nao cancela nada: apenas deixa de oferecer o formulario ate o servidor atualizar o status.
+  const pedeDados = resultado?.needsPayer || resultado?.payerInvalid || recomecavel;
   const formulario = permitirCriacao && podeGerar && !prazoEncerrado ? `<form class="mp-form mp-pix-form" data-form="pagar-pix" data-pedido="${esc(pedidoId)}" novalidate>
-    ${resultado?.needsPayer || resultado?.payerInvalid ? formularioDoPagador(pedidoId, resultado.payerInvalid) : ""}
+    ${pedeDados ? formularioDoPagador(pedidoId, resultado?.payerInvalid) : ""}
     <p class="mp-form-status" data-form-status role="status"></p>
-    <button class="mp-botao" type="submit"${carregando ? " disabled aria-busy=\"true\"" : ""}>${resultado?.needsPayer || resultado?.payerInvalid ? "Gerar Pix" : "Pagar com Pix"}</button>
+    <button class="mp-botao" type="submit"${carregando ? " disabled aria-busy=\"true\"" : ""}>${pedeDados ? "Gerar Pix" : "Pagar com Pix"}</button>
   </form>` : "";
 
   return `<section class="mp-pagamento" data-pagamento-pix data-status="${esc(estado || "nenhum")}" aria-label="Pagamento por Pix">
@@ -128,6 +134,16 @@ export function painelPix({ pedido, pagamento = null, resultado = undefined, per
     ${explicacao}${pix}${erro}${formulario}
     <p class="mp-nota">${esc(AJUDA_EM_CASO_DE_ERRO)}</p>
   </section>`;
+}
+
+/*
+ * Chave de idempotencia do envio. A mesma chave so serve para repetir a MESMA tentativa (recupera o Pix). Se a tentativa anterior
+ * terminou "cancelado" (ex.: needs_payer), repetir a chave so devolveria essa linha sem cobranca: o novo envio usa chave nova.
+ */
+export function chaveDeEnvio(chaves, pedidoId, statusNaTela, gerarChave) {
+  if (statusNaTela === "cancelado") chaves.delete(pedidoId);
+  if (!chaves.has(pedidoId)) chaves.set(pedidoId, gerarChave());
+  return chaves.get(pedidoId);
 }
 
 // Corpo enviado a create-appointment-payment. So o que o servidor aceita; o valor e o servico nunca saem do navegador.
