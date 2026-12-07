@@ -73,8 +73,9 @@ test("a página é lida como capítulos, e o índice leva a todos eles", () => {
   assert.deepEqual(capitulos, ["inicio", "caminhos", "orientacao", "possibilidades", "oraculos", "acesso", "primeiro-passo"]);
 
   const links = [...html.matchAll(/data-capitulo-link="([\w-]+)"/g)].map((item) => item[1]);
-  assert.deepEqual(links, capitulos.slice(1), "o índice cobre os capítulos depois da abertura");
+  assert.deepEqual(links, capitulos.slice(1).filter((capitulo) => capitulo !== "oraculos"), "o índice cobre os capítulos internos e abre Oráculos em sua página própria");
   for (const alvo of links) assert.ok(html.includes(`id="${alvo}"`), `o índice aponta para uma âncora que existe: ${alvo}`);
+  assert.match(html, /href="oraculos\.html"[^>]*><span>04<\/span>Oráculos<\/a>/, "o índice leva ao território independente dos Oráculos");
 
   assert.match(html, /data-leitura-progresso/);
   assert.match(html, /data-fio-da-jornada/);
