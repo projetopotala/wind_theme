@@ -25,11 +25,12 @@ export type ReconciliadorDeps = {
   fetch: FetchLike;
   agora(): Date;
   listarConferir(idadeMinMinutos: number): Promise<LinhaConferir[]>;
-  listarExpirados(): Promise<Expirado[]>;
+  // HOM-PROD-07: `ate` = agora - carencia. So vence para limpeza quem expirou ANTES desse instante.
+  listarExpirados(ate?: Date): Promise<Expirado[]>;
   registrarId(pagamentoId: string, asaasId: string, qr: { copiaECola: string; expiraEm: string } | null): Promise<{ error?: unknown }>;
   aplicarEvento(e: EventoRecon): Promise<{ resultado?: string; error?: unknown }>;
   abrirRevisao(pagamentoId: string | null, asaasId: string | null, tipo: TipoRevisao, detalhe: Record<string, unknown>): Promise<void>;
-  liberarReserva(pagamentoId: string): Promise<string>;
+  liberarReserva(pagamentoId: string, ate?: Date): Promise<string>;
   desconhecidas(itens: Array<{ id: string; ref: string | null }>): Promise<Array<{ id: string; ref: string | null }>>;
   log?(linha: Record<string, unknown>): void;
   // PAY-12. Opcionais de proposito: com um banco SEM a migration 202612040001 (ou sem estas dependencias ligadas)
@@ -52,6 +53,10 @@ export type ReconciliadorDeps = {
 };
 
 const MAX_POR_EXECUCAO = 50;
+// HOM-PROD-07: o vencimento da reserva nao prova que o Pix nao foi pago (o Asaas pode demorar a reconhecer e o webhook
+// pode atrasar). O passo B so age em reservas vencidas ha mais que esta carencia; antes disso, o proprio webhook e a
+// conferencia (passo A) tem tempo de trazer o pagamento. Nao e a protecao principal (essa e a reconsulta antes de cancelar).
+export const CARENCIA_EXPIRACAO_MS = 15 * 60_000;
 const PAGINAS_ORFAS = 5;
 const PREFIXO_REFERENCIA = "appointment:";
 // PAY-12: prazo do lease e margem para renovar antes de expirar. Dentro da margem, a execucao tenta renovar; se nao
@@ -114,7 +119,7 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
     };
 
     const asaas = criarClienteAsaas({ baseUrl: config.baseUrl, apiKey: config.apiKey, fetch: deps.fetch, log: deps.log, permitirProducao: config.ambiente === "production" });
-    const n = { asaas_autenticado: false, vinculadas: 0, qr_recuperados: 0, eventos_aplicados: 0, cursos_conferidos: 0, cursos_com_falha: 0, revisoes_abertas: 0, canceladas_no_asaas: 0, reservas_liberadas: 0, erros: 0, orfas: 0, tentativas_registradas: 0, interrompido: null as string | null, reservas_sem_cobranca_liberadas: null as number | null };
+    const n = { asaas_autenticado: false, vinculadas: 0, qr_recuperados: 0, eventos_aplicados: 0, cursos_conferidos: 0, cursos_com_falha: 0, revisoes_abertas: 0, canceladas_no_asaas: 0, cancelamentos_evitados: 0, reservas_liberadas: 0, erros: 0, orfas: 0, tentativas_registradas: 0, interrompido: null as string | null, reservas_sem_cobranca_liberadas: null as number | null };
     // Sucesso = o item chegou a um desfecho automatico nesta rodada. Resposta inconclusiva do Asaas, erro de RPC e
     // item mandado para revisao contam como FALHA: entram no backoff e, no teto de 24 h, viram revisao propria.
     const anotar = async (pagamentoId: string, ok: boolean, motivo: string | null) => {
@@ -217,29 +222,89 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
       }
     }
 
-    // B) Reservas vencidas e nao pagas: cancela a cobranca viva no Asaas, so entao libera o horario.
-    const expirados = n.interrompido ? [] : (await deps.listarExpirados().catch(() => { n.erros++; return [] as Expirado[]; })).slice(0, MAX_POR_EXECUCAO);
+    // B) Reservas vencidas e nao pagas (HOM-PROD-07: protecao contra cancelamento indevido).
+    // O vencimento da reserva NAO prova que o Pix nao foi pago. Regras, em ordem, para cada cobranca ainda viva:
+    //   1. so entra quem venceu ha mais que a carencia (CARENCIA_EXPIRACAO_MS);
+    //   2. a cobranca REAL e consultada de novo imediatamente antes de cancelar;
+    //   3. resposta inconclusiva (timeout, 5xx, 404, status desconhecido) ou divergente de identidade/valor/referencia:
+    //      NADA e cancelado nem liberado, o item vira revisao do Owner (ausencia nao e prova);
+    //   4. status de dinheiro (recebido, confirmado, em analise, estorno, contestacao) aplica o estado REAL pela mesma
+    //      funcao do webhook e PARA: nunca cancela, nunca libera;
+    //   5. so PENDING/OVERDUE e nao removida pode ser cancelada;
+    //   6. depois do cancelamento a cobranca e consultada de novo; se nao aparece removida, aplica o estado real e para;
+    //   7. o horario so e liberado quando o banco ja a tem como cancelada (a liberacao ainda recusa se houver outra cobranca
+    //      aberta ou pagamento recebido). Uma consulta nao elimina a janela entre GET e DELETE: o que fecha a janela e o
+    //      Asaas recusar excluir cobranca paga (tratado abaixo) e o banco tratar RECEIVED apos cancelamento como divergencia.
+    const ate = new Date(deps.agora().getTime() - CARENCIA_EXPIRACAO_MS);
+    const expirados = n.interrompido ? [] : (await deps.listarExpirados(ate).catch(() => { n.erros++; return [] as Expirado[]; })).slice(0, MAX_POR_EXECUCAO);
     for (const x of expirados) {
       if (!(await aindaDono())) { n.interrompido = "lease_perdido"; break; }
       try {
         if (x.status !== "cancelado") {
           if (!x.provider_payment_id) { await revisar(x.payment_id, null, "hold_expirado_sem_id", { acao: "horario_mantido_ate_revisao" }); continue; }
-          try {
-            await asaas.cancelarCobranca(x.provider_payment_id);
-            n.canceladas_no_asaas++;
-            const c = await asaas.obterCobranca(x.provider_payment_id).catch(() => null);
-            await aplicar({ payment_id: x.payment_id, external_reference: x.external_reference }, c ?? { id: x.provider_payment_id, status: "DELETED", valorCentavos: x.amount_cents, referenciaExterna: x.external_reference, vencimento: null, removida: true }, "PAYMENT_DELETED");
-          } catch (e) {
-            // Exclusao recusada: a cobranca pode ja ter sido paga. Confere o status real; NUNCA libera o horario.
-            const c = await asaas.obterCobranca(x.provider_payment_id).catch(() => null);
-            const estado = c ? STATUS_ASAAS_PARA_ESTADO[c.status] : null;
+          const idCobranca = x.provider_payment_id;
+          const ref = { payment_id: x.payment_id, external_reference: x.external_reference };
+          // Aplica o estado real (se traduzivel e diferente do banco) pela mesma funcao do webhook. Nunca cancela nem libera.
+          const aplicarReal = async (c: CobrancaAsaas) => {
+            if (c.status === "REFUND_REQUESTED" || c.status === "REFUND_IN_PROGRESS") return await aplicar(ref, c, "PAYMENT_REFUND_IN_PROGRESS");
+            const estado = STATUS_ASAAS_PARA_ESTADO[c.status];
             const evento = estado ? EVENTO_DO_ESTADO[estado] : undefined;
-            if (c && evento && estado !== x.status) await aplicar({ payment_id: x.payment_id, external_reference: x.external_reference }, c, evento);
-            await revisar(x.payment_id, x.provider_payment_id, "falha_cancelamento_hold", { tipo: e instanceof AsaasErro ? e.tipo : "erro", status_asaas: c?.status ?? null });
+            if (evento && estado !== x.status) return await aplicar(ref, c, evento);
+            return null;
+          };
+
+          // 2) consulta previa da cobranca real
+          let antes: CobrancaAsaas;
+          try { antes = await asaas.obterCobranca(idCobranca); }
+          catch (e) {
+            n.cancelamentos_evitados++;
+            await revisar(x.payment_id, idCobranca, "falha_cancelamento_hold", { etapa: "consulta_previa", tipo: e instanceof AsaasErro ? e.tipo : "erro", acao: "nada_cancelado_nem_liberado" });
             continue;
           }
+          // 3) identidade, valor e referencia precisam bater com o banco
+          if (antes.id !== idCobranca || antes.valorCentavos !== x.amount_cents || antes.referenciaExterna !== x.external_reference) {
+            n.cancelamentos_evitados++;
+            await revisar(x.payment_id, idCobranca, "divergencia_financeira", { etapa: "consulta_previa", campo: "identidade_valor_ou_referencia", acao: "nada_cancelado_nem_liberado" });
+            continue;
+          }
+
+          if (antes.removida) {
+            // Ja removida no Asaas (por exemplo, por outra via): so alinha o banco; o fluxo segue para a liberacao.
+            if ((await aplicar(ref, antes, "PAYMENT_DELETED")) === null) { n.cancelamentos_evitados++; continue; }
+          } else {
+            // 4) qualquer coisa que nao seja PENDING/OVERDUE e dinheiro, analise, estorno, contestacao ou desconhecido.
+            if (antes.status !== "PENDING" && antes.status !== "OVERDUE") {
+              n.cancelamentos_evitados++;
+              await aplicarReal(antes);
+              if (!STATUS_ASAAS_PARA_ESTADO[antes.status] && antes.status !== "REFUND_REQUESTED" && antes.status !== "REFUND_IN_PROGRESS") {
+                await revisar(x.payment_id, idCobranca, "falha_cancelamento_hold", { etapa: "consulta_previa", motivo: "status_desconhecido", acao: "nada_cancelado_nem_liberado" });
+              }
+              continue;
+            }
+            // 5) cancelamento
+            try {
+              await asaas.cancelarCobranca(idCobranca);
+              n.canceladas_no_asaas++;
+            } catch (e) {
+              // Exclusao recusada: a cobranca pode ter sido paga entre a consulta e o DELETE. Confere o status real; NUNCA libera.
+              const c = await asaas.obterCobranca(idCobranca).catch(() => null);
+              if (c) await aplicarReal(c);
+              n.cancelamentos_evitados++;
+              await revisar(x.payment_id, idCobranca, "falha_cancelamento_hold", { etapa: "cancelamento", tipo: e instanceof AsaasErro ? e.tipo : "erro", status_asaas: c?.status ?? null });
+              continue;
+            }
+            // 6) confirmacao pos-cancelamento. DELETE aceito + consulta falhou: o Asaas ja confirmou a exclusao, segue como removida.
+            const depois = await asaas.obterCobranca(idCobranca).catch(() => null);
+            if (depois && !depois.removida) {
+              await aplicarReal(depois);
+              await revisar(x.payment_id, idCobranca, "falha_cancelamento_hold", { etapa: "pos_cancelamento", motivo: "nao_aparece_removida", status_asaas: depois.status });
+              continue;
+            }
+            await aplicar(ref, depois ?? { id: idCobranca, status: "DELETED", valorCentavos: x.amount_cents, referenciaExterna: x.external_reference, vencimento: null, removida: true }, "PAYMENT_DELETED");
+          }
         }
-        const r = await deps.liberarReserva(x.payment_id);
+        // 7) liberacao (a funcao do banco ainda recusa se houver outra cobranca aberta ou pagamento recebido)
+        const r = await deps.liberarReserva(x.payment_id, ate);
         if (r === "liberada") n.reservas_liberadas++;
         else if (r === "outra_cobranca_aberta" || r === "solicitacao_ja_tratada") deps.log?.({ evento: "recon_liberacao_nao_necessaria", motivo: r });
         else await revisar(x.payment_id, x.provider_payment_id, "liberacao_bloqueada", { motivo: r });

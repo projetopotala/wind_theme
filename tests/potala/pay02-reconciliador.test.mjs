@@ -35,11 +35,13 @@ test("aplicador operacional | recupera token apenas do DPAPI e limpa memoria/amb
 });
 
 const cob = (extra = {}) => ({ id: "pay_1", status: "PENDING", value: 150, externalReference: REF, dueDate: "2026-11-26", ...extra });
+// Respostas em sequencia (a ultima se repete): modela a cobranca REAL mudando entre a consulta previa e o cancelamento.
+const seq = (...rs) => { let i = 0; return () => rs[Math.min(i++, rs.length - 1)]; };
 const linha = (extra = {}) => ({ payment_id: PAG, provider_payment_id: "pay_1", external_reference: REF, status: "aguardando_pagamento", amount_cents: 15000, pix_ready: true, motivo: "conferir", ...extra });
 const expirado = (extra = {}) => ({ payment_id: PAG, request_id: "req", status: "aguardando_pagamento", provider_payment_id: "pay_1", amount_cents: 15000, external_reference: REF, ...extra });
 
 function montar({ env = ENV, rotas = {}, conferir = [], expirados = [], liberar = "liberada", desconhecidas = null, registrarErro = false, eventoResultado = "aplicado" } = {}) {
-  const fetches = []; const eventos = []; const revisoes = []; const liberadas = []; const registros = []; const logs = [];
+  const fetches = []; const atesLista = []; const atesLiberar = []; const eventos = []; const revisoes = []; const liberadas = []; const registros = []; const logs = [];
   const deps = {
     env: (n) => env[n],
     fetch: async (url, init) => {
@@ -54,17 +56,17 @@ function montar({ env = ENV, rotas = {}, conferir = [], expirados = [], liberar 
     },
     agora: () => new Date("2026-11-25T12:00:00Z"),
     listarConferir: async () => conferir.map((l) => ({ ...l })),
-    listarExpirados: async () => expirados,
+    listarExpirados: async (ate) => { atesLista.push(ate); return expirados; },
     registrarId: async (...a) => { registros.push(a); return registrarErro ? { error: true } : {}; },
     aplicarEvento: async (e) => { eventos.push(e); return { resultado: eventoResultado }; },
     abrirRevisao: async (...a) => { revisoes.push(a); },
-    liberarReserva: async (id) => { liberadas.push(id); return liberar; },
+    liberarReserva: async (id, ate) => { liberadas.push(id); atesLiberar.push(ate); return liberar; },
     desconhecidas: async (itens) => (desconhecidas ? desconhecidas(itens) : []),
     log: (l) => logs.push(l),
   };
   const handler = criarReconciliadorHandler(deps);
   const chamar = (metodo = "POST", token = SEGREDO) => handler(new Request("https://edge.example", { method: metodo, headers: token === null ? {} : { "x-reconcile-token": token } }));
-  return { chamar, fetches, eventos, revisoes, liberadas, registros, logs, tipos: () => revisoes.map((r) => r[2]), posts: () => fetches.filter((f) => f.chave === "POST /payments") };
+  return { chamar, fetches, atesLista, atesLiberar, eventos, revisoes, liberadas, registros, logs, tipos: () => revisoes.map((r) => r[2]), posts: () => fetches.filter((f) => f.chave === "POST /payments"), deletes: () => fetches.filter((f) => f.chave.startsWith("DELETE")), escritas: () => fetches.filter((f) => !f.chave.startsWith("GET ") && !f.chave.startsWith("DELETE ")) };
 }
 
 /* ---------------- Autenticacao e travas ---------------- */
@@ -190,20 +192,20 @@ test("conferir | resultado 'duplicado'/'sem_mudanca' nao conta como evento aplic
 });
 
 /* ---------------- B) Reservas expiradas ---------------- */
-test("expirada | cancela a cobranca no Asaas, aplica PAYMENT_DELETED e so depois libera o horario (nessa ordem)", async () => {
+test("expirada | consulta a cobranca real, cancela no Asaas, confirma a remocao, aplica PAYMENT_DELETED e so depois libera (nessa ordem)", async () => {
   const ordem = [];
   const m = montar({ expirados: [expirado()], rotas: {
     "DELETE /payments/pay_1": () => { ordem.push("delete"); return { deleted: true, id: "pay_1" }; },
-    "GET /payments/pay_1": () => { ordem.push("get"); return cob({ deleted: true }); } } });
+    "GET /payments/pay_1": (() => { let n = 0; return () => { ordem.push("get"); return n++ === 0 ? cob() : cob({ deleted: true }); }; })() } });
   const orig = m.eventos.push.bind(m.eventos); m.eventos.push = (e) => { ordem.push("evento"); return orig(e); };
   const origL = m.liberadas.push.bind(m.liberadas); m.liberadas.push = (x) => { ordem.push("liberar"); return origL(x); };
   const corpo = await (await m.chamar()).json();
-  assert.deepEqual(ordem, ["delete", "get", "evento", "liberar"]);
+  assert.deepEqual(ordem, ["get", "delete", "get", "evento", "liberar"]);
   assert.deepEqual([corpo.canceladas_no_asaas, corpo.reservas_liberadas, m.eventos[0].evento, m.posts().length], [1, 1, "PAYMENT_DELETED", 0]);
 });
 
-test("expirada | Asaas recusa a exclusao (pode ja ter sido paga): confere o status real, abre revisao e NUNCA libera", async () => {
-  const m = montar({ expirados: [expirado()], rotas: { "DELETE /payments/pay_1": new Response("{}", { status: 400 }), "GET /payments/pay_1": cob({ status: "RECEIVED" }) } });
+test("expirada | pagamento chega entre a consulta e o cancelamento, Asaas recusa a exclusao: confere o status real, abre revisao e NUNCA libera", async () => {
+  const m = montar({ expirados: [expirado()], rotas: { "DELETE /payments/pay_1": new Response("{}", { status: 400 }), "GET /payments/pay_1": seq(cob(), cob({ status: "RECEIVED" })) } });
   const corpo = await (await m.chamar()).json();
   assert.deepEqual(m.tipos(), ["falha_cancelamento_hold"]);
   assert.equal(m.eventos[0].evento, "PAYMENT_RECEIVED");
@@ -215,6 +217,101 @@ test("expirada | timeout na exclusao: resultado inconclusivo, revisao aberta e h
   await m.chamar();
   assert.deepEqual(m.tipos(), ["falha_cancelamento_hold"]);
   assert.deepEqual([m.liberadas.length, m.eventos.length], [0, 0]);
+});
+
+/* ---------------- B) HOM-PROD-07: protecao contra cancelamento indevido ---------------- */
+const nenhumaEscrita = (m) => assert.deepEqual([m.deletes().length, m.posts().length, m.escritas().length], [0, 0, 0]);
+
+test("protecao B | consulta previa mostra dinheiro/analise (recebido, confirmado, em analise): NAO cancela, aplica o estado real e NAO libera", async () => {
+  for (const [status, evento] of [["RECEIVED", "PAYMENT_RECEIVED"], ["CONFIRMED", "PAYMENT_CONFIRMED"], ["AWAITING_RISK_ANALYSIS", "PAYMENT_AUTHORIZED"]]) {
+    const m = montar({ expirados: [expirado()], rotas: { "GET /payments/pay_1": cob({ status }) } });
+    const corpo = await (await m.chamar()).json();
+    nenhumaEscrita(m);
+    assert.deepEqual([m.eventos.map((e) => e.evento), m.liberadas.length, m.tipos()], [[evento], 0, []], status);
+    assert.deepEqual([corpo.canceladas_no_asaas, corpo.reservas_liberadas, corpo.cancelamentos_evitados], [0, 0, 1], status);
+  }
+});
+
+test("protecao B | estorno e contestacao na consulta previa: NAO cancela, aplica o estado real e NAO libera", async () => {
+  for (const [status, evento] of [["REFUND_REQUESTED", "PAYMENT_REFUND_IN_PROGRESS"], ["REFUND_IN_PROGRESS", "PAYMENT_REFUND_IN_PROGRESS"], ["REFUNDED", "PAYMENT_REFUNDED"], ["CHARGEBACK_REQUESTED", "PAYMENT_CHARGEBACK_REQUESTED"]]) {
+    const m = montar({ expirados: [expirado()], rotas: { "GET /payments/pay_1": cob({ status }) } });
+    await m.chamar();
+    nenhumaEscrita(m);
+    assert.deepEqual([m.eventos.map((e) => e.evento), m.liberadas.length], [[evento], 0], status);
+  }
+});
+
+test("protecao B | consulta previa inconclusiva (timeout, 5xx, 404): NAO cancela, NAO libera, nenhum evento e revisao para o Owner", async () => {
+  for (const resposta of [new Error("timeout"), new Response("{}", { status: 500 }), new Response("{}", { status: 404 })]) {
+    const m = montar({ expirados: [expirado()], rotas: { "GET /payments/pay_1": resposta } });
+    const corpo = await (await m.chamar()).json();
+    nenhumaEscrita(m);
+    assert.deepEqual([m.tipos(), m.liberadas.length, m.eventos.length, corpo.cancelamentos_evitados], [["falha_cancelamento_hold"], 0, 0, 1]);
+    assert.equal(m.revisoes[0][3].etapa, "consulta_previa");
+  }
+});
+
+test("protecao B | status desconhecido do Asaas: NAO cancela, NAO libera e abre revisao", async () => {
+  const m = montar({ expirados: [expirado()], rotas: { "GET /payments/pay_1": cob({ status: "STATUS_NOVO_DO_ASAAS" }) } });
+  await m.chamar();
+  nenhumaEscrita(m);
+  assert.deepEqual([m.tipos(), m.liberadas.length, m.eventos.length], [["falha_cancelamento_hold"], 0, 0]);
+});
+
+test("protecao B | cobranca com id, valor ou referencia diferentes do banco: NAO cancela, NAO libera, revisao de divergencia", async () => {
+  for (const extra of [{ value: 1 }, { externalReference: "appointment:outra-coisa" }, { id: "pay_outra" }]) {
+    const m = montar({ expirados: [expirado()], rotas: { "GET /payments/pay_1": cob(extra) } });
+    await m.chamar();
+    nenhumaEscrita(m);
+    assert.deepEqual([m.tipos(), m.liberadas.length, m.eventos.length], [["divergencia_financeira"], 0, 0], JSON.stringify(extra));
+  }
+});
+
+test("protecao B | ja removida no Asaas: alinha o banco (PAYMENT_DELETED) sem chamar DELETE e so entao libera", async () => {
+  const m = montar({ expirados: [expirado()], rotas: { "GET /payments/pay_1": cob({ deleted: true }) } });
+  const corpo = await (await m.chamar()).json();
+  nenhumaEscrita(m);
+  assert.deepEqual([m.eventos.map((e) => e.evento), m.liberadas.length, corpo.canceladas_no_asaas], [["PAYMENT_DELETED"], 1, 0]);
+});
+
+test("protecao B | OVERDUE sem pagamento continua cancelavel (so PENDING/OVERDUE podem ser canceladas)", async () => {
+  const m = montar({ expirados: [expirado()], rotas: { "DELETE /payments/pay_1": { deleted: true, id: "pay_1" }, "GET /payments/pay_1": seq(cob({ status: "OVERDUE" }), cob({ deleted: true })) } });
+  const corpo = await (await m.chamar()).json();
+  assert.deepEqual([m.deletes().length, m.posts().length, m.escritas().length, corpo.canceladas_no_asaas, m.liberadas.length], [1, 0, 0, 1, 1]);
+});
+
+test("protecao B | DELETE aceito mas a cobranca nao aparece removida (pagamento no meio): aplica o estado real, abre revisao e NAO libera", async () => {
+  const m = montar({ expirados: [expirado()], rotas: { "DELETE /payments/pay_1": { deleted: true, id: "pay_1" }, "GET /payments/pay_1": seq(cob(), cob({ status: "RECEIVED" })) } });
+  await m.chamar();
+  assert.deepEqual([m.eventos.map((e) => e.evento), m.tipos(), m.liberadas.length], [["PAYMENT_RECEIVED"], ["falha_cancelamento_hold"], 0]);
+  assert.equal(m.revisoes[0][3].etapa, "pos_cancelamento");
+});
+
+test("protecao B | DELETE aceito e a consulta posterior falha: segue como removida (o Asaas ja confirmou a exclusao) e libera", async () => {
+  const m = montar({ expirados: [expirado()], rotas: { "DELETE /payments/pay_1": { deleted: true, id: "pay_1" }, "GET /payments/pay_1": seq(cob(), new Error("timeout")) } });
+  await m.chamar();
+  assert.deepEqual([m.deletes().length, m.eventos.map((e) => e.evento), m.liberadas.length], [1, ["PAYMENT_DELETED"], 1]);
+});
+
+test("protecao B | Asaas fora do ar (todo GET falha): nada e cancelado nem liberado e a execucao termina sem derrubar o restante", async () => {
+  const m = montar({ expirados: [expirado(), expirado({ payment_id: "66666666-6666-4666-8666-666666666666", provider_payment_id: "pay_2" })], rotas: { "GET *": new Error("indisponivel") } });
+  const resposta = await m.chamar();
+  assert.equal(resposta.status, 200);
+  nenhumaEscrita(m);
+  assert.deepEqual([m.liberadas.length, m.eventos.length, m.tipos()], [0, 0, ["falha_cancelamento_hold", "falha_cancelamento_hold"]]);
+});
+
+test("protecao B | so GET e DELETE: nunca POST/PUT/PATCH ao Asaas, mesmo no caminho feliz do cancelamento", async () => {
+  const m = montar({ expirados: [expirado()], rotas: { "DELETE /payments/pay_1": { deleted: true, id: "pay_1" }, "GET /payments/pay_1": seq(cob(), cob({ deleted: true })) } });
+  await m.chamar();
+  assert.deepEqual([m.posts().length, m.escritas().length], [0, 0]);
+});
+
+test("protecao B | carencia: a listagem e a liberacao recebem agora menos 15 minutos (a reserva so e tratada depois disso)", async () => {
+  const m = montar({ expirados: [expirado({ status: "cancelado" })] });
+  await m.chamar();
+  assert.equal(m.atesLista[0].toISOString(), "2026-11-25T11:45:00.000Z");
+  assert.equal(m.atesLiberar[0].toISOString(), "2026-11-25T11:45:00.000Z");
 });
 
 test("expirada | sem id da cobranca: nao assume que nada foi criado; revisao e horario mantido", async () => {

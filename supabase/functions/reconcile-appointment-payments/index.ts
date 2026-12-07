@@ -16,8 +16,8 @@ Deno.serve((request: Request) => {
       if (error) throw new Error("falha_lista");
       return data ?? [];
     },
-    listarExpirados: async () => {
-      const { data, error } = await admin.rpc("pay_list_expired_unpaid");
+    listarExpirados: async (ate) => {
+      const { data, error } = await admin.rpc("pay_list_expired_unpaid", ate ? { p_now: ate.toISOString() } : {});
       if (error) throw new Error("falha_lista");
       return data ?? [];
     },
@@ -30,8 +30,8 @@ Deno.serve((request: Request) => {
       return { resultado: (r.data as { resultado?: string } | null)?.resultado, error: r.error };
     },
     abrirRevisao: async (pagId, asaasId, tipo, detalhe) => { await admin.rpc("pay_log_review", { p_payment_id: pagId, p_provider_payment_id: asaasId, p_kind: tipo, p_detail: detalhe }); },
-    liberarReserva: async (id) => {
-      const { data, error } = await admin.rpc("pay_release_expired_hold", { p_payment_id: id });
+    liberarReserva: async (id, ate) => {
+      const { data, error } = await admin.rpc("pay_release_expired_hold", ate ? { p_payment_id: id, p_now: ate.toISOString() } : { p_payment_id: id });
       return error ? "erro" : String(data);
     },
     desconhecidas: async (itens) => {
