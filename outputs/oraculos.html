@@ -18,9 +18,10 @@
         <a href="atendimentos.html#explorar-atendimentos">← Voltar a Atendimentos</a>
         <p class="oraculos-kicker">Território das leituras simbólicas</p>
         <h1>Oráculos</h1>
-        <p>Cartas, jogos e outros métodos de leitura simbólica ajudam a explorar perguntas e escolhas. Conheça as abordagens reunidas pelo Instituto Potala e converse com a Recepção sobre qual faz sentido para você.</p>
+        <p>Cartas, jogos e outros métodos de diferentes tradições oferecem uma leitura simbólica e interpretativa de perguntas, escolhas e momentos de vida. Algumas pessoas chegam com uma questão; outras querem conhecer uma linguagem de reflexão.</p>
+        <p>Você pode comparar as modalidades, conhecer suas características e consultar as ofertas publicadas. Se ainda tiver dúvidas, converse com a Recepção.</p>
         <p>Uma leitura oferece interpretação e reflexão; não determina o futuro nem substitui acompanhamento médico ou psicológico.</p>
-        <nav class="oraculos-entradas" aria-label="Explorar Oráculos"><a href="#oraculos-comparar-titulo">Comparar modalidades</a><a href="#oraculos-fichas">Percorrer as leituras</a><a href="#oraculos-duvidas">Tirar dúvidas</a><a href="recepcao.html#fale-conosco">Falar com a Recepção</a></nav>
+        <nav class="oraculos-entradas" aria-label="Explorar Oráculos"><a href="#oraculos-fichas">Conhecer as leituras</a><a href="#oraculos-comparar-titulo">Comparar modalidades</a><a href="#oraculos-duvidas">Tirar dúvidas</a><a href="recepcao.html#fale-conosco">Falar com a Recepção</a></nav>
       </div>
     </header>
     <div class="oraculos-conteudo">
@@ -30,6 +31,8 @@
           <dt><a href="#baralho-cigano">Baralho Cigano</a></dt><dd>Cartas com cenas e objetos do cotidiano. É um ponto de partida para refletir sobre escolhas e situações concretas.</dd>
           <dt><a href="#taro-de-marselha">Tarô de Marselha</a></dt><dd>Cartas organizadas em Arcanos Maiores e Menores, com figuras e símbolos próprios dessa tradição.</dd>
           <dt><a href="#buzios">Búzios</a></dt><dd>Leitura de conchas ligada a tradições religiosas africanas e afro-diaspóricas. A condução depende da tradição de quem atende.</dd>
+          <dt><a href="#runas-nordicas">Runas Nórdicas</a></dt><dd>Sinais de uma tradição distinta dos baralhos, apresentados na ficha da modalidade.</dd>
+          <dt><a href="#i-ching">I-Ching</a></dt><dd>O Livro das Mutações oferece outra linguagem simbólica para refletir sobre mudanças.</dd>
           <dt><a href="#leitura-oracular-contextual">Leitura Oracular Contextual</a></dt><dd>A consulta pode combinar instrumentos como búzios, runas, dados e cristais.</dd>
         </dl>
         <p>Cada ficha apresenta uma prática. O botão de solicitação só aparece quando houver oferta publicada de nome correspondente; caso contrário, <a href="recepcao.html#fale-conosco">pergunte à Recepção</a>.</p>
@@ -39,8 +42,10 @@
         <details><summary>O que é uma leitura oracular?</summary><p>É uma prática de interpretação simbólica. Ela pode apoiar uma conversa sobre perguntas e escolhas, sem oferecer certezas sobre acontecimentos futuros.</p></details>
         <details><summary>Qual a diferença entre Tarô e Baralho Cigano?</summary><p>São conjuntos de cartas com imagens e linguagens próprias. Compare as fichas e converse com a Recepção para entender qual abordagem está disponível.</p></details>
         <details><summary>Preciso preparar alguma pergunta?</summary><p>Você pode chegar com uma questão ou começar pela vontade de compreender um momento. O profissional poderá orientar a conversa conforme a abordagem utilizada.</p></details>
+        <details><summary>Nunca fiz uma leitura. Por onde começo?</summary><p>Comece pelas comparações e fichas. Se preferir conversar antes de escolher, a Recepção pode explicar os próximos passos.</p></details>
         <details><summary>Como escolho uma modalidade?</summary><p>Leia as características das fichas e consulte a disponibilidade oficial. A Recepção pode ajudar a esclarecer diferenças sem indicar um resultado esperado.</p></details>
         <details><summary>Existe atendimento online?</summary><p>Depende da oferta publicada e do profissional elegível. Consulte a modalidade no fluxo de atendimento antes de solicitar.</p></details>
+        <details><summary>Como posso solicitar uma leitura?</summary><p>Quando houver oferta publicada de nome correspondente, a ficha apresenta o caminho para solicitar pelo Meu Potala. O horário é conferido nesse fluxo; sem oferta publicada, consulte a Recepção.</p></details>
         <details><summary>Uma leitura substitui acompanhamento médico ou psicológico?</summary><p>Não. Leituras simbólicas não oferecem diagnóstico nem substituem acompanhamento de saúde.</p></details>
       </section>
       <aside class="oraculos-leitura-relacionada" aria-labelledby="oraculos-leitura-titulo">
@@ -50,6 +55,13 @@
       <div class="oraculos-busca" data-oraculo-busca hidden>
         <label for="oraculos-termo">Buscar no catálogo de oráculos</label>
         <input id="oraculos-termo" type="search" placeholder="Nome, tradição ou instrumento">
+        <label for="oraculos-grupo">Tipo de leitura</label>
+        <select id="oraculos-grupo" data-oraculo-filtro-grupo>
+          <option value="">Todas as leituras</option>
+          <option value="grupo-1">Baralhos e oráculos de cartas</option>
+          <option value="grupo-2">Tarôs</option>
+          <option value="grupo-3">Leituras, jogos e outros métodos</option>
+        </select>
         <p role="status" data-oraculo-status></p>
       </div>
       <section id="oraculos-fichas" data-oraculo-grupo aria-labelledby="grupo-1">
@@ -147,6 +159,7 @@
       <p class="oraculos-retorno"><a href="atendimentos.html#catalogo">Ver atendimentos disponíveis</a> · <a href="recepcao.html#fale-conosco">Falar com a Recepção</a></p>
     </div>
   </main>
+  <script type="module" src="/js/shared/portal-menu-boot.js"></script>
   <script type="module" src="/js/assistente/assistente-boot.js"></script>
 </body>
 </html>
