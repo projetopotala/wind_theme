@@ -73,7 +73,7 @@ function atualizar() {
     : consulta.trim() ? [...(fichaOracular ? [{ label: `Conhecer ${fichaOracular.nome}`, href: fichaOracular.href }] : []), ...caminhosDaConsulta(consulta), ...filterSectionResources(SECTION_RESOURCES.atendimentos.resources, consulta)]
       .filter((caminho, indice, caminhos) => caminhos.findIndex((outro) => outro.href === caminho.href) === indice).slice(0, 4)
     : [];
-  if (orientacaoSemTermo && !relacionados.length) relacionados.push({ label: "Conversar com a Recepção", href: "recepcao.html#fale-conosco" });
+  if (orientacaoSemTermo && !caminhosDaConsulta(consulta).length) relacionados.splice(0, relacionados.length, { label: "Conversar com a Recepção", href: "recepcao.html#fale-conosco" });
   orientacao.replaceChildren(...relacionados.map(({ label, href }) => {
     const item = document.createElement("li");
     const link = document.createElement("a");

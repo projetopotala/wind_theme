@@ -2,6 +2,7 @@ import { escaparHtml } from "../conta/html.js";
 import { filterSectionResources, SECTION_RESOURCES, SUPPLEMENTAL_SECTION_RESOURCES } from "../home/section-resources.js";
 import { sectionIcon } from "../home/section-icons.js";
 import { safeLinkHref } from "../shared/markdown.js";
+import { caminhosDaConsulta, termosDoElenco } from "../atendimentos/consulta-elenco.js";
 
 const renderResource = (item) => `
   <a class="resource-hero__item" href="${safeLinkHref(item.href)}" data-resource-hero-item
@@ -83,7 +84,9 @@ export function mountResourceHero(root) {
   const status = root.querySelector("[data-resource-hero-status]");
 
   const update = (query = "") => {
-    const filtered = query.trim() ? filterSectionResources(config.resources, query) : config.resources.slice(0, 6);
+    const consultaVaga = root.dataset.resourceHero === "atendimentos" && query.trim() && !termosDoElenco(query).length && !caminhosDaConsulta(query).length;
+    const filtered = consultaVaga ? [{ label: "Conversar com a Recepção", description: "Peça orientação para encontrar um caminho.", icon: "chat", href: "recepcao.html#fale-conosco" }]
+      : query.trim() ? filterSectionResources(config.resources, query) : config.resources.slice(0, 6);
     if (root.dataset.resourceHero === "atendimentos" && query.trim() && !filtered.length) {
       filtered.push({ label: "Ver resultados no elenco", description: "Consulte técnicas e caminhos relacionados abaixo.", icon: "search", href: "#explorar-atendimentos" });
     }
