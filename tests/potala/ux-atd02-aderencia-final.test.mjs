@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { buscarInstituto } from "../../outputs/js/ux02-institutional-search.js";
 import { filterSectionResources, SECTION_RESOURCES } from "../../outputs/js/home/section-resources.js";
-import { correspondeAoElenco, termosDoElenco } from "../../outputs/js/atendimentos/consulta-elenco.js";
+import { correspondeAoElenco, recusaConsulta, termosDoElenco } from "../../outputs/js/atendimentos/consulta-elenco.js";
 
 const raiz = new URL("../../outputs/", import.meta.url);
 const ler = (caminho) => readFileSync(new URL(caminho, raiz), "utf8");
@@ -39,6 +39,17 @@ test("a Praça oferece descoberta publicada antes da busca", () => {
   assert.ok(descoberta > 0 && descoberta < html.indexOf('data-care-directory-search'));
   assert.match(html.slice(descoberta, html.indexOf('data-care-directory-search')), /artigo\.html\?post=oraculo-de-hoje/);
   assert.match(html.slice(descoberta, html.indexOf('data-care-directory-search')), /escritor\.html\?nome=nucleo-de-oraculos/);
+});
+
+test("intenção vaga não vira recomendação e negação não oferece a prática recusada", () => {
+  assert.deepEqual(termosDoElenco("Quero conhecer"), []);
+  assert.match(diretorio, /Digite o nome de uma prática ou percorra o elenco completo/);
+  for (const consulta of ["Não quero massagem", "Não procuro psicoterapia", "Quero evitar massagem"]) {
+    assert.equal(recusaConsulta(consulta), true);
+  }
+  assert.equal(recusaConsulta("Não sei qual técnica escolher"), false);
+  assert.match(diretorio, /item\.hidden = recusando/);
+  assert.match(diretorio, /Conversar com a Recepção/);
 });
 
 test("a Praça reutiliza a busca institucional para conteúdos de outras áreas", () => {

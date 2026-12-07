@@ -3,7 +3,7 @@ import "./feedback.js";
 import { SECTION_RESOURCES, filterSectionResources, normalizeResourceQuery } from "../home/section-resources.js";
 import { buscarInstituto } from "../ux02-institutional-search.js";
 import { pontuarBloco } from "../home/home-busca.js";
-import { correspondeAoElenco, termosDoElenco } from "./consulta-elenco.js";
+import { correspondeAoElenco, recusaConsulta, termosDoElenco } from "./consulta-elenco.js";
 
 const diretorio = document.querySelector("[data-care-directory]");
 const busca = diretorio.querySelector("[data-care-directory-search]");
@@ -37,6 +37,7 @@ const modoInicial = endereco.get("modalidade");
 function atualizar() {
   const consulta = campo.value;
   const termos = termosDoElenco(consulta);
+  const recusando = recusaConsulta(consulta);
   const categoriaEscolhida = categoria.value;
   const filtrandoOfertas = Boolean(modo.value || profissional.value);
   const ofertasDaCategoria = categoriaEscolhida ? ofertas.filter((oferta) => {
@@ -44,13 +45,13 @@ function atualizar() {
     const nome = normalizeResourceQuery(oferta.service);
     return secao?.itens.some(({ texto }) => texto === nome);
   }) : ofertas;
-  const encontradas = filtrarOfertas(ofertasDaCategoria, termos.join(" "), modo.value, profissional.value);
+  const encontradas = recusando ? [] : filtrarOfertas(ofertasDaCategoria, termos.join(" "), modo.value, profissional.value);
   const nomesDasOfertas = new Set(encontradas.map((oferta) => normalizeResourceQuery(oferta.service)));
   let total = 0;
   for (const { id, secao, lista, itens } of secoes) {
     let visiveis = 0;
     for (const { item, texto } of itens) {
-      item.hidden = Boolean(categoriaEscolhida && id !== categoriaEscolhida)
+      item.hidden = recusando || Boolean(categoriaEscolhida && id !== categoriaEscolhida)
         || !correspondeAoElenco(texto, termos)
         || (filtrandoOfertas && !nomesDasOfertas.has(texto));
       if (!item.hidden) visiveis += 1;
@@ -59,8 +60,9 @@ function atualizar() {
     lista.hidden = visiveis === 0;
     total += visiveis;
   }
-  alfabeto.hidden = Boolean(termos.length || filtrandoOfertas || (categoriaEscolhida && categoriaEscolhida !== "tecnicas"));
-  const relacionados = termos.length ? filterSectionResources(SECTION_RESOURCES.atendimentos.resources, termos.join(" ")) : [];
+  alfabeto.hidden = Boolean(recusando || termos.length || filtrandoOfertas || (categoriaEscolhida && categoriaEscolhida !== "tecnicas"));
+  const relacionados = recusando ? [{ label: "Conversar com a Recepção", href: "recepcao.html#fale-conosco" }]
+    : termos.length ? filterSectionResources(SECTION_RESOURCES.atendimentos.resources, termos.join(" ")) : [];
   orientacao.replaceChildren(...relacionados.map(({ label, href }) => {
     const item = document.createElement("li");
     const link = document.createElement("a");
@@ -70,12 +72,14 @@ function atualizar() {
     return item;
   }));
   const destinosExistentes = new Set(relacionados.map(({ href }) => href.split(/[?#]/, 1)[0]));
-  const outrasAreas = termos.length
+  const outrasAreas = termos.length && !recusando
     ? buscarInstituto(termos.join(" "), indiceInstitucional, 8).filter((documento) => AREAS_RELACIONADAS.has(documento.id)
       && pontuarBloco(documento, termos, indiceInstitucional) >= 3
       && !destinosExistentes.has(documento.href.split(/[?#]/, 1)[0])).slice(0, 3)
     : [];
-  status.textContent = !termos.length && !categoriaEscolhida && !filtrandoOfertas ? ""
+  status.textContent = recusando ? "A busca não interpreta preferências de exclusão. Converse com a Recepção para encontrar um caminho adequado."
+    : !termos.length && consulta.trim() ? "Digite o nome de uma prática ou percorra o elenco completo."
+    : !termos.length && !categoriaEscolhida && !filtrandoOfertas ? ""
     : total === 0 ? outrasAreas.length || relacionados.length
       ? "Nenhuma prática correspondente no elenco. Explore os caminhos relacionados ou consulte a Recepção."
       : "Nenhuma prática correspondente no elenco. Você pode consultar a Recepção."

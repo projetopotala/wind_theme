@@ -7,6 +7,10 @@ export function termosDoElenco(consulta) {
   return termosDaBusca(consulta).filter((termo) => !INTENCAO.has(termo));
 }
 
+export function recusaConsulta(consulta) {
+  return /\bnao\s+(?:quero|procuro|busco|gostaria|desejo)\b|\bquero\s+evitar\b/.test(normalizeResourceQuery(consulta));
+}
+
 export function correspondeAoElenco(nome, termos) {
   const texto = normalizeResourceQuery(nome);
   return termos.every((termo) => texto.includes(termo));
