@@ -1,6 +1,9 @@
 import { buscarOfertasPublicas, encontrarOfertasExatas, filtrarOfertas, renderizarOfertas } from "./catalogo-publico.js";
 import "./feedback.js";
 import { SECTION_RESOURCES, filterSectionResources, normalizeResourceQuery } from "../home/section-resources.js";
+import { buscarInstituto } from "../ux02-institutional-search.js";
+import { pontuarBloco } from "../home/home-busca.js";
+import { correspondeAoElenco, recusaConsulta, termosDoElenco } from "./consulta-elenco.js";
 
 const diretorio = document.querySelector("[data-care-directory]");
 const busca = diretorio.querySelector("[data-care-directory-search]");
@@ -11,7 +14,9 @@ const profissional = busca.querySelector("[data-care-professional]");
 const limpar = busca.querySelector("[data-care-reset]");
 const catalogo = document.querySelector("[data-care-catalog]");
 const orientacao = busca.querySelector("[data-care-directory-links]");
+const relacionadosRaiz = busca.querySelector("[data-care-related]");
 const alfabeto = diretorio.querySelector(".care-alfabeto");
+const AREAS_RELACIONADAS = new Set(["profissionais", "cursos", "atividades", "programacao", "blog"]);
 const endereco = new URLSearchParams(window.location.search);
 const status = busca.querySelector("[data-care-directory-status]");
 const secoes = Array.from(diretorio.querySelectorAll(".care-diretorio-grade section"), (secao) => ({
@@ -25,12 +30,14 @@ const secoes = Array.from(diretorio.querySelectorAll(".care-diretorio-grade sect
 }));
 let ofertas = [];
 let estado = "carregando";
+let indiceInstitucional = {};
 campo.value = endereco.get("busca") || "";
 const modoInicial = endereco.get("modalidade");
 
 function atualizar() {
   const consulta = campo.value;
-  const termos = normalizeResourceQuery(consulta).match(/[\p{L}\p{N}]+/gu) || [];
+  const termos = termosDoElenco(consulta);
+  const recusando = recusaConsulta(consulta);
   const categoriaEscolhida = categoria.value;
   const filtrandoOfertas = Boolean(modo.value || profissional.value);
   const ofertasDaCategoria = categoriaEscolhida ? ofertas.filter((oferta) => {
@@ -38,14 +45,14 @@ function atualizar() {
     const nome = normalizeResourceQuery(oferta.service);
     return secao?.itens.some(({ texto }) => texto === nome);
   }) : ofertas;
-  const encontradas = filtrarOfertas(ofertasDaCategoria, consulta, modo.value, profissional.value);
+  const encontradas = recusando ? [] : filtrarOfertas(ofertasDaCategoria, termos.join(" "), modo.value, profissional.value);
   const nomesDasOfertas = new Set(encontradas.map((oferta) => normalizeResourceQuery(oferta.service)));
   let total = 0;
   for (const { id, secao, lista, itens } of secoes) {
     let visiveis = 0;
     for (const { item, texto } of itens) {
-      item.hidden = Boolean(categoriaEscolhida && id !== categoriaEscolhida)
-        || !termos.every((termo) => texto.includes(termo))
+      item.hidden = recusando || Boolean(categoriaEscolhida && id !== categoriaEscolhida)
+        || !correspondeAoElenco(texto, termos)
         || (filtrandoOfertas && !nomesDasOfertas.has(texto));
       if (!item.hidden) visiveis += 1;
     }
@@ -53,16 +60,36 @@ function atualizar() {
     lista.hidden = visiveis === 0;
     total += visiveis;
   }
-  alfabeto.hidden = Boolean(termos.length || filtrandoOfertas || (categoriaEscolhida && categoriaEscolhida !== "tecnicas"));
-  status.textContent = !termos.length && !categoriaEscolhida && !filtrandoOfertas ? ""
-    : total === 0 ? "Nenhuma prática correspondente no elenco. Você pode consultar a Recepção."
-    : total + (total === 1 ? " prática no elenco." : " práticas no elenco.");
-  const relacionados = consulta.trim() ? filterSectionResources(SECTION_RESOURCES.atendimentos.resources, consulta) : [];
+  alfabeto.hidden = Boolean(recusando || termos.length || filtrandoOfertas || (categoriaEscolhida && categoriaEscolhida !== "tecnicas"));
+  const relacionados = recusando ? [{ label: "Conversar com a Recepção", href: "recepcao.html#fale-conosco" }]
+    : termos.length ? filterSectionResources(SECTION_RESOURCES.atendimentos.resources, termos.join(" ")) : [];
   orientacao.replaceChildren(...relacionados.map(({ label, href }) => {
     const item = document.createElement("li");
     const link = document.createElement("a");
     link.href = href;
     link.textContent = label;
+    item.append(link);
+    return item;
+  }));
+  const destinosExistentes = new Set(relacionados.map(({ href }) => href.split(/[?#]/, 1)[0]));
+  const outrasAreas = termos.length && !recusando
+    ? buscarInstituto(termos.join(" "), indiceInstitucional, 8).filter((documento) => AREAS_RELACIONADAS.has(documento.id)
+      && pontuarBloco(documento, termos, indiceInstitucional) >= 3
+      && !destinosExistentes.has(documento.href.split(/[?#]/, 1)[0])).slice(0, 3)
+    : [];
+  status.textContent = recusando ? "A busca não interpreta preferências de exclusão. Converse com a Recepção para encontrar um caminho adequado."
+    : !termos.length && consulta.trim() ? "Digite o nome de uma prática ou percorra o elenco completo."
+    : !termos.length && !categoriaEscolhida && !filtrandoOfertas ? ""
+    : total === 0 ? outrasAreas.length || relacionados.length
+      ? "Nenhuma prática correspondente no elenco. Explore os caminhos relacionados ou consulte a Recepção."
+      : "Nenhuma prática correspondente no elenco. Você pode consultar a Recepção."
+    : total + (total === 1 ? " prática no elenco." : " práticas no elenco.");
+  relacionadosRaiz.hidden = outrasAreas.length === 0;
+  relacionadosRaiz.querySelector("ul").replaceChildren(...outrasAreas.map(({ title, href }) => {
+    const item = document.createElement("li");
+    const link = document.createElement("a");
+    link.href = href;
+    link.textContent = title;
     item.append(link);
     return item;
   }));
@@ -80,6 +107,11 @@ limpar.addEventListener("click", () => {
   campo.focus();
 });
 atualizar();
+
+fetch(new URL("../home/busca-indice.json", import.meta.url))
+  .then((resposta) => resposta.ok ? resposta.json() : {})
+  .then((indice) => { indiceInstitucional = indice; atualizar(); })
+  .catch(() => { /* O elenco e os caminhos da Recepção continuam disponíveis. */ });
 
 try {
   ofertas = await buscarOfertasPublicas();
