@@ -415,14 +415,17 @@ test("webhook | pagamento sem cobranca correspondente e registrado para reconcil
   assert.equal(await permite(ids.A.req), false);
 }));
 
-test("reserva expirada | pagamento que chega depois do prazo ou apos cancelamento e 'pagamento_tardio' e nao libera", () => tx(async () => {
+test("reserva expirada | processado depois do prazo com o horario ainda do proprio pedido e elegivel (HOM-PROD-07); apos cancelamento segue 'pagamento_tardio'", () => tx(async () => {
   const ids = await semear();
   const p = await pagoAte("A", ids, ["PAYMENT_CREATED"]);
   await db.query("update public.appointment_payments set hold_expires_at = now() - interval '1 minute' where id=$1", [p.id]);
   assert.deepEqual((await svc("select payment_id from public.pay_list_expired_holds()")).rows.map((x) => x.payment_id), [p.id]);
   await evento(p, "PAYMENT_RECEIVED");
-  assert.deepEqual([(await estado(p.id)).status, (await estado(p.id)).reservation_outcome], ["recebido", "pagamento_tardio"]);
-  assert.equal(await permite(ids.A.req), false);
+  // HOM-PROD-07: antes a regra usava now() (horario de PROCESSAMENTO) e punia o cliente por atraso do provedor.
+  // Agora o horario segue reservado ao proprio pedido, entao o recebimento e honrado, com base de auditoria.
+  const e = (await db.query("select status, reservation_outcome, eligibility_basis from public.appointment_payments where id=$1", [p.id])).rows[0];
+  assert.deepEqual([e.status, e.reservation_outcome, e.eligibility_basis], ["recebido", "elegivel", "apos_prazo_reserva_mantida"]);
+  assert.equal(await permite(ids.A.req), true);
   assert.equal((await svc("select * from public.pay_list_expired_holds()")).rows.length, 0, "pago nao aparece como reserva sem pagamento");
   // horario liberado/cancelado antes do pagamento
   const q = await pagoAte("B", ids, ["PAYMENT_CREATED"]);
