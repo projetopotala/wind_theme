@@ -31,6 +31,9 @@ const passo = (id, nome, estado, texto) => ({ id, nome, estado, texto });
 
 const ETAPAS_DE_PAGAMENTO = new Set(["pagamento_indisponivel", "pagamento_disponivel", "criando_pagamento", "aguardando_pagamento", "pagamento_em_processamento", "pagamento_identificado", "pago_aguardando_confirmacao", "pagamento_em_conferencia", "pagamento_vencido", "pagamento_cancelado", "pagamento_estornado", "pagamento_em_contestacao"]);
 
+/* HOM-PROD-08: o chamador (a tela) traduz o estado do servidor com estadoDeLiberacao(); aqui so se aceita o formato conhecido. */
+const liberacaoResolvida = (v) => (v && typeof v === "object" && typeof v.id === "string" && typeof v.texto === "string" && typeof v.rotulo === "string" ? v : null);
+
 /* Preço é informativo. A obrigação vem do estado oficial do pedido ou da decisão da sala. */
 function pagamentoAplicavel({ pedido, pagamento }) {
   if (pedido.salaCliente === "payment_required") return true;
@@ -44,7 +47,7 @@ function pagamentoAplicavel({ pedido, pagamento }) {
  * Jornada de um pedido de atendimento.
  * @returns {{ passos: object[], resumo: string, proximaAcao: string, acessoLiberado: boolean } | null}
  */
-export function jornadaDeAtendimento({ pedido, pagamento = null } = {}) {
+export function jornadaDeAtendimento({ pedido, pagamento = null, liberacao: liberacaoDoServidor = null } = {}) {
   if (!pedido || typeof pedido !== "object" || !pedido.status) return null;
   const status = pedido.status;
   const cancelado = status === "cancelada";
@@ -93,14 +96,23 @@ export function jornadaDeAtendimento({ pedido, pagamento = null } = {}) {
   else if (horarioConfirmado && !cobra) liberacao = passo("liberacao", "Liberação", "pendente", "Consulta confirmada na Agenda. A disponibilidade da sala depende da decisão do servidor.");
   else liberacao = passo("liberacao", "Liberação", "bloqueado", cobra ? "Acontece depois do horário confirmado e do pagamento." : "Acontece depois da confirmação do horário.");
 
+  /* HOM-PROD-08: estado da liberacao automatica devolvido pelo servidor (so antes do horario confirmado). Desconhecido => nada muda.
+     Pagamento AGENDADO no banco continua 'aguardando': o navegador nunca decide que o valor foi recebido. */
+  const lib = cancelado || encerradoSemHorario || horarioConfirmado ? null : liberacaoResolvida(liberacaoDoServidor);
+  if (lib) {
+    if (lib.id === "pagamento_recebido" || lib.id === "processando_confirmacao") pagamentoPasso = passo("pagamento", "Pagamento", "feito", "Pagamento recebido.");
+    if (lib.id === "processando_confirmacao") horario = passo("horario", "Horário", "atual", lib.texto);
+    if (lib.id === "pagamento_em_revisao" || lib.id === "cobranca_expirada") pagamentoPasso = passo("pagamento", "Pagamento", "falhou", lib.texto);
+    if (lib.id === "aguardando_pagamento" && !pagamentoPasso) pagamentoPasso = passo("pagamento", "Pagamento", "atual", lib.texto);
+  }
   const passos = [solicitacao, horario, ...(pagamentoPasso ? [pagamentoPasso] : []), liberacao];
   const atual = passos.find((p) => p.estado === "atual" || p.estado === "falhou") ?? passos.find((p) => p.estado === "pendente");
-  const resumo = cancelado ? "Pedido cancelado."
+  const resumo = lib && lib.id !== "pagamento_recebido" ? lib.texto : cancelado ? "Pedido cancelado."
     : encerradoSemHorario ? "Pedido encerrado."
       : acessoLiberado ? "Tudo certo: atendimento liberado."
         : horarioConfirmado && !cobra ? "Horário confirmado. Os detalhes estão na sua Agenda."
           : atual ? atual.texto : "";
-  return { passos, resumo, proximaAcao: atual?.id ?? "", acessoLiberado };
+  return { passos, resumo, proximaAcao: atual?.id ?? "", acessoLiberado, ...(lib ? { liberacao: lib.id, rotuloLiberacao: lib.rotulo, aviso: lib.detalhe } : {}) };
 }
 
 /* Adaptador para cursos (testado, ainda não ligado a nenhuma tela). Estados do contrato de matrícula. */
@@ -114,12 +126,14 @@ export function jornadaDeCurso({ pedido, pagamento = null, pagamentoVisivel = fa
   let pag = null;
   if (cobra) {
     if (s === "pagamento_confirmado" || matriculado) pag = passo("pagamento", "Pagamento", "feito", "Pagamento confirmado.");
+    else if (pagamento?.status === "recebido") pag = passo("pagamento", "Pagamento", "feito", "Pagamento recebido. Processando a matrícula.");
     else if (s === "aguardando_pagamento") pag = passo("pagamento", "Pagamento", "atual", "Aguardando o pagamento.");
     else pag = passo("pagamento", "Pagamento", "pendente", "Aguardando a equipe.");
   }
   let liberacao;
   if (recusado) liberacao = passo("liberacao", "Liberação", "nao_se_aplica", s === "recusada" ? "Pedido não aceito." : "Pedido cancelado.");
   else if (matriculado) liberacao = passo("liberacao", "Liberação", "feito", "Matrícula confirmada.");
+  else if (pagamento?.status === "recebido") liberacao = passo("liberacao", "Liberação", "atual", "Processando a matrícula.");
   else liberacao = passo("liberacao", "Liberação", "bloqueado", "Acontece depois da confirmação da matrícula.");
   const passos = [solicitacao, ...(pag ? [pag] : []), liberacao];
   const atual = passos.find((p) => p.estado === "atual") ?? passos.find((p) => p.estado === "pendente");
@@ -136,6 +150,8 @@ export function renderizarJornada(jornada) {
     </li>`).join("");
   return `<div class="mp-jornada" role="group" aria-label="Andamento do pedido">
     <ol class="mp-jornada-passos">${itens}</ol>
+    ${jornada.rotuloLiberacao ? `<p class="mp-jornada-situacao" data-liberacao="${escapar(jornada.liberacao)}"><strong>${escapar(jornada.rotuloLiberacao)}</strong></p>` : ""}
     ${jornada.resumo ? `<p class="mp-jornada-resumo">${escapar(jornada.resumo)}</p>` : ""}
+    ${jornada.aviso ? `<p class="mp-jornada-aviso mp-nota">${escapar(jornada.aviso)}</p>` : ""}
   </div>`;
 }

@@ -179,6 +179,12 @@ export async function montarMeuPotala({ documento = document, janela = window } 
           resultado.contextosSalaCliente = [];
           resultado.falhas.push("contextosSalaCliente");
         }
+        /* HOM-PROD-08: leitura complementar. Falha aqui nao e falha de dados: a tela so fica sem o detalhe da liberacao. */
+        try {
+          resultado.estadosLiberacao = await sessao.estadosLiberacao(resultado.atendimentos);
+        } catch {
+          resultado.estadosLiberacao = [];
+        }
         if (!leituraAindaPertenceASessao(requisicao, pedido, sessao.obter())) return null;
         dados = resultado;
         dono = usuarioId;
@@ -313,7 +319,7 @@ export async function montarMeuPotala({ documento = document, janela = window } 
     const opcoesPix = Object.fromEntries((dados.opcoesPagamentoPix || []).filter((item) => item?.request_id).map((item) => [item.request_id, item]));
     const pedidosOperacionais = Object.values(opcoesPix).filter((item) => item.mode === "normal" && item.charge_allowed === true).map((item) => item.request_id);
     const temPagamentoPiloto = (dados.pagamentosPix || []).length > 0;
-    const contexto = { ...dados, atendimentos: comVinculo(dados.atendimentos, dados.contextoPedidos).map((item) => ({ ...item, salaCliente: dados.contextosSalaCliente?.find((sala) => sala.request_id === item.id)?.state ?? "unavailable" })), estado: atual, agora: new Date(), parametros: new URLSearchParams(janela.location.search), atendimentoDisponivel: APPOINTMENT_REQUESTS_ENABLED,
+    const contexto = { ...dados, atendimentos: comVinculo(dados.atendimentos, dados.contextoPedidos).map((item) => ({ ...item, salaCliente: dados.contextosSalaCliente?.find((sala) => sala.request_id === item.id)?.state ?? "unavailable", liberacao: dados.estadosLiberacao?.find((estadoLiberacao) => estadoLiberacao.request_id === item.id)?.state ?? null })), estado: atual, agora: new Date(), parametros: new URLSearchParams(janela.location.search), atendimentoDisponivel: APPOINTMENT_REQUESTS_ENABLED,
       pagamentosPix: PAGAMENTOS_PIX_ATIVO ? { ativo: true, porPedido: pagamentosPorPedido(dados.pagamentosPix), resultados: resultadosPix }
         : (pedidosPiloto.length || pedidosOperacionais.length || temPagamentoPiloto || Object.keys(opcoesPix).length) ? { ativo: false, pedidosAutorizados: [...pedidosPiloto, ...pedidosOperacionais], opcoes: opcoesPix, porPedido: pagamentosPorPedido(dados.pagamentosPix), resultados: resultadosPix }
           : PAGAMENTOS_PIX_INFORMATIVO ? { ativo: false, informativo: true, leituraFalhou: dados.falhas.includes("pagamentosPix"), porPedido: pagamentosPorPedido(dados.pagamentosPix) } : null };

@@ -311,6 +311,10 @@ export function criarSessao({ autenticacao, dados = null, agora = () => new Date
       exigirConta();
       return aposUsarDados(await dados.contextoPedidos());
     },
+    async estadosLiberacao(pedidos) {
+      exigirConta();
+      return aposUsarDados(await dados.estadosLiberacao(pedidos));
+    },
     async contextosSalaCliente(pedidos) {
       exigirConta();
       return aposUsarDados(await dados.contextosSalaCliente(pedidos));

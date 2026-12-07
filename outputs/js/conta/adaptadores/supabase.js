@@ -592,6 +592,16 @@ export function criarDadosSupabase({ client } = {}) {
       }
       return Array.isArray(data) ? data : [];
     },
+    /* HOM-PROD-08: situacao da liberacao automatica (leitura; nao grava nada). So pedidos desta conta ainda sem horario confirmado.
+       Banco sem a migration, erro ou resposta fora do contrato: ignora o item e a tela segue exatamente como antes. */
+    async estadosLiberacao(pedidos) {
+      const alvo = (Array.isArray(pedidos) ? pedidos : []).filter((pedido) => ["recebida", "em_contato"].includes(pedido?.status) && UUID_DO_RECIBO.test(String(pedido.id || "")));
+      const lidos = await Promise.all(alvo.map(async (pedido) => {
+        const { data, error } = await client.rpc("my_appointment_release_state", { p_request_id: pedido.id });
+        return error || typeof data?.state !== "string" ? null : { request_id: pedido.id, state: data.state };
+      }));
+      return lidos.filter(Boolean);
+    },
     async contextosSalaCliente(pedidos) {
       const confirmados = (Array.isArray(pedidos) ? pedidos : []).filter((pedido) =>
         pedido?.status === "encerrada" && pedido?.reservaId && pedido?.modalidade === "online" && UUID_DO_RECIBO.test(String(pedido.id || "")));

@@ -7,6 +7,9 @@ import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 /* Confirmacao de atendimento para conta cujo cadastro vinculado nao tem o papel client (defeito de 16/11: aluno de Cursos). Migrations reais. */
 const DIR = new URL("../../supabase/migrations/", import.meta.url);
 const CORRECAO = "202611160011_confirmacao_papel_client.sql";
+// A HOM-PROD-08 redefine o wrapper da confirmacao PARTINDO da versao ja corrigida (e acrescenta o ator de sistema). Para reproduzir o
+// defeito original, o cenario "sem a correcao" tambem nao aplica essa migration posterior, senao a correcao voltaria por outro caminho.
+const REDEFINE_CONFIRMACAO_DEPOIS = "202612070004_hom_prod08_liberacao_automatica.sql";
 const ROLLBACK = readFileSync(new URL("../../supabase/rollbacks/202611160011_rollback_confirmacao_papel_client.sql", import.meta.url), "utf8");
 const U = { owner: "00000000-0000-0000-0000-0000000000a1", prof: "00000000-0000-0000-0000-0000000000b1", cliente: "00000000-0000-0000-0000-0000000000c1", outro: "00000000-0000-0000-0000-0000000000c2" };
 const DIA = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
@@ -26,7 +29,7 @@ async function montar({ comCorrecao = true } = {}) {
     create function auth.role() returns text language sql stable as $$ select 'authenticated' $$;
   `);
   for (const a of readdirSync(DIR).sort()) {
-    if (a === CORRECAO && !comCorrecao) continue;
+    if (!comCorrecao && (a === CORRECAO || a === REDEFINE_CONFIRMACAO_DEPOIS)) continue;
     await db.exec(readFileSync(new URL(a, DIR), "utf8"));
   }
   await db.exec("grant usage on schema public, auth to anon, authenticated; grant execute on function auth.uid() to anon, authenticated");

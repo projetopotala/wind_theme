@@ -14,20 +14,44 @@ export type ClienteRpc = {
 export type DepsSupabase = Pick<ReconciliadorDeps,
   | "listarConferir" | "listarExpirados" | "registrarId" | "aplicarEvento" | "abrirRevisao" | "liberarReserva" | "desconhecidas"
   | "execucaoId" | "adquirirLease" | "encerrarLease" | "registrarTentativa" | "varrerReservasSemCobranca"
-  | "listarCursosConferir" | "registrarCursoId" | "aplicarCursoEvento" | "anotarCurso">;
+  | "listarCursosConferir" | "registrarCursoId" | "aplicarCursoEvento" | "anotarCurso"
+  | "listarAutoConfirmar" | "autoConfirmar" | "listarMatriculasPendentes" | "retentarMatricula">;
 
 const codigo = (erro: unknown): string => (erro as { code?: string } | null)?.code ?? "";
+
+// HOM-PROD-08: validacao ESTRITA do que o banco devolve. Um retorno fora do contrato (null, tipo errado, valor novo) nunca
+// e tratado como sucesso: vira um erro de codigo fixo. Nenhum valor devolvido pelo banco entra na mensagem.
+const RESULTADOS_AUTO = ["confirmado", "ja_confirmado", "aguardando_pagamento", "bloqueado", "tentar_novamente", "desligado", "inexistente"] as const;
+const RESULTADOS_MATRICULA = ["matriculada", "ja_matriculada", "tentar_novamente", "revisao", "pagamento_tardio", "nao_aplicavel", "inexistente"] as const;
+const ehObjeto = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const ehUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+function idsDaLista(data: unknown, codigoErro: string): string[] {
+  if (data === null || data === undefined) return [];
+  if (!Array.isArray(data)) throw new Error(codigoErro);
+  return data.map((linha) => {
+    const id = ehObjeto(linha) ? linha.payment_id : undefined;
+    if (!ehUuid(id)) throw new Error(codigoErro);
+    return id;
+  });
+}
+function resultadoFechado<T extends string>(data: unknown, permitidos: readonly T[], codigoErro: string): T {
+  const r = ehObjeto(data) ? data.resultado : undefined;
+  if (typeof r !== "string" || !(permitidos as readonly string[]).includes(r)) throw new Error(codigoErro);
+  return r as T;
+}
 
 export function criarDepsSupabase(admin: ClienteRpc): DepsSupabase {
   return {
     listarConferir: async (idade) => {
       const { data, error } = await admin.rpc("pay_list_reconcilable", { p_min_age_minutes: idade });
       if (error) throw new Error("falha_lista");
+      if (data !== null && !Array.isArray(data)) throw new Error("retorno_invalido_lista");
       return (data ?? []) as Awaited<ReturnType<ReconciliadorDeps["listarConferir"]>>;
     },
     listarExpirados: async (ate) => {
       const { data, error } = await admin.rpc("pay_list_expired_unpaid", ate ? { p_now: ate.toISOString() } : {});
       if (error) throw new Error("falha_lista");
+      if (data !== null && !Array.isArray(data)) throw new Error("retorno_invalido_lista");
       return (data ?? []) as Awaited<ReturnType<ReconciliadorDeps["listarExpirados"]>>;
     },
     registrarId: async (id, asaasId, qr) => {
@@ -45,7 +69,8 @@ export function criarDepsSupabase(admin: ClienteRpc): DepsSupabase {
     abrirRevisao: async (pagId, asaasId, tipo, detalhe) => {
       const { data, error } = await admin.rpc("pay_log_review", { p_payment_id: pagId, p_provider_payment_id: asaasId, p_kind: tipo, p_detail: detalhe });
       if (error) throw new Error("falha_revisao");
-      return data === false ? false : true;
+      if (typeof data !== "boolean") throw new Error("retorno_invalido_revisao");
+      return data;
     },
     liberarReserva: async (id, ate) => {
       const { data, error } = await admin.rpc("pay_release_expired_hold", ate ? { p_payment_id: id, p_now: ate.toISOString() } : { p_payment_id: id });
@@ -66,7 +91,10 @@ export function criarDepsSupabase(admin: ClienteRpc): DepsSupabase {
         if (c === "PGRST202" || c === "42883") return { ok: false, ausente: true };
         return { ok: false, erro: true };
       }
-      return { ok: data === true, ocupado: data !== true };
+      // Estrito: true = dono; false = outra execucao esta na rodada; qualquer outra coisa (null, objeto...) e falha da RPC.
+      if (data === true) return { ok: true };
+      if (data === false) return { ok: false, ocupado: true };
+      return { ok: false, erro: true };
     },
     // pay_reconcile_end devolve false quando quem chama nao e (mais) o dono: nada foi solto, e o reconciliador registra isso.
     encerrarLease: async (holder) => {
@@ -76,8 +104,9 @@ export function criarDepsSupabase(admin: ClienteRpc): DepsSupabase {
     },
     // pay_reconcile_note_attempt lanca no banco para cobranca inexistente; erro do banco LANCA aqui tambem.
     registrarTentativa: async (id, ok, motivo) => {
-      const { error } = await admin.rpc("pay_reconcile_note_attempt", { p_payment_id: id, p_ok: ok, p_reason: motivo });
+      const { data, error } = await admin.rpc("pay_reconcile_note_attempt", { p_payment_id: id, p_ok: ok, p_reason: motivo });
       if (error) throw new Error("falha_tentativa");
+      if (!ehObjeto(data)) throw new Error("retorno_invalido_tentativa");
     },
     // PAG-UX-04: reservas sem nenhuma cobranca. Banco sem a 202612030001 responde PGRST202/42883 e a etapa e pulada.
     varrerReservasSemCobranca: async () => {
@@ -92,6 +121,7 @@ export function criarDepsSupabase(admin: ClienteRpc): DepsSupabase {
     listarCursosConferir: async (idade) => {
       const { data, error } = await admin.rpc("course_pix_list_reconcilable", { p_min_age_minutes: idade });
       if (error) throw new Error("falha_lista_cursos");
+      if (data !== null && !Array.isArray(data)) throw new Error("retorno_invalido_lista_cursos");
       return (data ?? []) as Awaited<ReturnType<NonNullable<ReconciliadorDeps["listarCursosConferir"]>>>;
     },
     registrarCursoId: async (id, asaasId, qr) => {
@@ -108,6 +138,36 @@ export function criarDepsSupabase(admin: ClienteRpc): DepsSupabase {
     anotarCurso: async (id, ok, motivo) => {
       const { error } = await admin.rpc("course_pix_note_reconcile", { p_id: id, p_ok: ok, p_reason: motivo });
       if (error) throw new Error("falha_tentativa_curso");
+    },
+    // HOM-PROD-08. Banco SEM a migration 202612070004 responde PGRST202/42883: a passada e pulada (lista vazia), nunca
+    // tratada como sucesso de confirmacao. Qualquer outro erro LANCA.
+    listarAutoConfirmar: async (limite) => {
+      const { data, error } = await admin.rpc("pay_auto_confirm_candidates", { p_limit: limite });
+      if (error) {
+        const c = codigo(error);
+        if (c === "PGRST202" || c === "42883") return [];
+        throw new Error("falha_lista_auto");
+      }
+      return idsDaLista(data, "retorno_invalido_lista_auto");
+    },
+    autoConfirmar: async (pagamentoId) => {
+      const { data, error } = await admin.rpc("pay_auto_confirm_reservation", { p_payment_id: pagamentoId });
+      if (error) throw new Error("falha_auto_confirmacao");
+      return resultadoFechado(data, RESULTADOS_AUTO, "retorno_invalido_auto");
+    },
+    listarMatriculasPendentes: async (limite) => {
+      const { data, error } = await admin.rpc("course_pix_pending_enrollments", { p_limit: limite });
+      if (error) {
+        const c = codigo(error);
+        if (c === "PGRST202" || c === "42883") return [];
+        throw new Error("falha_lista_matriculas");
+      }
+      return idsDaLista(data, "retorno_invalido_lista_matriculas");
+    },
+    retentarMatricula: async (pagamentoId) => {
+      const { data, error } = await admin.rpc("course_pix_retry_enrollment", { p_payment_id: pagamentoId });
+      if (error) throw new Error("falha_matricula");
+      return resultadoFechado(data, RESULTADOS_MATRICULA, "retorno_invalido_matricula");
     },
   };
 }

@@ -65,7 +65,7 @@ try {
   await admin.query(`insert into public.op_records(collection,id,document) values
     ('profiles','prof-A',jsonb_build_object('id','prof-A','display_name','Profissional','active',true,'published',true,'roles',jsonb_build_array('professional'))),
     ('activity_definitions','conc-def',jsonb_build_object('id','conc-def','kind','appointment','title',$1::text)),
-    ('activity_offerings',$1::text,jsonb_build_object('id',$1::text,'definition_id','conc-def','active',true,'published',true,'professional_id','prof-A'))`, [OFERTA]);
+    ('activity_offerings',$1::text,jsonb_build_object('id',$1::text,'definition_id','conc-def','active',true,'published',true,'professional_id','prof-A','mode','online'))`, [OFERTA]);
   await admin.query("insert into public.appointment_service_prices(offering_id, amount_cents, active) values ($1, 15000, true)", [OFERTA]);
 
   let seq = 0;
@@ -237,6 +237,181 @@ try {
       const dono1 = rs.findIndex(Boolean);
       assert.equal((await cs[(dono1 + 1) % 12].query("select public.pay_reconcile_end($1) v", [`exec-${(dono1 + 1) % 12}`])).rows[0].v, false, "so o dono solta");
       assert.equal((await cs[dono1].query("select public.pay_reconcile_end($1) v", [`exec-${dono1}`])).rows[0].v, true);
+    } finally { await Promise.all(cs.map((c) => c.end())); }
+  });
+
+
+  // ---------- HOM-PROD-08: liberacao automatica x concorrencia ----------
+  await admin.query("insert into public.users(id,email,name,role,active) values ($1,'dono@conc.test','Owner','owner',true) on conflict (id) do update set role='owner', active=true", [dono]);
+  await admin.query("update public.pay_auto_confirm_settings set enabled = true");
+  // Sem politica de pre-pagamento a confirmacao MANUAL do Owner e legitima sem pagamento (gate 'not_required'): o cenario real exige.
+  await admin.query("insert into public.pay_offering_policies(offering_id, enabled, require_prepayment, updated_by) values ($1, true, true, $2) on conflict (offering_id) do update set enabled = true, require_prepayment = true", [OFERTA, dono]);
+  const auto = (c, p) => c.query("select public.pay_auto_confirm_reservation($1) v", [p.id]).then((r) => r.rows[0].v);
+  const agendasDe = async (ped) => (await admin.query("select count(*)::int n from public.op_records where collection='schedule_items' and document->>'appointment_request_id'=$1", [ped.req])).rows[0].n;
+  const pedidoDe = async (ped) => (await admin.query("select status, reservation_schedule_id sid, reservation_confirmed_by by from public.appointment_requests where id=$1", [ped.req])).rows[0];
+  const auditoriasAuto = async (ped) => (await admin.query("select count(*)::int n from public.op_records where collection='audit_events' and document->>'action'='appointment.auto_confirm_after_payment' and document::text like '%' || $1 || '%'", [ped.req])).rows[0].n;
+  async function pronto() { // pedido + cobranca recebida e ELEGIVEL, ainda sem reserva confirmada
+    const ped = await novoPedido(); const p = await cobranca(ped);
+    assert.equal(await ev(admin, p, "PAYMENT_RECEIVED"), "aplicado");
+    assert.equal((await estado(p)).outcome, "elegivel");
+    return { ped, p };
+  }
+  const comoAuth = async (c, uid, sql, params) => { // dentro da transacao ja aberta: papel authenticated com a conta indicada
+    await c.query("select set_config('test.uid',$1,true)", [uid]); await c.query("set local role authenticated");
+    // Em transacao abortada o reset falharia (25P02) e mascararia o erro real: o rollback ja desfaz role e uid (ambos locais).
+    try { return await c.query(sql, params); } finally { await c.query("reset role").catch(() => {}); await c.query("select set_config('test.uid','',true)").catch(() => {}); }
+  };
+  async function confirmarComoOwner(c, ped) {
+    const r = (await c.query("select updated_at::text as updated_at from public.appointment_requests where id=$1", [ped.req])).rows[0];
+    const sl = (await c.query("select starts_at, ends_at from public.appointment_slots where id=$1", [ped.slot])).rows[0];
+    return comoAuth(c, dono, "select public.confirm_appointment_request_reservation($1,$2::timestamptz,$3,$4::jsonb) v",
+      [ped.req, r.updated_at, KEY(), JSON.stringify({ offering_id: OFERTA, professional_profile_id: "prof-A", starts_at: sl.starts_at, ends_at: sl.ends_at })]);
+  }
+
+  await cenario("HOM-PROD-08 | 8 confirmacoes automaticas simultaneas do MESMO pagamento: 1 confirma, 7 reconhecem, 1 agenda, 1 auditoria", async () => {
+    const { ped, p } = await pronto();
+    const cs = await Promise.all(Array.from({ length: 8 }, novaConexao));
+    try {
+      const rs = await Promise.all(cs.map((c) => auto(c, p)));
+      const res = rs.map((r) => r.resultado);
+      assert.equal(res.filter((x) => x === "confirmado").length, 1, JSON.stringify(res));
+      assert.equal(res.filter((x) => x === "ja_confirmado").length, 7, JSON.stringify(res));
+      assert.equal(await agendasDe(ped), 1); assert.equal(await auditoriasAuto(ped), 1);
+      const pd = await pedidoDe(ped); assert.equal(pd.status, "encerrada"); assert.equal(pd.by, null, "ator de sistema: nunca o Owner");
+      assert.equal((await slotDe(ped)).h, null, "o horario deixou de estar preso ao pedido");
+    } finally { await Promise.all(cs.map((c) => c.end())); }
+  });
+
+  await cenario("HOM-PROD-08 | webhook duplicado (8 conexoes) + confirmacao automatica depois de cada um: 1 evento, 1 confirmacao, 1 agenda", async () => {
+    const ped = await novoPedido(); const p = await cobranca(ped);
+    const id = "evt_dup_auto_" + randomUUID().slice(0, 6);
+    const cs = await Promise.all(Array.from({ length: 8 }, novaConexao));
+    try {
+      const rs = await Promise.all(cs.map(async (c) => {
+        const a = (await c.query("select public.pay_apply_webhook_event($1,'PAYMENT_RECEIVED','2026-12-07 10:00:00',$2,$3,15000,null,'X','PIX') v", [id, prov(p), p.external_reference])).rows[0].v.resultado;
+        const b = (await c.query("select public.pay_auto_confirm_by_provider($1) v", [prov(p)])).rows[0].v.resultado;
+        return [a, b];
+      }));
+      assert.equal(rs.filter(([a]) => a === "aplicado").length, 1); assert.equal(rs.filter(([a]) => a === "duplicado").length, 7);
+      assert.equal(rs.filter(([, b]) => b === "confirmado").length, 1, JSON.stringify(rs));
+      assert.ok(rs.every(([, b]) => ["confirmado", "ja_confirmado"].includes(b)), JSON.stringify(rs));
+      assert.equal(await agendasDe(ped), 1); assert.equal(await auditoriasAuto(ped), 1);
+    } finally { await Promise.all(cs.map((c) => c.end())); }
+  });
+
+  await cenario("HOM-PROD-08 | confirmacao automatica segura locks x ESTORNO em andamento: o estorno ESPERA e depois derruba a elegibilidade; nada duplicado", async () => {
+    const { ped, p } = await pronto();
+    const { a, b } = await emOrdem((A) => auto(A, p), (B) => ev(B, p, "PAYMENT_REFUND_IN_PROGRESS"));
+    assert.equal(a.resultado, "confirmado"); assert.equal(b, "aplicado");
+    assert.equal(await agendasDe(ped), 1);
+    const e = await estado(p); assert.notEqual(e.outcome, "elegivel", "estorno em andamento nunca deixa o pagamento elegivel");
+  });
+
+  await cenario("HOM-PROD-08 | ESTORNO em andamento segura locks x confirmacao automatica: a confirmacao ESPERA e BLOQUEIA (sem agenda, horario mantido)", async () => {
+    const { ped, p } = await pronto();
+    const { a, b } = await emOrdem((A) => ev(A, p, "PAYMENT_REFUND_IN_PROGRESS"), (B) => auto(B, p));
+    assert.equal(a, "aplicado"); assert.equal(b.resultado, "bloqueado");
+    assert.equal(await agendasDe(ped), 0); assert.equal((await pedidoDe(ped)).sid, null);
+    assert.equal((await slotDe(ped)).h, ped.req);
+  });
+
+  await cenario("HOM-PROD-08 | CHARGEBACK segura locks x confirmacao automatica: bloqueia, nada confirmado", async () => {
+    const { ped, p } = await pronto();
+    const { a, b } = await emOrdem((A) => ev(A, p, "PAYMENT_CHARGEBACK_REQUESTED"), (B) => auto(B, p));
+    assert.equal(a, "aplicado"); assert.equal(b.resultado, "bloqueado");
+    assert.equal(await agendasDe(ped), 0); assert.equal((await slotDe(ped)).h, ped.req);
+  });
+
+  await cenario("HOM-PROD-08 | confirmacao automatica segura locks x confirmacao MANUAL do Owner: a manual ESPERA, nao duplica e nao troca o ator", async () => {
+    const { ped, p } = await pronto();
+    const A = await novaConexao(); const B = await novaConexao();
+    try {
+      await A.query("begin");
+      const ra = await auto(A, p);
+      const pb = (async () => { await B.query("begin"); try { const r = await confirmarComoOwner(B, ped); await B.query("commit"); return { r }; } catch (e) { await B.query("rollback"); return { e }; } })();
+      await aguardarBloqueio(B);
+      await A.query("commit");
+      const rb = await pb;
+      assert.equal(ra.resultado, "confirmado");
+      assert.equal(await agendasDe(ped), 1, "uma unica reserva, " + (rb.e ? "manual recusada: " + rb.e.message : "manual repetiu sem duplicar"));
+      assert.equal((await pedidoDe(ped)).by, null, "o ator gravado continua sendo o sistema (a auto chegou primeiro)");
+      assert.equal((await slotDe(ped)).h, null);
+    } finally { await A.query("rollback").catch(() => {}); await A.end(); await B.end(); }
+  });
+
+  await cenario("HOM-PROD-08 | confirmacao MANUAL do Owner segura locks x automatica: a automatica ESPERA e reconhece, sem segunda agenda", async () => {
+    const { ped, p } = await pronto();
+    const A = await novaConexao(); const B = await novaConexao();
+    try {
+      await A.query("begin");
+      await confirmarComoOwner(A, ped);
+      const pb = auto(B, p).then((v) => ({ v }), (e) => ({ e }));
+      await aguardarBloqueio(B);
+      await A.query("commit");
+      const rb = await pb;
+      assert.ok(!rb.e, rb.e?.message);
+      assert.ok(["ja_confirmado", "bloqueado"].includes(rb.v.resultado), JSON.stringify(rb.v));
+      assert.equal(await agendasDe(ped), 1);
+      assert.equal((await pedidoDe(ped)).by, dono, "o Owner que confirmou primeiro continua como ator");
+      assert.equal(await auditoriasAuto(ped), 0, "a automatica nao gravou auditoria de uma confirmacao que nao fez");
+    } finally { await A.query("rollback").catch(() => {}); await A.end(); await B.end(); }
+  });
+
+  await cenario("HOM-PROD-08 | confirmacao automatica segura locks x CANCELAMENTO pelo cliente: o cancelamento ESPERA e e recusado (pagamento ativo)", async () => {
+    const { ped, p } = await pronto();
+    const A = await novaConexao(); const B = await novaConexao();
+    try {
+      await A.query("begin");
+      const ra = await auto(A, p);
+      const pb = (async () => { await B.query("begin"); try { await comoAuth(B, ped.uid, "select public.cancel_my_appointment_request($1)", [ped.req]); await B.query("commit"); return { ok: true }; } catch (e) { await B.query("rollback"); return { e }; } })();
+      await aguardarBloqueio(B);
+      await A.query("commit");
+      const rb = await pb;
+      assert.equal(ra.resultado, "confirmado");
+      assert.ok(rb.e, "cancelar um atendimento confirmado e pago nao pode passar em silencio");
+      assert.equal((await pedidoDe(ped)).status, "encerrada"); assert.equal(await agendasDe(ped), 1);
+    } finally { await A.query("rollback").catch(() => {}); await A.end(); await B.end(); }
+  });
+
+  await cenario("HOM-PROD-08 | liberacao da reserva vencida segura locks x confirmacao automatica: a confirmacao ESPERA e a reserva do pagamento recebido NAO e solta", async () => {
+    const { ped, p } = await pronto(); await expirar(p);
+    const { a, b } = await emOrdem((A) => release(A, p), (B) => auto(B, p));
+    assert.notEqual(a, "liberada", "pagamento recebido nunca libera o horario");
+    assert.equal(b.resultado, "confirmado"); assert.equal(await agendasDe(ped), 1);
+  });
+
+  await cenario("HOM-PROD-08 | estresse: 60 rodadas com RECEIVED, ESTORNO, CHARGEBACK, confirmacao automatica (x2), manual do Owner e cancelamento em conexoes concorrentes", async () => {
+    const cs = await Promise.all(Array.from({ length: 6 }, novaConexao));
+    const embaralhar = (a) => a.map((x) => [Math.random(), x]).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+    const erros = []; const finais = {};
+    try {
+      for (let i = 0; i < 60; i++) {
+        const ped = await novoPedido(); const p = await cobranca(ped);
+        if (i % 2 === 0) await ev(admin, p, "PAYMENT_RECEIVED");
+        const unica = async (c, fn) => { await c.query("begin"); try { const r = await fn(); await c.query("commit"); return r; } catch (e) { await c.query("rollback").catch(() => {}); throw e; } };
+        const todas = [
+          (c) => ev(c, p, "PAYMENT_RECEIVED"), (c) => ev(c, p, "PAYMENT_REFUND_IN_PROGRESS"), (c) => ev(c, p, "PAYMENT_CHARGEBACK_REQUESTED"),
+          (c) => auto(c, p), (c) => auto(c, p),
+          (c) => unica(c, () => confirmarComoOwner(c, ped)).catch((e) => { if (!/PT40|PT42|stale|revis|payment|pagamento/i.test(String(e.code ?? "") + e.message)) throw e; }),
+          (c) => unica(c, () => comoAuth(c, ped.uid, "select public.cancel_my_appointment_request($1)", [ped.req])).catch((e) => { if (!/PT40|22023|payment|pagamento|cobranca/i.test(String(e.code ?? "") + e.message)) throw e; }),
+        ];
+        const ops = embaralhar(todas).slice(0, 3 + Math.floor(Math.random() * 4));
+        const rs = await Promise.allSettled(ops.map((op, k) => op(cs[k])));
+        for (const r of rs) if (r.status === "rejected") erros.push(`${r.reason.code ?? ""} ${r.reason.message}`);
+        const e = await estado(p); const s = await slotDe(ped); const pd = await pedidoDe(ped); const ag = await agendasDe(ped);
+        finais[`${e.status}/${pd.status}/${ag}`] = (finais[`${e.status}/${pd.status}/${ag}`] ?? 0) + 1;
+        assert.ok(ag <= 1, `duas agendas para o mesmo pedido na rodada ${i}`);
+        assert.ok(pd.status !== "encerrada" || (ag === 1 && s.h === null), `encerrada sem agenda ou com horario ainda preso na rodada ${i}: ${JSON.stringify({ pd, ag, s })}`);
+        assert.ok(ag === 0 || pd.sid !== null, `agenda sem vinculo no pedido na rodada ${i}`);
+        if (ag === 1) { // nenhuma agenda sem recebimento: precisa existir evento de recebimento aplicado para o pagamento
+          const evs = (await admin.query("select event from public.appointment_payment_events where payment_id=$1 order by received_at, id", [p.id])).rows.map((x) => x.event);
+          assert.ok(evs.some((x) => x === "PAYMENT_RECEIVED" || x === "PAYMENT_CONFIRMED"), `agenda SEM recebimento na rodada ${i}: pagamento=${JSON.stringify(e)} eventos=${JSON.stringify(evs)}`);
+        }
+        const refund = (await admin.query("select count(*)::int n from public.appointment_payment_events where payment_id=$1 and event in ('PAYMENT_REFUND_IN_PROGRESS','PAYMENT_CHARGEBACK_REQUESTED')", [p.id])).rows[0].n;
+        assert.ok(!(refund > 0 && e.outcome === "elegivel"), `elegivel COM estorno/contestacao na rodada ${i}`);
+      }
+      assert.deepEqual(erros, [], "erros inesperados (inclui deadlock 40P01)");
+      console.log("      estados finais (pagamento/pedido/agendas):", JSON.stringify(finais));
     } finally { await Promise.all(cs.map((c) => c.end())); }
   });
 
