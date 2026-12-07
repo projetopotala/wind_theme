@@ -67,12 +67,13 @@ function atualizar() {
     lista.hidden = visiveis === 0;
     total += visiveis;
   }
-  alfabeto.hidden = Boolean(recusando || termos.length || filtrandoOfertas || (categoriaEscolhida && categoriaEscolhida !== "tecnicas"));
+  alfabeto.hidden = Boolean(consulta.trim() || filtrandoOfertas || (categoriaEscolhida && categoriaEscolhida !== "tecnicas"));
   const fichaOracular = fichaOracularDaConsulta(consulta, fichasOraculares);
   const relacionados = recusando ? [{ label: "Conversar com a Recepção", href: "recepcao.html#fale-conosco" }]
     : consulta.trim() ? [...(fichaOracular ? [{ label: `Conhecer ${fichaOracular.nome}`, href: fichaOracular.href }] : []), ...caminhosDaConsulta(consulta), ...filterSectionResources(SECTION_RESOURCES.atendimentos.resources, consulta)]
       .filter((caminho, indice, caminhos) => caminhos.findIndex((outro) => outro.href === caminho.href) === indice).slice(0, 4)
     : [];
+  if (orientacaoSemTermo && !relacionados.length) relacionados.push({ label: "Conversar com a Recepção", href: "recepcao.html#fale-conosco" });
   orientacao.replaceChildren(...relacionados.map(({ label, href }) => {
     const item = document.createElement("li");
     const link = document.createElement("a");
@@ -88,6 +89,7 @@ function atualizar() {
       && !destinosExistentes.has(documento.href.split(/[?#]/, 1)[0])).slice(0, 3)
     : [];
   status.textContent = recusando ? "A busca não interpreta preferências de exclusão. Converse com a Recepção para encontrar um caminho adequado."
+    : orientacaoSemTermo && caminhosDaConsulta(consulta).length === 0 ? "Digite o nome de uma prática ou percorra o elenco completo ao limpar a pesquisa. Se preferir, converse com a Recepção."
     : orientacaoSemTermo || destinoExterno ? "Explore o caminho indicado. O elenco completo permanece disponível ao limpar a pesquisa."
     : !termos.length && !categoriaEscolhida && !filtrandoOfertas ? ""
     : total === 0 ? outrasAreas.length || relacionados.length

@@ -98,6 +98,7 @@ export function mountResourceHero(root) {
   };
 
   input?.addEventListener("input", () => {
+    root.querySelectorAll("[data-resource-hero-chip]").forEach((item) => item.setAttribute("aria-pressed", "false"));
     update(input.value);
     root.dispatchEvent(new CustomEvent("resource-hero:query-change", { detail: { query: input.value } }));
   });
