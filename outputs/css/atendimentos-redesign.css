@@ -698,3 +698,7 @@ body[data-section="atendimentos"] .portal-header__nav a { padding-block: 16px; }
   .care-diretorio-grade .care-elenco-lista { columns: 1; }
   .care-diretorio-entradas { display: grid; gap: 0; }
 }
+.care-busca-relacionados { margin-top: 1rem; border-top: 1px solid currentColor; padding-top: .75rem; }
+.care-busca-relacionados p { margin: 0 0 .45rem; font-weight: 600; }
+.care-busca-relacionados ul { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin: 0; padding: 0; list-style: none; }
+.care-busca-relacionados a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
