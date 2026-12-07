@@ -344,8 +344,8 @@ begin
     'client_id', client_id,
     'mode', request.modality,
     'room_id', room_id,
-    'starts_at', to_char(start_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
-    'ends_at', to_char(end_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+    'starts_at', to_char(start_at at time zone 'utc', case when date_trunc('milliseconds', start_at) = start_at then 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"' else 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"' end),
+    'ends_at', to_char(end_at at time zone 'utc', case when date_trunc('milliseconds', end_at) = end_at then 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"' else 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"' end),
     'participants', 1,
     'setup_minutes', 0,
     'teardown_minutes', 0,
@@ -703,25 +703,40 @@ $$;
 --    Reaproveita o wrapper/nucleo existentes: nada de reserva, agenda, vinculo de cliente ou gate financeiro e reimplementado.
 --    O gatilho pay_guard_request_confirmation continua valendo: sem pagamento 'recebido'+'elegivel' do MESMO pedido, oferta
 --    e cliente, o UPDATE da reserva e recusado pelo proprio banco, qualquer que seja o chamador.
---    Ordem de travas: pagamento (como o webhook) -> op_meta (como o nucleo) -> pedido -> horario. Sem ciclo com cancelamento,
---    estorno ou a confirmacao manual do Owner.
+--    Ordem de travas: chave (compartilhada) -> pagamento (como o webhook) -> cliente (advisory, como o wrapper) -> op_meta (como o
+--    nucleo) -> pedido -> horario. Sem ciclo com cancelamento, estorno ou a confirmacao manual do Owner.
+--    HOM-PROD-08B:
+--      * a chave e lida com FOR SHARE e mantida ate o fim da transacao: o UPDATE que a desliga espera as execucoes em curso e,
+--        depois que ele conclui, nenhuma confirmacao automatica nova conclui (as em curso terminam por inteiro ou nao existem);
+--      * so um recebimento COMPROVADO confirma: pagamento 'recebido' + evento PAYMENT_RECEIVED aplicado e registrado, que nao
+--        venha de status RECEIVED_IN_CASH (baixa manual no Asaas); PAYMENT_CREATED, Pix agendado (PENDING) e eventos
+--        inconclusivos nunca chegam a 'recebido' (pay_next_state) e portanto nunca confirmam;
+--      * a chamada direta do webhook respeita next_attempt_at e o limite de 5 tentativas, como a recuperacao do reconciliador;
+--      * QUALQUER falha depois das travas de entrada (inclusive antes do bloco da confirmacao) vira tentativa registrada
+--        (pendente com recuo, ou bloqueado + pendencia do Owner): nada fica sem recuperacao nem sem registro;
+--      * o horario do documento da agenda e IDENTICO ao do horario reservado (microssegundos incluidos) e e conferido depois.
 create or replace function public.pay_auto_confirm_reservation(p_payment_id uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   pay public.appointment_payments; r public.appointment_requests; s public.appointment_slots; st public.pay_auto_confirmations;
-  ev record; v_rev bigint; v_reason text; v_schedule jsonb; v_res jsonb; v_sched text; v_msg text; v_state text; v_final text;
-  v_transient boolean; v_uid uuid; v_email text;
+  ev record; v_rev bigint; v_reason text; v_schedule jsonb; v_res jsonb; v_sched text; v_state text; v_final text;
+  v_transient boolean; v_uid uuid; v_email text; v_tem_estado boolean; v_fmt_i text; v_fmt_f text; v_doc jsonb;
+  c_transitorios constant text[] := array['40001', '40P01', '55P03', '57014', '53300', '08006', '57P01'];
 begin
   if p_payment_id is null then raise exception 'Pagamento invalido.' using errcode = '22023'; end if;
-  if not public.pay_auto_confirm_enabled() then return jsonb_build_object('resultado', 'desligado'); end if;
+  -- Chave com trava compartilhada ate o fim da transacao (ver cabecalho). Se a chave foi desligada enquanto esta chamada
+  -- esperava, o FOR SHARE reavalia a linha atualizada e nao a encontra ligada.
+  perform 1 from public.pay_auto_confirm_settings where singleton and enabled for share;
+  if not found then return jsonb_build_object('resultado', 'desligado'); end if;
 
   select * into pay from public.appointment_payments where id = p_payment_id for update;
   if not found then return jsonb_build_object('resultado', 'inexistente'); end if;
   select * into st from public.pay_auto_confirmations where payment_id = pay.id;
-  if found and st.status in ('confirmado', 'ja_reservado') then
+  v_tem_estado := found;
+  if v_tem_estado and st.status in ('confirmado', 'ja_reservado') then
     return jsonb_build_object('resultado', 'ja_confirmado', 'schedule_id', st.schedule_id);
   end if;
-  if found and st.status = 'bloqueado' then
+  if v_tem_estado and st.status = 'bloqueado' then
     return jsonb_build_object('resultado', 'bloqueado', 'motivo', st.last_reason);
   end if;
   if pay.status in ('criando', 'aguardando_pagamento', 'em_processamento', 'confirmado') then
@@ -735,91 +750,142 @@ begin
   if pay.reservation_outcome <> 'elegivel' then
     return jsonb_build_object('resultado', 'bloqueado', 'motivo', 'desfecho_' || pay.reservation_outcome);
   end if;
-
-  -- Mesma ordem do wrapper da confirmacao manual do Owner: travas de cadastro do cliente ANTES de op_meta. Sem isto, a
-  -- automatica (op_meta -> cadastro) e a manual (cadastro -> op_meta) formavam um ciclo (deadlock 40P01 achado no teste de
-  -- concorrencia real). Travas consultivas sao reentrantes na mesma transacao: o wrapper as retoma sem custo.
-  select requester_user_id into v_uid from public.appointment_requests where id = pay.request_id;
-  if v_uid is not null then
-    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('appointment-client:' || v_uid::text, 0));
-    select lower(nullif(btrim(u.email), '')) into v_email from auth.users u where u.id = v_uid;
-    if v_email is not null then
-      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('appointment-client-email:' || v_email, 0));
+  -- Recebimento COMPROVADO: o estado 'recebido' so e atingido por PAYMENT_RECEIVED (webhook ou reconciliador, mesma funcao);
+  -- exigimos o evento aplicado no historico e excluimos a baixa manual (RECEIVED_IN_CASH), que nao e Pix recebido.
+  if not exists (
+    select 1 from public.appointment_payment_events e
+    where e.payment_id = pay.id and e.event = 'PAYMENT_RECEIVED' and e.outcome = 'aplicado' and e.to_status = 'recebido'
+      and coalesce(e.provider_status, '') <> 'RECEIVED_IN_CASH') then
+    v_final := public.pay_auto_confirm_note(pay.id, pay.request_id, 'bloqueado', 'recebimento_nao_comprovado');
+    return jsonb_build_object('resultado', 'bloqueado', 'motivo', 'recebimento_nao_comprovado');
+  end if;
+  -- Recuperacao: respeita o recuo e o limite. Webhook duplicado NAO contorna o intervalo.
+  if v_tem_estado and st.status = 'pendente' then
+    if st.attempts >= 5 then
+      v_final := public.pay_auto_confirm_note(pay.id, pay.request_id, 'bloqueado', 'limite_de_tentativas');
+      return jsonb_build_object('resultado', 'bloqueado', 'motivo', 'limite_de_tentativas');
+    end if;
+    if st.next_attempt_at > clock_timestamp() then
+      return jsonb_build_object('resultado', 'tentar_novamente', 'motivo', 'aguardando_intervalo', 'proxima_tentativa', st.next_attempt_at);
     end if;
   end if;
 
-  select revision into v_rev from public.op_meta where id = 1 for update;
-  if v_rev is null then return jsonb_build_object('resultado', 'tentar_novamente', 'motivo', 'operacao_nao_inicializada'); end if;
-  select * into r from public.appointment_requests where id = pay.request_id for update;
-  if not found then
-    return jsonb_build_object('resultado', 'bloqueado', 'motivo', 'solicitacao_inexistente');
-  end if;
-  if r.reservation_schedule_id is not null then
-    perform public.pay_auto_confirm_note(pay.id, r.id, 'ja_reservado', 'reserva_ja_existente', r.reservation_schedule_id);
-    return jsonb_build_object('resultado', 'ja_confirmado', 'schedule_id', r.reservation_schedule_id);
-  end if;
-
-  if r.status not in ('recebida', 'em_contato') then v_reason := 'solicitacao_nao_aguarda_confirmacao';
-  elsif r.requester_user_id is null or r.requester_user_id is distinct from pay.client_id then v_reason := 'cliente_divergente';
-  elsif r.appointment_slot_id is null then v_reason := 'sem_horario_reservado';
-  elsif pay.amount_cents is null or pay.amount_cents <= 0 or pay.currency is distinct from 'BRL' then v_reason := 'valor_invalido';
-  end if;
-  if v_reason is null then
-    -- Reavalia AGORA: horario ja iniciado, liberado, de outro pedido ou estorno registrado impedem a confirmacao.
-    select * into ev from public.pay_evaluate_eligibility(pay.id, clock_timestamp());
-    if not ev.eligible then v_reason := ev.reason; end if;
-  end if;
-  if v_reason is null then
-    select * into s from public.appointment_slots where id = r.appointment_slot_id for update;
-    if not found or s.status <> 'held' or s.held_by_request_id is distinct from r.id then v_reason := 'horario_indisponivel';
-    elsif s.starts_at <= clock_timestamp() then v_reason := 'horario_ja_iniciado';
-    elsif s.offering_id is distinct from pay.offering_id or r.offering_id is distinct from pay.offering_id then v_reason := 'oferta_divergente';
-    elsif r.professional_profile_id is not null and r.professional_profile_id is distinct from s.professional_profile_id then v_reason := 'profissional_divergente';
-    end if;
-  end if;
-  if v_reason is not null then
-    v_final := public.pay_auto_confirm_note(pay.id, r.id, 'bloqueado', v_reason);
-    return jsonb_build_object('resultado', 'bloqueado', 'motivo', v_reason);
-  end if;
-
-  v_schedule := jsonb_build_object(
-    'offering_id', s.offering_id, 'professional_profile_id', s.professional_profile_id,
-    'starts_at', to_char(s.starts_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
-    'ends_at', to_char(s.ends_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
-    'room_id', s.room_id, 'notes', 'Confirmado automaticamente apos pagamento Pix recebido.');
-
-  insert into public.pay_auto_confirm_ctx (txid, request_id) values (txid_current(), r.id) on conflict do nothing;
   begin
-    v_res := public.confirm_appointment_request_reservation(r.id, r.updated_at, 'auto-confirm:' || pay.id::text, v_schedule);
-    v_sched := v_res -> 'result' ->> 'schedule_id';
-    if v_sched is null then raise exception 'Confirmacao sem identificador de reserva.' using errcode = 'XX000'; end if;
-    insert into public.op_records (collection, id, document, updated_at)
-    values ('audit_events', gen_random_uuid()::text, jsonb_build_object(
-      'id', gen_random_uuid()::text, 'actor', 'Confirmação automática (pagamento recebido)',
-      'at', to_char(clock_timestamp() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
-      'action', 'appointment.auto_confirm_after_payment',
-      'reason', 'Pix recebido e elegível (' || coalesce(pay.eligibility_basis, 'sem_base') || ')',
-      'changes', jsonb_build_array(
-        jsonb_build_object('table', 'appointment_payments', 'id', pay.id, 'reservation_outcome', pay.reservation_outcome, 'amount_cents', pay.amount_cents),
-        jsonb_build_object('table', 'appointment_requests', 'id', r.id, 'reservation_schedule_id', v_sched))),
-      clock_timestamp());
-    update public.op_meta set revision = revision + 1 where id = 1;
-  exception when others then
-    get stacked diagnostics v_msg = message_text;
-    v_state := sqlstate;
-    v_res := null;
-  end;
-  delete from public.pay_auto_confirm_ctx where txid = txid_current();
+    -- Mesma ordem do wrapper da confirmacao manual do Owner: travas de cadastro do cliente ANTES de op_meta. Sem isto, a
+    -- automatica (op_meta -> cadastro) e a manual (cadastro -> op_meta) formavam um ciclo (deadlock 40P01 achado no teste de
+    -- concorrencia real). Travas consultivas sao reentrantes na mesma transacao: o wrapper as retoma sem custo.
+    select requester_user_id into v_uid from public.appointment_requests where id = pay.request_id;
+    if v_uid is not null then
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('appointment-client:' || v_uid::text, 0));
+      select lower(nullif(btrim(u.email), '')) into v_email from auth.users u where u.id = v_uid;
+      if v_email is not null then
+        perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('appointment-client-email:' || v_email, 0));
+      end if;
+    end if;
 
-  if v_res is null then
-    -- Falha transitoria (trava/serializacao/tempo): tenta de novo, com recuo, ate 5 vezes. Qualquer outra: pendencia do Owner.
-    v_transient := v_state in ('40001', '40P01', '55P03', '57014', '53300', '08006', '57P01');
-    v_final := public.pay_auto_confirm_note(pay.id, r.id, case when v_transient then 'pendente' else 'bloqueado' end,
+    select revision into v_rev from public.op_meta where id = 1 for update;
+    if v_rev is null then
+      v_final := public.pay_auto_confirm_note(pay.id, pay.request_id, 'pendente', 'operacao_nao_inicializada', null, true);
+      return jsonb_build_object('resultado', case when v_final = 'bloqueado' then 'bloqueado' else 'tentar_novamente' end,
+                                'motivo', 'operacao_nao_inicializada');
+    end if;
+    select * into r from public.appointment_requests where id = pay.request_id for update;
+    if not found then
+      v_final := public.pay_auto_confirm_note(pay.id, pay.request_id, 'bloqueado', 'solicitacao_inexistente');
+      return jsonb_build_object('resultado', 'bloqueado', 'motivo', 'solicitacao_inexistente');
+    end if;
+    if r.reservation_schedule_id is not null then
+      perform public.pay_auto_confirm_note(pay.id, r.id, 'ja_reservado', 'reserva_ja_existente', r.reservation_schedule_id);
+      return jsonb_build_object('resultado', 'ja_confirmado', 'schedule_id', r.reservation_schedule_id);
+    end if;
+
+    if r.status not in ('recebida', 'em_contato') then v_reason := 'solicitacao_nao_aguarda_confirmacao';
+    elsif r.requester_user_id is null or r.requester_user_id is distinct from pay.client_id then v_reason := 'cliente_divergente';
+    elsif r.appointment_slot_id is null then v_reason := 'sem_horario_reservado';
+    elsif pay.amount_cents is null or pay.amount_cents <= 0 or pay.currency is distinct from 'BRL' then v_reason := 'valor_invalido';
+    end if;
+    if v_reason is null then
+      -- Reavalia AGORA: horario ja iniciado, liberado, de outro pedido ou estorno registrado impedem a confirmacao.
+      select * into ev from public.pay_evaluate_eligibility(pay.id, clock_timestamp());
+      if not ev.eligible then v_reason := ev.reason; end if;
+    end if;
+    if v_reason is null then
+      select * into s from public.appointment_slots where id = r.appointment_slot_id for update;
+      if not found or s.status <> 'held' or s.held_by_request_id is distinct from r.id then v_reason := 'horario_indisponivel';
+      elsif s.starts_at <= clock_timestamp() then v_reason := 'horario_ja_iniciado';
+      elsif s.offering_id is distinct from pay.offering_id or r.offering_id is distinct from pay.offering_id then v_reason := 'oferta_divergente';
+      elsif r.professional_profile_id is not null and r.professional_profile_id is distinct from s.professional_profile_id then v_reason := 'profissional_divergente';
+      end if;
+    end if;
+    if v_reason is not null then
+      v_final := public.pay_auto_confirm_note(pay.id, r.id, 'bloqueado', v_reason);
+      return jsonb_build_object('resultado', 'bloqueado', 'motivo', v_reason);
+    end if;
+
+    -- Horario EXATO do horario reservado. O to_char com MS TRUNCA microssegundos (o item da agenda nasceria diferente do slot e
+    -- o gatilho validate_appointment_schedule_slot_match o trataria como reagendamento, liberando o horario do cliente). Horarios
+    -- com precisao de milissegundo (todos os reais) seguem no formato de sempre; so um horario sub-milissegundo usa .US.
+    v_fmt_i := case when date_trunc('milliseconds', s.starts_at) = s.starts_at
+                    then 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"' else 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"' end;
+    v_fmt_f := case when date_trunc('milliseconds', s.ends_at) = s.ends_at
+                    then 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"' else 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"' end;
+    v_schedule := jsonb_build_object(
+      'offering_id', s.offering_id, 'professional_profile_id', s.professional_profile_id,
+      'starts_at', to_char(s.starts_at at time zone 'utc', v_fmt_i),
+      'ends_at', to_char(s.ends_at at time zone 'utc', v_fmt_f),
+      'room_id', s.room_id, 'notes', 'Confirmado automaticamente apos pagamento Pix recebido.');
+
+    insert into public.pay_auto_confirm_ctx (txid, request_id) values (txid_current(), r.id) on conflict do nothing;
+    begin
+      v_res := public.confirm_appointment_request_reservation(r.id, r.updated_at, 'auto-confirm:' || pay.id::text, v_schedule);
+      v_sched := v_res -> 'result' ->> 'schedule_id';
+      if v_sched is null then raise exception 'Confirmacao sem identificador de reserva.' using errcode = 'XX000'; end if;
+      -- Prova de que o horario contratado foi preservado: item da agenda com o instante exato do horario e horario ainda preso
+      -- ao pedido ('booked'). Qualquer diferenca desfaz a confirmacao (nada fica pela metade).
+      select o.document into v_doc from public.op_records o where o.collection = 'schedule_items' and o.id = v_sched;
+      if v_doc is null
+         or (v_doc ->> 'starts_at')::timestamptz is distinct from s.starts_at
+         or (v_doc ->> 'ends_at')::timestamptz is distinct from s.ends_at
+         or not exists (select 1 from public.appointment_slots x where x.id = s.id and x.status = 'booked' and x.held_by_request_id = r.id)
+         or not exists (select 1 from public.appointment_requests y where y.id = r.id and y.appointment_slot_id = s.id) then
+        raise exception 'Horario alterado durante a confirmacao automatica.' using errcode = 'PT410';
+      end if;
+      insert into public.op_records (collection, id, document, updated_at)
+      values ('audit_events', gen_random_uuid()::text, jsonb_build_object(
+        'id', gen_random_uuid()::text, 'actor', 'Confirmação automática (pagamento recebido)',
+        'at', to_char(clock_timestamp() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+        'action', 'appointment.auto_confirm_after_payment',
+        'reason', 'Pix recebido e elegível (' || coalesce(pay.eligibility_basis, 'sem_base') || ')',
+        'changes', jsonb_build_array(
+          jsonb_build_object('table', 'appointment_payments', 'id', pay.id, 'reservation_outcome', pay.reservation_outcome, 'amount_cents', pay.amount_cents),
+          jsonb_build_object('table', 'appointment_requests', 'id', r.id, 'reservation_schedule_id', v_sched))),
+        clock_timestamp());
+      update public.op_meta set revision = revision + 1 where id = 1;
+    exception when others then
+      v_state := sqlstate;
+      v_res := null;
+    end;
+    delete from public.pay_auto_confirm_ctx where txid = txid_current();
+
+    if v_res is null then
+      -- Falha transitoria (trava/serializacao/tempo): tenta de novo, com recuo, ate 5 vezes. Qualquer outra: pendencia do Owner.
+      v_transient := v_state = any (c_transitorios);
+      v_final := public.pay_auto_confirm_note(pay.id, r.id, case when v_transient then 'pendente' else 'bloqueado' end,
+        case when v_state = 'PT410' then 'horario_alterado' else 'erro_' || v_state end, null, v_transient);
+      return jsonb_build_object('resultado', case when v_final = 'bloqueado' then 'bloqueado' else 'tentar_novamente' end,
+                                'motivo', case when v_state = 'PT410' then 'horario_alterado' else 'erro_' || v_state end);
+    end if;
+    perform public.pay_auto_confirm_note(pay.id, r.id, 'confirmado', 'confirmado', v_sched);
+    return jsonb_build_object('resultado', 'confirmado', 'schedule_id', v_sched, 'request_id', r.id);
+  exception when others then
+    -- Falha FORA do bloco da confirmacao (travas de entrada, op_meta, pedido, horario, avaliacao). O que este bloco fez foi
+    -- desfeito; o pagamento (travado por esta transacao) ganha uma tentativa registrada, com recuo e limite.
+    v_state := sqlstate;
+    v_transient := v_state = any (c_transitorios);
+    v_final := public.pay_auto_confirm_note(pay.id, pay.request_id, case when v_transient then 'pendente' else 'bloqueado' end,
       'erro_' || v_state, null, v_transient);
     return jsonb_build_object('resultado', case when v_final = 'bloqueado' then 'bloqueado' else 'tentar_novamente' end, 'motivo', 'erro_' || v_state);
-  end if;
-  perform public.pay_auto_confirm_note(pay.id, r.id, 'confirmado', 'confirmado', v_sched);
-  return jsonb_build_object('resultado', 'confirmado', 'schedule_id', v_sched, 'request_id', r.id);
+  end;
 end;
 $$;
 
@@ -845,7 +911,7 @@ language sql stable security definer set search_path = '' as $$
   where public.pay_auto_confirm_enabled()
     and p.status = 'recebido' and p.reservation_outcome = 'elegivel'
     and r.reservation_schedule_id is null and r.status in ('recebida', 'em_contato')
-    and (c.payment_id is null or (c.status = 'pendente' and c.next_attempt_at <= now()))
+    and (c.payment_id is null or (c.status = 'pendente' and c.attempts < 5 and c.next_attempt_at <= now()))
   order by coalesce(p.received_at, p.updated_at)
   limit greatest(1, least(coalesce(p_limit, 20), 100))
 $$;
