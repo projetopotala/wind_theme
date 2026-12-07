@@ -80,6 +80,10 @@
 .oraculos-duvidas details { border-top: 1px solid rgba(33, 53, 47, .35); padding: .9rem 0; }
 .oraculos-duvidas summary { cursor: pointer; font-weight: 700; }
 .oraculos-duvidas details p { max-width: 44rem; line-height: 1.6; }
+.oraculos-leitura-relacionada { max-width: 52rem; margin-block: 2rem; padding-block: 1.25rem; border-block: 1px solid rgba(33, 53, 47, .35); }
+.oraculos-leitura-relacionada h2 { margin: 0 0 .5rem; }
+.oraculos-leitura-relacionada p { margin: 0; line-height: 1.65; }
+.oraculos-leitura-relacionada a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 .oraculos-conteudo ul { display: block; columns: 2 22rem; column-gap: clamp(2rem, 6vw, 6rem); }
 .oraculos-conteudo li {
   break-inside: avoid;
