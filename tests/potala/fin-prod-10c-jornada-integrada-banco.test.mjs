@@ -190,7 +190,7 @@ test("cobranca vencida sem pagamento: entra na lista do reconciliador; em quaren
   assert.equal((await lista()).includes(pay.id), true);
   const q = (await como("authenticated", U.OWNER, "select public.admin_pay_quarantine_open($1,'Pix original em revisao do Owner') v", [pay.id])).rows[0].v.quarantine_id;
   assert.equal((await lista()).includes(pay.id), false);
-  assert.equal((await svc("select public.pay_begin_external_cancel($1) v", [pay.id])).rows[0].v, "em_quarentena_financeira");
+  assert.equal((await svc("select public.pay_begin_external_cancel($1, $2::uuid) v", [pay.id, crypto.randomUUID()])).rows[0].v, "em_quarentena_financeira");
   assert.equal((await slotDe(s)).status, "held");
   assert.equal((await como("authenticated", U.OWNER, "select public.admin_pay_quarantine_close($1,'retomar_conciliacao_normal','Revisao concluida pelo Owner') v", [q])).ok, true);
   assert.equal((await lista()).includes(pay.id), true);
@@ -201,12 +201,14 @@ test("10D: cancelamento externo e quarentena se excluem; sem marcador nunca ha D
   const s = await slotEm(180); const r = (await solicitar(U.A, s)).rows[0].v.id;
   const pay = (await preparar(U.A, r, KEYJ(1))).rows[0].v;
   await db.query("update public.appointment_payments set hold_expires_at = now() - interval '2 hours', status='vencido' where id=$1", [pay.id]);
-  assert.equal((await svc("select public.pay_begin_external_cancel($1) v", [pay.id])).rows[0].v, "liberado");
-  assert.equal((await svc("select public.pay_begin_external_cancel($1) v", [pay.id])).rows[0].v, "cancelamento_em_andamento", "segunda tentativa nao repete o DELETE");
+  const A = crypto.randomUUID();
+  assert.equal((await svc("select public.pay_begin_external_cancel($1, $2::uuid, now() - interval '15 minutes') v", [pay.id, A])).rows[0].v, "liberado", "corte retroativo so decide a elegibilidade");
+  assert.equal((await svc("select public.pay_begin_external_cancel($1, $2::uuid) v", [pay.id, crypto.randomUUID()])).rows[0].v, "cancelamento_em_andamento", "segunda tentativa nao repete o DELETE");
   const q = await como("authenticated", U.OWNER, "select public.admin_pay_quarantine_open($1,'Pix original em revisao do Owner') v", [pay.id]);
   assert.equal(q.ok, false, "quarentena nao abre com DELETE em andamento");
   assert.equal((await slotDe(s)).status, "held");
-  assert.equal((await svc("select public.pay_finish_external_cancel($1,'inconclusivo') v", [pay.id])).rows[0].v, true);
+  assert.equal((await svc("select public.pay_finish_external_cancel($1, $2::uuid, 'inconclusivo') v", [pay.id, A])).rows[0].v, true);
+  assert.equal((await svc("select public.pay_finish_external_cancel($1, $2::uuid, 'concluido') v", [pay.id, A])).rows[0].v, false, "finalizacao repetida/tardia nao e sucesso");
   const q2 = await como("authenticated", U.OWNER, "select public.admin_pay_quarantine_open($1,'Pix original em revisao do Owner') v", [pay.id]);
   assert.equal(q2.ok, true, q2.message); assert.equal(q2.rows[0].v.cancelamento_externo_inconclusivo, true);
   assert.equal((await slotDe(s)).status, "held", "reserva preservada");

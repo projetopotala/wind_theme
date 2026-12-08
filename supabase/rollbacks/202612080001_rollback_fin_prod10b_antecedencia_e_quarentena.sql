@@ -51,6 +51,9 @@ begin
   if pay.provider_payment_id is not null and pay.provider_payment_id <> p_provider_payment_id then
     raise exception 'A cobranca ja esta vinculada a outro identificador do provedor.' using errcode = '23503';
   end if;
+  -- Se o webhook PAYMENT_CREATED chegou antes, o estado ja avancou: nao o fazemos retroceder.
+  -- Chamada em duas etapas (B1): 1) so o id externo (payload nulo), logo apos criar a cobranca; 2) o Pix, quando o QR
+  -- estiver disponivel (ou numa recuperacao posterior). Um payload nulo nunca apaga um Pix ja gravado.
   update public.appointment_payments
      set provider_payment_id = p_provider_payment_id,
          pix_copy_paste = coalesce(p_pix_payload, pix_copy_paste), pix_expires_at = coalesce(p_pix_expires_at, pix_expires_at),
@@ -251,8 +254,8 @@ drop function if exists public.admin_pay_quarantine_list();
 drop function if exists public.admin_pay_quarantine_close(uuid, text, text);
 drop function if exists public.admin_pay_quarantine_review(uuid, text);
 drop function if exists public.admin_pay_quarantine_open(uuid, text);
-drop function if exists public.pay_finish_external_cancel(uuid, text, timestamptz);
-drop function if exists public.pay_begin_external_cancel(uuid, timestamptz);
+drop function if exists public.pay_finish_external_cancel(uuid, uuid, text);
+drop function if exists public.pay_begin_external_cancel(uuid, uuid, timestamptz);
 drop function if exists public.pay_external_cancel_state(uuid, timestamptz);
 drop table if exists public.appointment_payment_external_cancels;
 drop function if exists public.pay_external_cancel_guard();

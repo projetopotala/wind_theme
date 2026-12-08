@@ -67,7 +67,7 @@ function montar({ env = ENV, rotas = {}, conferir = [], expirados = [], liberar 
     // FIN-PROD-10D: guarda obrigatoria (falha fechada) e marcador de cancelamento externo; por padrao autorizam, como o banco faria
     // para uma cobranca vencida sem quarentena.
     guardarCancelamento: async (id) => { marcadores.push(["guarda", id]); if (guarda instanceof Error) throw guarda; return guarda; },
-    concluirCancelamento: async (id, r) => { marcadores.push([r, id]); if (marcadorErro) throw new Error("falha_marcador_cancelamento"); },
+    concluirCancelamento: async (id, tentativa, r) => { marcadores.push([r, id]); if (marcadorErro) throw new Error("falha_marcador_cancelamento"); return true; },
     desconhecidas: async (itens) => (desconhecidas ? desconhecidas(itens) : []),
     log: (l) => logs.push(l),
     // Opcionais: so existem quando o teste os pede (os demais testes rodam exatamente como antes).
@@ -386,8 +386,8 @@ test("lease (simulado) | perdido ANTES do DELETE: nenhuma exclusao externa, nenh
 });
 
 test("lease (simulado) | perdido DEPOIS da resposta do Asaas (resposta chegou tarde): nao grava nem libera; a proxima rodada conclui", async () => {
-  // Chamada 1 = abrir, 2 = inicio do item, 3 = depois da consulta previa, 4 = antes do DELETE, 5 = depois da consulta posterior, antes de gravar.
-  const m = montar({ ttlLease: 30, lease: (n) => ({ ok: n < 5 }), expirados: [expirado()], rotas: { "DELETE /payments/pay_1": { deleted: true, id: "pay_1" }, "GET /payments/pay_1": seq(cob(), cob({ deleted: true })) } });
+  // Chamada 1 = abrir, 2 = inicio do item, 3 = depois da consulta previa, 4 = antes da guarda, 5 = depois da guarda e antes do DELETE (11A), 6 = depois da consulta posterior, antes de gravar.
+  const m = montar({ ttlLease: 30, lease: (n) => ({ ok: n < 6 }), expirados: [expirado()], rotas: { "DELETE /payments/pay_1": { deleted: true, id: "pay_1" }, "GET /payments/pay_1": seq(cob(), cob({ deleted: true })) } });
   const corpo = await (await m.chamar()).json();
   assert.deepEqual([m.deletes().length, m.eventos.length, m.liberadas.length, corpo.interrompido], [1, 0, 0, "lease_perdido"]);
   const proxima = montar({ expirados: [expirado()], rotas: { "GET /payments/pay_1": cob({ deleted: true }) } });
@@ -877,14 +877,14 @@ test("lease (simulado) | passo B: consulta previa que falha depois de perder o l
 });
 
 test("lease (simulado) | passo B: DELETE recusado, lease perdido na reconsulta: nao aplica evento, nao revisa e nao libera", async () => {
-  const m = montar({ ...perdeEm(5), expirados: [expirado()], rotas: { "DELETE /payments/pay_1": new Response("{}", { status: 400 }), "GET /payments/pay_1": seq(cob(), cob({ status: "RECEIVED" })) } });
+  const m = montar({ ...perdeEm(6), expirados: [expirado()], rotas: { "DELETE /payments/pay_1": new Response("{}", { status: 400 }), "GET /payments/pay_1": seq(cob(), cob({ status: "RECEIVED" })) } });
   const corpo = await (await m.chamar()).json();
   nadaGravado(m, corpo);
   assert.equal(m.deletes().length, 1, "o unico DELETE foi feito enquanto ainda era dono");
 });
 
 test("lease (simulado) | passo B: resposta posterior nao removida, lease perdido na consulta posterior: nao aplica estado, nao revisa e nao libera", async () => {
-  const m = montar({ ...perdeEm(5), expirados: [expirado()], rotas: { "DELETE /payments/pay_1": { deleted: true, id: "pay_1" }, "GET /payments/pay_1": seq(cob(), cob({ status: "RECEIVED" })) } });
+  const m = montar({ ...perdeEm(6), expirados: [expirado()], rotas: { "DELETE /payments/pay_1": { deleted: true, id: "pay_1" }, "GET /payments/pay_1": seq(cob(), cob({ status: "RECEIVED" })) } });
   const corpo = await (await m.chamar()).json();
   nadaGravado(m, corpo);
   assert.equal(m.deletes().length, 1);

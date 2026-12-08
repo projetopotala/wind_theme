@@ -36,10 +36,11 @@ export type ReconciliadorDeps = {
   // FIN-PROD-10D (FALHA FECHADA): autorizacao positiva do banco IMEDIATAMENTE antes do cancelamento externo; o banco grava o
   // marcador de cancelamento em andamento na mesma transacao. So o texto 'liberado' deixa cancelar. 'em_quarentena_financeira',
   // 'cancelamento_em_andamento', qualquer outro valor, erro, funcao ausente ou DEPENDENCIA AUSENTE: nada e cancelado.
-  guardarCancelamento(pagamentoId: string, ate?: Date): Promise<string>;
+  guardarCancelamento(pagamentoId: string, tentativa: string, corte?: Date): Promise<string>;
   // Resolve o marcador depois da chamada externa: 'concluido' (provedor mostrou a cobranca removida), 'recusado' (DELETE
   // recusado e a cobranca segue viva) ou 'inconclusivo' (estado real desconhecido: a reserva e mantida).
-  concluirCancelamento(pagamentoId: string, resultado: "concluido" | "recusado" | "inconclusivo", ate?: Date): Promise<void>;
+  // FIN-PROD-11A: atinge SO o marcador desta tentativa; false (tentativa ja substituida/resolvida) NAO e sucesso.
+  concluirCancelamento(pagamentoId: string, tentativa: string, resultado: "concluido" | "recusado" | "inconclusivo"): Promise<boolean>;
   desconhecidas(itens: Array<{ id: string; ref: string | null }>): Promise<Array<{ id: string; ref: string | null }>>;
   log?(linha: Record<string, unknown>): void;
   // PAY-12. Opcionais de proposito: com um banco SEM a migration 202612040001 (ou sem estas dependencias ligadas)
@@ -406,8 +407,11 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
             // 4b) FIN-PROD-10C: ultima verificacao no banco, sob trava da linha do pagamento, logo antes do DELETE externo. Uma
             // quarentena aberta (ou pagamento mantido) depois da listagem ou durante a consulta ao Asaas e respeitada aqui.
             // FALHA FECHADA (10D): dependencia ausente, erro ou resposta inconclusiva = nenhum DELETE.
+            // FIN-PROD-11A: `ate` (agora - carencia) e SO o corte de elegibilidade. O marcador nasce e vence pelo relogio do banco; cada
+            // tentativa tem id proprio e so ela e finalizada.
+            const tentativa = crypto.randomUUID();
             const guarda = typeof deps.guardarCancelamento === "function"
-              ? await deps.guardarCancelamento(x.payment_id, ate).catch(() => "erro")
+              ? await deps.guardarCancelamento(x.payment_id, tentativa, ate).catch(() => "erro")
               : "erro";
             if (guarda !== "liberado") {
               n.cancelamentos_evitados++;
@@ -417,10 +421,16 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
             }
             // Marcador de cancelamento em andamento gravado: dai em diante TODA saida resolve o marcador (finalizar). Se esta
             // execucao morrer antes, o marcador expira e vale como 'inconclusivo' (reserva mantida, quarentena com aviso).
-            const finalizar = async (resultado: "concluido" | "recusado" | "inconclusivo") => {
-              try { await deps.concluirCancelamento(x.payment_id, resultado, ate); }
-              catch { n.erros++; }
+            // Devolve true so quando o banco confirmou ter resolvido ESTE marcador. false/erro = erro contado e, no caso de
+            // "concluido", nada e aplicado nem liberado (a proxima rodada ou o webhook concluem de forma idempotente).
+            const finalizar = async (resultado: "concluido" | "recusado" | "inconclusivo"): Promise<boolean> => {
+              try { if (await deps.concluirCancelamento(x.payment_id, tentativa, resultado) === true) return true; }
+              catch { /* contado abaixo */ }
+              n.erros++; return false;
             };
+            // Revalida o lease DEPOIS de gravar o marcador e ANTES do DELETE. Se perdeu, nada foi enviado: o marcador vira "recusado"
+            // (certeza de que nao houve DELETE) e a rodada para.
+            if (!(await seguirComoDono())) { await finalizar("recusado"); break; }
             // 5) cancelamento
             try {
               await asaas.cancelarCobranca(idCobranca);
@@ -448,9 +458,9 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
                 continue;
               }
               // Resposta conclusiva e coerente: removida = concluido; viva = o DELETE foi recusado e nada foi cancelado.
-              await finalizar(c.removida ? "concluido" : "recusado");
+              const resolvido = await finalizar(c.removida ? "concluido" : "recusado");
               const traduzivel = c.status === "REFUND_REQUESTED" || c.status === "REFUND_IN_PROGRESS" || Boolean(STATUS_ASAAS_PARA_ESTADO[c.status]);
-              if (!c.removida && traduzivel) await aplicarReal(c);
+              if (resolvido && !c.removida && traduzivel) await aplicarReal(c);
               await revisar(x.payment_id, idCobranca, "falha_cancelamento_hold", { etapa: "cancelamento", tipo: tipoErro, status_asaas: c.status, removida: c.removida === true, acao: c.removida ? "nada_aplicado_nem_liberado_proxima_rodada_conclui" : traduzivel ? "estado_real_aplicado_nada_liberado" : "nada_aplicado_nem_liberado" });
               continue;
             }
@@ -481,7 +491,7 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
               continue;
             }
             // Provedor mostrou a MESMA cobranca removida: o marcador e concluido ANTES de aplicar e liberar.
-            await finalizar("concluido");
+            if (!(await finalizar("concluido"))) { n.cancelamentos_evitados++; continue; }
             if ((await aplicar(depois, "PAYMENT_DELETED")) === null) { n.cancelamentos_evitados++; continue; }
           }
         }

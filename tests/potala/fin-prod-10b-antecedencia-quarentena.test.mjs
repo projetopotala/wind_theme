@@ -230,8 +230,10 @@ test("rollback: restaura as funcoes anteriores e remove o que a migration criou 
 /* ===================== FIN-PROD-10C ===================== */
 const protegido = async (pagamento) => (await db.query("select public.pay_auto_cancel_protected($1) v", [pagamento])).rows[0].v;
 /* FIN-PROD-10D: a guarda agora AUTORIZA E GRAVA o marcador de cancelamento em andamento (pay_begin_external_cancel). */
-const guarda = async (pagamento, agora = null) => (await as(U.CLIENT, "select public.pay_begin_external_cancel($1, coalesce($2::timestamptz, now())) v", [pagamento, agora], "service_role")).rows[0].v;
-const finalizar = async (pagamento, resultado) => (await as(U.CLIENT, "select public.pay_finish_external_cancel($1,$2) v", [pagamento, resultado], "service_role"));
+/* FIN-PROD-11A: cada chamada e uma tentativa com id proprio (ultimaTentativa); o segundo argumento e SO o corte de elegibilidade. */
+let ultimaTentativa = null;
+const guarda = async (pagamento, corte = null, tentativa = crypto.randomUUID()) => { const r = (await as(U.CLIENT, "select public.pay_begin_external_cancel($1, $2::uuid, coalesce($3::timestamptz, now())) v", [pagamento, tentativa, corte], "service_role")).rows[0].v; if (r === "liberado") ultimaTentativa = tentativa; return r; }; /* ultimaTentativa = ultima AUTORIZADA */
+const finalizar = async (pagamento, resultado, tentativa = ultimaTentativa) => (await as(U.CLIENT, "select public.pay_finish_external_cancel($1,$2::uuid,$3) v", [pagamento, tentativa, resultado], "service_role"));
 const estadoCancelamento = async (pagamento, em = null) => (await db.query("select public.pay_external_cancel_state($1, coalesce($2::timestamptz, now())) v", [pagamento, em])).rows[0].v;
 const abrir = (pagamento, motivo = "Pix original preservado para revisao do Owner") => as(U.OWNER, "select public.admin_pay_quarantine_open($1,$2) v", [pagamento, motivo]);
 const fechar = (q, decisao, nota = "Decisao registrada pelo Owner na revisao") => as(U.OWNER, "select public.admin_pay_quarantine_close($1,$2,$3) v", [q, decisao, nota]);
@@ -356,14 +358,107 @@ test("guarda do cancelamento: so 'liberado' para vencida e nao protegida; prazo,
     await db.query("update public.appointment_payments set status=$2 where id=$1", [pagamento, estado]);
     assert.equal(await guarda(pagamento), "estado_nao_cancelavel", estado);
   }
-  assert.equal((await as(U.CLIENT, "select public.pay_begin_external_cancel($1)", [pagamento])).ok, false, "cliente nao chama a guarda");
-  assert.equal((await as(U.CLIENT, "select public.pay_finish_external_cancel($1,'concluido')", [pagamento])).ok, false, "cliente nao resolve o marcador");
+  assert.equal((await as(U.CLIENT, "select public.pay_begin_external_cancel($1, gen_random_uuid())", [pagamento])).ok, false, "cliente nao chama a guarda");
+  assert.equal((await as(U.CLIENT, "select public.pay_finish_external_cancel($1, gen_random_uuid(), 'concluido')", [pagamento])).ok, false, "cliente nao resolve o marcador");
   assert.ok(req);
 }));
 
 /* ===================== FIN-PROD-10D: marcador de cancelamento em andamento ===================== */
-const inserirMarcador = (pagamento, iniciouHaMin, expiraEmMin, status = "em_andamento") =>
-  db.query("insert into public.appointment_payment_external_cancels(payment_id,status,started_at,expires_at,finished_at) values($1,$2,now()-make_interval(mins=>$3),now()+make_interval(mins=>$4), case when $2='em_andamento' then null else now() end)", [pagamento, status, iniciouHaMin, expiraEmMin]);
+const inserirMarcador = (pagamento, iniciouHaMin, expiraEmMin, status = "em_andamento", tentativa = crypto.randomUUID()) =>
+  db.query("insert into public.appointment_payment_external_cancels(attempt_id,payment_id,status,started_at,expires_at,finished_at) values($5,$1,$2,now()-make_interval(mins=>$3),now()+make_interval(mins=>$4), case when $2='em_andamento' then null else now() end)", [pagamento, status, iniciouHaMin, expiraEmMin, tentativa]);
+
+test("prazo (11A): QR tardio nao revive prazo vencido, credito de latencia limitado a 5 min e recarga/recuperacao nao reancoram", () => tx(async () => {
+  await seedBase(); await politica(); await ligar();
+  const slot = await slotEm(180);
+  const req = (await reservar(U.CLIENT, slot)).rows[0].v.id;
+  const p = (await preparar(U.CLIENT, req)).rows[0].v;
+  const hold = async () => (await db.query("select extract(epoch from (hold_expires_at - now()))/60 m from public.appointment_payments where id=$1", [p.id])).rows[0].m;
+  const reg = (payload) => as(U.CLIENT, "select public.pay_register_provider_charge($1,'pay_sint_11a',$2,now()+interval '1 day') v", [p.id, payload], "service_role");
+  // 1) 12 min de latencia ate o primeiro QR: o prazo original (30 - 12 = 18 min restantes) so ganha +5 min de credito
+  await db.query("update public.appointment_payments set hold_expires_at = now() + interval '18 minutes' where id=$1", [p.id]);
+  assert.equal((await reg("00020126SINTETICO")).ok, true);
+  const m1 = await hold(); assert.ok(m1 > 22.9 && m1 <= 23.01, `credito limitado a 5 min: ${m1}`);
+  // 2) recarga / recuperacao do mesmo QR (ja registrado): nao mexe
+  assert.equal((await reg("00020126SINTETICO")).ok, true);
+  assert.ok(Math.abs((await hold()) - m1) < 0.05, "regravar o QR nao reancora");
+  await db.query("update public.appointment_payments set hold_expires_at = hold_expires_at - interval '4 minutes' where id=$1", [p.id]);
+  assert.equal((await reg("00020126OUTROQR")).ok, true);
+  assert.ok((await hold()) < m1 - 3.9, "QR diferente em recarga tambem nao reancora");
+}));
+
+test("prazo (11A): primeiro QR so depois do prazo vencido nao revive o prazo", () => tx(async () => {
+  await seedBase(); await politica(); await ligar();
+  const slot = await slotEm(180);
+  const req = (await reservar(U.CLIENT, slot)).rows[0].v.id;
+  const p = (await preparar(U.CLIENT, req)).rows[0].v;
+  await db.query("update public.appointment_payments set hold_expires_at = now() - interval '3 minutes' where id=$1", [p.id]);
+  const r = await as(U.CLIENT, "select public.pay_register_provider_charge($1,'pay_sint_11a2','00020126SINTETICO',now()+interval '1 day') v", [p.id], "service_role");
+  assert.equal(r.ok, true, r.message);
+  const m = (await db.query("select extract(epoch from (hold_expires_at - now()))/60 m from public.appointment_payments where id=$1", [p.id])).rows[0].m;
+  assert.ok(m < 0, `prazo vencido continua vencido: ${m}`);
+}));
+
+test("marcador (11A): corte retroativo de 15 min e SO elegibilidade - o marcador nasce vigente pelo relogio do banco (10 min cheios)", () => tx(async () => {
+  const { pagamento } = await pagamentoVencido();
+  await db.query("update public.appointment_payments set hold_expires_at = now() - interval '20 minutes' where id=$1", [pagamento]);
+  const corte = (await db.query("select (now() - interval '15 minutes')::text c")).rows[0].c;
+  assert.equal(await guarda(pagamento, corte), "liberado");
+  const m = (await db.query("select attempt_id::text attempt_id, extract(epoch from (expires_at - now()))/60 vida, extract(epoch from (now() - started_at)) idade from public.appointment_payment_external_cancels where payment_id=$1", [pagamento])).rows[0];
+  assert.equal(m.attempt_id, ultimaTentativa);
+  assert.ok(m.vida > 9.9 && m.vida <= 10.01, `vida real do marcador ${m.vida} min (nunca 5 min por causa do corte)`);
+  assert.ok(m.idade >= 0 && m.idade < 5, "started_at e o relogio do banco, nao o corte");
+  assert.equal(await estadoCancelamento(pagamento), "em_andamento", "recem-criado e vigente");
+  const q = await abrir(pagamento);
+  assert.equal(q.ok, false, "quarentena recusada durante o DELETE"); assert.equal(q.code, "P0001");
+}));
+
+test("marcador (11A): dentro da carencia (vencido ha 5 min, corte de 15) nao libera; o corte nao vira data do marcador", () => tx(async () => {
+  const { pagamento } = await pagamentoVencido();
+  await db.query("update public.appointment_payments set hold_expires_at = now() - interval '5 minutes' where id=$1", [pagamento]);
+  const corte = (await db.query("select (now() - interval '15 minutes')::text c")).rows[0].c;
+  assert.equal(await guarda(pagamento, corte), "prazo_nao_venceu");
+  assert.equal((await db.query("select count(*)::int n from public.appointment_payment_external_cancels")).rows[0].n, 0);
+}));
+
+test("marcador (11A): finalizacao so atinge a tentativa dela; finalizacao tardia de marcador antigo (substituido) devolve false e nao toca o novo", () => tx(async () => {
+  const { pagamento } = await pagamentoVencido();
+  const A = crypto.randomUUID();
+  await inserirMarcador(pagamento, 20, -10, "em_andamento", A);          // execucao antiga morta (expirada)
+  assert.equal(await guarda(pagamento), "liberado");                      // tentativa B substitui A
+  const B = ultimaTentativa;
+  const st = async () => (await db.query("select status from public.appointment_payment_external_cancels where payment_id=$1 order by seq", [pagamento])).rows.map((x) => x.status);
+  assert.deepEqual(await st(), ["substituido", "em_andamento"]);
+  assert.equal((await finalizar(pagamento, "concluido", A)).rows[0].v, false, "A ja foi substituida: false, nao e sucesso");
+  assert.deepEqual(await st(), ["substituido", "em_andamento"], "o marcador B continua intacto");
+  assert.equal(await estadoCancelamento(pagamento), "em_andamento");
+  assert.equal((await finalizar(pagamento, "concluido", crypto.randomUUID())).rows[0].v, false, "id desconhecido: false");
+  assert.equal((await finalizar(pagamento, "concluido", null)).rows[0].v, false, "sem id: false");
+  assert.equal((await finalizar(pagamento, "inconclusivo", B)).rows[0].v, true);
+  assert.equal((await finalizar(pagamento, "concluido", B)).rows[0].v, false, "ja resolvido: nao resolve duas vezes");
+}));
+
+test("marcador (11A): execucao interrompida (marcador vencido) vale inconclusivo; a propria tentativa ainda finaliza tarde se ninguem a substituiu", () => tx(async () => {
+  const { pagamento } = await pagamentoVencido();
+  const A = crypto.randomUUID();
+  await inserirMarcador(pagamento, 20, -10, "em_andamento", A);
+  assert.equal(await estadoCancelamento(pagamento), "inconclusivo");
+  assert.equal((await finalizar(pagamento, "inconclusivo", A)).rows[0].v, true);
+  assert.equal(await estadoCancelamento(pagamento), "inconclusivo");
+}));
+
+test("marcador (11A): nova tentativa apos recuperacao segura; reutilizar o id nao libera; finalizar de outro pagamento nao atinge", () => tx(async () => {
+  const { pagamento } = await pagamentoVencido();
+  assert.equal(await guarda(pagamento), "liberado"); const A = ultimaTentativa;
+  assert.equal((await finalizar(pagamento, "inconclusivo", A)).rows[0].v, true);
+  assert.equal(await guarda(pagamento, null, A), "tentativa_repetida", "id ja usado nunca autoriza");
+  assert.equal(await guarda(pagamento, null, null), "tentativa_invalida");
+  assert.equal(await guarda(pagamento), "liberado", "inconclusivo + reconsulta viva: nova tentativa com id novo");
+  const B = ultimaTentativa;
+  assert.notEqual(A, B);
+  const outro = (await db.query("select gen_random_uuid() u")).rows[0].u;
+  assert.equal((await finalizar(outro, "concluido", B)).rows[0].v, false, "tentativa de outro pagamento nao e resolvida");
+  assert.equal(await estadoCancelamento(pagamento), "em_andamento");
+}));
 
 test("concorrencia (10D): a guarda GRAVA o marcador; a segunda tentativa e recusada; a quarentena NAO abre enquanto o cancelamento esta em andamento", () => tx(async () => {
   const { pagamento } = await pagamentoVencido();

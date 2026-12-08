@@ -143,6 +143,7 @@ grant execute on function public.pay_auto_cancel_protected(uuid) to service_role
 create table public.appointment_payment_external_cancels (
   id uuid primary key default gen_random_uuid(),
   seq bigint generated always as identity,
+  attempt_id uuid not null unique,
   payment_id uuid not null references public.appointment_payments(id),
   status text not null default 'em_andamento' check (status in ('em_andamento', 'concluido', 'recusado', 'inconclusivo', 'substituido')),
   started_at timestamptz not null default now(),
@@ -165,7 +166,7 @@ begin
     raise exception 'A trilha de cancelamento externo e somente de inclusao.' using errcode = '42501';
   end if;
   if old.status in ('concluido', 'recusado', 'substituido') or new.payment_id <> old.payment_id or new.started_at <> old.started_at
-     or new.expires_at <> old.expires_at or new.seq <> old.seq
+     or new.expires_at <> old.expires_at or new.seq <> old.seq or new.attempt_id <> old.attempt_id
      or (old.status = 'inconclusivo' and new.status <> 'substituido') then
     raise exception 'Alteracao nao permitida na trilha de cancelamento externo.' using errcode = '42501';
   end if;
@@ -191,49 +192,58 @@ grant execute on function public.pay_external_cancel_state(uuid, timestamptz) to
 
 -- Chamada pelo reconciliador IMEDIATAMENTE antes do DELETE no provedor. Trava a linha do pagamento (a abertura da quarentena
 -- trava a mesma linha) e decide; se autorizar, GRAVA o marcador na mesma transacao. Sem 'liberado' nao ha DELETE.
--- Um marcador anterior inconclusivo/expirado e substituido: o reconciliador acabou de reconsultar a cobranca no provedor
--- (viva) e a execucao anterior ja nao existe (10 min > tempo maximo da Edge Function).
-create or replace function public.pay_begin_external_cancel(p_payment_id uuid, p_now timestamptz default now()) returns text
+-- FIN-PROD-11A: tres relogios separados. (1) p_corte e SO o corte de elegibilidade (o reconciliador passa agora - carencia de
+-- 15 min); nunca vira data do marcador. (2) started_at/expires_at usam o relogio OFICIAL do banco (now()): o marcador sempre
+-- nasce vigente por 10 min. (3) a finalizacao tambem usa o relogio do banco. p_attempt identifica a tentativa (uuid gerado
+-- pela execucao, unico na tabela): reutilizar um id ja gravado NAO libera. Um marcador anterior inconclusivo/expirado e
+-- substituido (o reconciliador acabou de reconsultar a cobranca viva no provedor e a execucao anterior ja nao existe).
+-- 10 min NAO e prova de seguranca por si so: e o teto do tempo de uma execucao; sem 'liberado' nunca ha DELETE.
+create or replace function public.pay_begin_external_cancel(p_payment_id uuid, p_attempt uuid, p_corte timestamptz default now()) returns text
 language plpgsql security definer set search_path = '' as $$
-declare pay public.appointment_payments; estado text;
+declare pay public.appointment_payments; estado text; agora timestamptz := now();
 begin
+  if p_attempt is null then return 'tentativa_invalida'; end if;
   select * into pay from public.appointment_payments where id = p_payment_id for update;
   if not found then return 'inexistente'; end if;
   if public.pay_auto_cancel_protected(pay.id) then return 'em_quarentena_financeira'; end if;
-  if pay.hold_expires_at >= p_now then return 'prazo_nao_venceu'; end if;
+  if pay.hold_expires_at >= coalesce(p_corte, agora) then return 'prazo_nao_venceu'; end if;
   if pay.status not in ('criando', 'aguardando_pagamento', 'vencido') then return 'estado_nao_cancelavel'; end if;
-  estado := public.pay_external_cancel_state(pay.id, p_now);
+  if exists (select 1 from public.appointment_payment_external_cancels where attempt_id = p_attempt) then return 'tentativa_repetida'; end if;
+  estado := public.pay_external_cancel_state(pay.id, agora);
   if estado = 'em_andamento' then return 'cancelamento_em_andamento'; end if;
   if estado = 'inconclusivo' then
     update public.appointment_payment_external_cancels
-       set status = 'substituido', finished_at = p_now
+       set status = 'substituido', finished_at = agora
      where payment_id = pay.id and status in ('em_andamento', 'inconclusivo');
   end if;
-  insert into public.appointment_payment_external_cancels (payment_id, started_at, expires_at)
-  values (pay.id, p_now, p_now + interval '10 minutes');
+  insert into public.appointment_payment_external_cancels (attempt_id, payment_id, started_at, expires_at)
+  values (p_attempt, pay.id, agora, agora + interval '10 minutes');
   return 'liberado';
 end;
 $$;
 
--- Resolve o marcador vigente depois da chamada externa. Devolve false quando nao havia marcador em andamento.
-create or replace function public.pay_finish_external_cancel(p_payment_id uuid, p_outcome text, p_now timestamptz default now()) returns boolean
+-- Resolve EXATAMENTE o marcador desta tentativa depois da chamada externa. Devolve false quando essa tentativa nao esta mais
+-- em andamento (ja substituida, resolvida ou inexistente): quem chama NAO trata false como sucesso. Nunca atinge o marcador
+-- de outra tentativa, mesmo mais recente.
+create or replace function public.pay_finish_external_cancel(p_payment_id uuid, p_attempt uuid, p_outcome text) returns boolean
 language plpgsql security definer set search_path = '' as $$
 declare linhas integer;
 begin
   if p_outcome is null or p_outcome not in ('concluido', 'recusado', 'inconclusivo') then
     raise exception 'Resultado de cancelamento externo invalido.' using errcode = '22023';
   end if;
+  if p_attempt is null then return false; end if;
   perform 1 from public.appointment_payments where id = p_payment_id for update;
-  update public.appointment_payment_external_cancels set status = p_outcome, finished_at = p_now
-   where payment_id = p_payment_id and status = 'em_andamento';
+  update public.appointment_payment_external_cancels set status = p_outcome, finished_at = now()
+   where payment_id = p_payment_id and attempt_id = p_attempt and status = 'em_andamento';
   get diagnostics linhas = row_count;
   return linhas > 0;
 end;
 $$;
-revoke all on function public.pay_begin_external_cancel(uuid, timestamptz) from public, anon, authenticated;
-revoke all on function public.pay_finish_external_cancel(uuid, text, timestamptz) from public, anon, authenticated;
-grant execute on function public.pay_begin_external_cancel(uuid, timestamptz) to service_role;
-grant execute on function public.pay_finish_external_cancel(uuid, text, timestamptz) to service_role;
+revoke all on function public.pay_begin_external_cancel(uuid, uuid, timestamptz) from public, anon, authenticated;
+revoke all on function public.pay_finish_external_cancel(uuid, uuid, text) from public, anon, authenticated;
+grant execute on function public.pay_begin_external_cancel(uuid, uuid, timestamptz) to service_role;
+grant execute on function public.pay_finish_external_cancel(uuid, uuid, text) to service_role;
 
 create or replace function public.admin_pay_quarantine_open(p_payment_id uuid, p_reason text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -379,9 +389,9 @@ begin
          and exists (select 1 from public.appointment_requests r where r.id = p.request_id and r.reservation_schedule_id is null
                        and r.status in ('recebida', 'em_contato'))), '[]'::jsonb),
     -- FIN-PROD-10D: cobrancas com cancelamento externo em andamento ou de resultado desconhecido (reserva mantida)
-    'cancelamentos_externos_pendentes', coalesce((select jsonb_agg(jsonb_build_object('payment_id', p.id, 'estado', public.pay_external_cancel_state(p.id, p_now)))
+    'cancelamentos_externos_pendentes', coalesce((select jsonb_agg(jsonb_build_object('payment_id', p.id, 'estado', public.pay_external_cancel_state(p.id)))
         from public.appointment_payments p
-       where public.pay_external_cancel_state(p.id, p_now) <> 'nenhum'), '[]'::jsonb),
+       where public.pay_external_cancel_state(p.id) <> 'nenhum'), '[]'::jsonb),
     'matriculas_pendentes', (select count(*) from public.course_pix_payments c
         where c.status = 'recebido' and c.enrollment_outcome = 'matricula_pendente'));
 end;
@@ -583,12 +593,16 @@ begin
          pix_copy_paste = coalesce(p_pix_payload, pix_copy_paste), pix_expires_at = coalesce(p_pix_expires_at, pix_expires_at),
          status = case when status = 'criando' then 'aguardando_pagamento' else status end
    where id = p_payment_id returning * into pay;
-  if p_pix_payload is not null and anterior is null and pay.status = 'aguardando_pagamento'
+  -- FIN-PROD-11A: so a PRIMEIRA gravacao do QR reancora (anterior is null). Recarga, recuperacao ou regravacao do mesmo Pix nunca
+  -- mexe no prazo. Tambem nunca ressuscita um prazo ja vencido (hold_expires_at > now()) e o credito de latencia e limitado a
+  -- 5 minutos sobre o prazo original: se o QR demorar mais, a pessoa recebe MENOS de 30 min (a Edge devolve o prazo real).
+  if p_pix_payload is not null and anterior is null and pay.status = 'aguardando_pagamento' and pay.hold_expires_at > now()
      and public.appointment_prepayment_required(pay.offering_id) then
     select s.starts_at into inicio from public.appointment_requests r
       join public.appointment_slots s on s.id = r.appointment_slot_id where r.id = pay.request_id;
     if inicio is not null then
       limite := least(now() + make_interval(mins => public.appointment_prepayment_hold_minutes()),
+                      pay.hold_expires_at + interval '5 minutes',
                       inicio - make_interval(mins => public.appointment_prepayment_lead_minutes() - public.appointment_prepayment_hold_minutes()));
       if limite > pay.hold_expires_at then
         update public.appointment_payments set hold_expires_at = limite where id = pay.id returning * into pay;
@@ -628,7 +642,7 @@ begin
   -- FIN-PROD-10D: cancelamento externo em andamento ou com resultado desconhecido: a reserva so cai com o provedor confirmando.
   -- (Aqui o pagamento ja esta 'cancelado' internamente, ou seja, o provedor confirmou a remocao; o marcador so impede liberar
   -- enquanto um DELETE vigente nao foi resolvido.)
-  if public.pay_external_cancel_state(pay.id, p_now) = 'em_andamento' then return 'cancelamento_em_andamento'; end if;
+  if public.pay_external_cancel_state(pay.id) = 'em_andamento' then return 'cancelamento_em_andamento'; end if;
   select * into r from public.appointment_requests where id = pay.request_id for update;
   if not found then return 'sem_solicitacao'; end if;
   if r.status not in ('recebida', 'em_contato') or r.reservation_schedule_id is not null then return 'solicitacao_ja_tratada'; end if;
