@@ -118,7 +118,7 @@ export function pedidosDeInscricao(pedidos = []) {
         && ["criando", "aguardando_pagamento", "em_processamento"].includes(pix.status);
       return `<li class="mp-cartao mp-cartao-curso" data-inscricao-curso="${esc(p.id)}">
         <div class="mp-cartao-corpo">
-          <p class="mp-status" data-status="${esc(p.status)}">${esc(rotulo)}</p>
+          <p class="mp-status" data-status="${esc(p.status)}"${situacao ? ` data-situacao="${esc(situacao.id)}"` : ""}>${esc(rotulo)}</p>
           <h3 class="mp-cartao-titulo">${esc(p.course_title || "Curso")}</h3>
           <p class="mp-cartao-detalhe">${esc([p.mode === "online" ? "Online" : "Presencial", reais(p.price_cents)].filter(Boolean).join(" · "))}</p>
           ${nota ? `<p class="mp-cartao-detalhe">${esc(nota)}</p>` : ""}

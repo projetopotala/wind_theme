@@ -155,3 +155,81 @@ test("navegador | falha na leitura da liberacao nao derruba a tela e a demonstra
   assert.match(app.slice(i - 60, i + 200), /try \{[\s\S]*estadosLiberacao[\s\S]*\} catch \{\s*resultado\.estadosLiberacao = \[\];/);
   assert.match(ler("outputs/js/conta/adaptadores/demonstracao.js"), /async estadosLiberacao\(\) \{ return \[\]; \}/);
 });
+
+/* ---------------- HOM-PROD-08B: estados de curso por desfecho + atualizacao sem recarregar ---------------- */
+import { aguardaAtualizacaoDoServidor } from "../../outputs/js/conta/pagamentos/liberacao.js";
+
+const PEDIDO_CURSO = (status, pix) => ({ id: "x", status, course_title: "C", price_cents: 100, pix });
+
+test("curso 08B | cada desfecho do servidor tem o seu estado e nunca promete o que nao aconteceu", () => {
+  const sit = (status, pix) => situacaoDoPedidoDeCurso(PEDIDO_CURSO(status, pix));
+  assert.equal(sit("aguardando_pagamento", { status: "recebido", enrollment_outcome: "matricula_pendente" }).rotulo, "Matrícula pendente");
+  assert.equal(sit("aguardando_pagamento", { status: "recebido", enrollment_outcome: "pendente" }).rotulo, "Processando matrícula");
+  assert.equal(sit("aguardando_pagamento", { status: "recebido" }).rotulo, "Processando matrícula");
+  assert.equal(sit("aguardando_pagamento", { status: "recebido", enrollment_outcome: "pagamento_tardio" }).rotulo, "Pagamento tardio");
+  assert.equal(sit("cancelada", { status: "recebido", enrollment_outcome: "pagamento_tardio" }).rotulo, "Pagamento tardio");
+  assert.equal(sit("aguardando_pagamento", { status: "recebido", enrollment_outcome: "revisao" }).rotulo, "Pagamento em revisão");
+  assert.equal(sit("matriculada", { status: "recebido", enrollment_outcome: "matriculada" }).rotulo, "Matrícula confirmada");
+  assert.equal(sit("matriculada", { status: "recebido", enrollment_outcome: "revisao" }).rotulo, "Pagamento em revisão", "matricula nao comprovada nao e 'confirmada'");
+  assert.equal(sit("aguardando_pagamento", { status: "estornado" }).rotulo, "Estorno");
+  assert.equal(sit("aguardando_pagamento", { status: "em_contestacao" }).rotulo, "Contestação");
+  assert.equal(sit("matriculada", { status: "estornado" }).rotulo, "Estorno", "estorno nunca aparece como matricula confirmada");
+  assert.equal(sit("matriculada", { status: "em_contestacao" }).rotulo, "Contestação");
+  assert.equal(sit("cancelada", { status: "recebido" }), null, "sem o desfecho do servidor, pedido encerrado segue como antes");
+});
+
+test("curso 08B | revisao definitiva nunca aparece como 'Processando matricula' e nenhum estado manda pagar de novo", () => {
+  for (const [status, pix] of [["aguardando_pagamento", { status: "recebido", enrollment_outcome: "revisao" }], ["aguardando_pagamento", { status: "estornado" }], ["aguardando_pagamento", { status: "em_contestacao" }], ["aguardando_pagamento", { status: "divergente" }], ["cancelada", { status: "recebido", enrollment_outcome: "pagamento_tardio" }]]) {
+    const s = situacaoDoPedidoDeCurso(PEDIDO_CURSO(status, pix));
+    assert.doesNotMatch(s.rotulo, /Processando|Aguardando/); assert.equal(s.acompanhar, false);
+    assert.match(s.nota, /não pague de novo/i);
+  }
+});
+
+test("curso 08B | tela: rotulo certo por situacao (data-situacao) e sem formulario de pagar de novo", () => {
+  const html = pedidosDeInscricao([
+    { id: "p", status: "aguardando_pagamento", course_title: "P", price_cents: 100, pix: { status: "recebido", enrollment_outcome: "matricula_pendente" } },
+    { id: "t", status: "cancelada", course_title: "T", price_cents: 100, pix: { status: "recebido", enrollment_outcome: "pagamento_tardio" } },
+    { id: "e", status: "aguardando_pagamento", course_title: "E", price_cents: 100, pix: { status: "estornado" } },
+    { id: "c", status: "aguardando_pagamento", course_title: "K", price_cents: 100, pix: { status: "em_contestacao" } },
+    { id: "r", status: "aguardando_pagamento", course_title: "R", price_cents: 100, pix: { status: "recebido", enrollment_outcome: "revisao" } },
+  ]);
+  const cartao = (id) => html.split(`data-inscricao-curso="${id}"`)[1].split("</li>")[0];
+  for (const [id, situacao, rotulo] of [["p", "matricula_pendente", "Matrícula pendente"], ["t", "pagamento_tardio", "Pagamento tardio"], ["e", "estorno", "Estorno"], ["c", "contestacao", "Contestação"], ["r", "pagamento_em_revisao", "Pagamento em revisão"]]) {
+    assert.match(cartao(id), new RegExp(`data-situacao="${situacao}"`), id); assert.match(cartao(id), new RegExp(rotulo), id);
+    assert.doesNotMatch(cartao(id), /data-form="pagar-pix-curso"/, `${id}: nunca oferece pagar de novo`);
+  }
+});
+
+test("atualizacao 08B | so rele o servidor enquanto ha algo a esperar; estados definitivos nunca pedem nova leitura", () => {
+  const esperando = [
+    { estadosLiberacao: [{ request_id: "a", state: "aguardando_pagamento" }] },
+    { estadosLiberacao: [{ request_id: "a", state: "processando_confirmacao" }] },
+    { estadosLiberacao: [{ request_id: "a", state: "pagamento_recebido" }] },
+    { inscricoesCursos: [PEDIDO_CURSO("aguardando_pagamento", { status: "aguardando_pagamento" })] },
+    { inscricoesCursos: [PEDIDO_CURSO("aguardando_pagamento", { status: "recebido", enrollment_outcome: "matricula_pendente" })] },
+    { inscricoesCursos: [PEDIDO_CURSO("aguardando_pagamento", { status: "recebido" })] },
+  ];
+  for (const d of esperando) assert.equal(aguardaAtualizacaoDoServidor(d), true, JSON.stringify(d));
+  const definitivos = [
+    null, undefined, {}, { estadosLiberacao: [] },
+    { estadosLiberacao: [{ state: "confirmado" }, { state: "atendimento_confirmado" }, { state: "pagamento_em_revisao" }, { state: "cobranca_expirada" }] },
+    { inscricoesCursos: [PEDIDO_CURSO("matriculada", { status: "recebido", enrollment_outcome: "matriculada" })] },
+    { inscricoesCursos: [PEDIDO_CURSO("aguardando_pagamento", { status: "recebido", enrollment_outcome: "revisao" }), PEDIDO_CURSO("aguardando_pagamento", { status: "estornado" }), PEDIDO_CURSO("aguardando_pagamento", { status: "em_contestacao" })] },
+    { inscricoesCursos: [PEDIDO_CURSO("cancelada", { status: "recebido", enrollment_outcome: "pagamento_tardio" })] },
+  ];
+  for (const d of definitivos) assert.equal(aguardaAtualizacaoDoServidor(d), false, JSON.stringify(d));
+});
+
+test("atualizacao 08B | revalida sem recarregar: so le, respeita quem digita, aba escondida, leitura falha e teto", () => {
+  const app = ler("outputs/js/conta/spa/app.js");
+  assert.match(app, /INTERVALO_DE_REVISAO_MS = 20_000/); assert.match(app, /MAXIMO_DE_REVISOES = 45/);
+  assert.match(app, /addEventListener\("visibilitychange", aoVoltarParaAba\)/); assert.match(app, /removeEventListener\("visibilitychange", aoVoltarParaAba\)/);
+  const corpo = app.slice(app.indexOf("async function revalidarEstado()"), app.indexOf("function agendarRevisao()"));
+  assert.match(corpo, /aguardaAtualizacaoDoServidor\(dados\)/, "so quando ha algo a esperar");
+  assert.match(corpo, /input, textarea, select/, "nao interrompe quem esta digitando");
+  assert.match(corpo, /novo\.falhas\.length > 0/, "leitura incompleta nao troca o que a pessoa ve");
+  assert.doesNotMatch(corpo, /\.rpc\(|confirm|retry|auto_confirm/);
+  assert.match(app.slice(app.indexOf("function agendarRevisao()"), app.indexOf("const aoVoltarParaAba")), /documento\.visibilityState !== "hidden"/);
+  assert.match(app, /clearTimeout\?\.\(temporizadorDeRevisao\)/, "destroy limpa o temporizador");
+});
