@@ -1,13 +1,14 @@
 -- HOM-PROD-08: reversao da migration 202612070004. NAO APLICADA.
 -- Devolve o nucleo, o wrapper e course_pix_apply_event ao texto de producao e remove os objetos novos.
--- RECUSA se houver confirmacao automatica registrada, pendencia do Owner do tipo novo ou matricula pendente: tratar antes,
--- para nao perder auditoria nem deixar pagamento sem desfecho. Reservas ja confirmadas permanecem (sao dados do Instituto).
+-- RECUSA se houver QUALQUER item da fila de confirmacao automatica (pendente, com ou sem tentativa; confirmado; bloqueado),
+-- trilha de tentativas, pendencia do Owner do tipo novo ou matricula pendente: tratar antes, para nao perder auditoria,
+-- trilha de tentativas nem deixar pagamento sem desfecho. Reservas ja confirmadas permanecem (sao dados do Instituto).
 -- A linha 202612070004 do historico so sai com migration repair (autorizacao propria).
 begin;
 
 do $$
 begin
-  if exists (select 1 from public.pay_auto_confirmations where status in ('confirmado', 'ja_reservado', 'bloqueado'))
+  if exists (select 1 from public.pay_auto_confirmations where status in ('confirmado', 'ja_reservado', 'bloqueado', 'pendente') or attempts > 0)
      or exists (select 1 from public.pay_reconciliation_log where kind = 'confirmacao_automatica_bloqueada')
      or exists (select 1 from public.course_pix_payments where enrollment_outcome = 'matricula_pendente') then
     raise exception 'Ha registros da HOM-PROD-08; trate-os antes de reverter.' using errcode = '55000';

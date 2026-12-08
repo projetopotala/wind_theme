@@ -327,3 +327,74 @@ test("08B | automatica x manual: Owner confirmou antes; a automatica reconhece e
   assert.equal(await agendas(ids.A.req), 1);
   assert.equal((await slotDe(ids.A.slot)).status, "booked");
 }));
+
+/* ---------------- HOM-PROD-08B | G e H: guard do rollback e ciclo aplica -> reverte -> reaplica -> reverte ---------------- */
+/** Trecho DO $$ ... $$ do proprio arquivo de rollback (o guard real), executavel dentro da transacao do teste. */
+const GUARD = (() => {
+  const m = readFileSync(ROLLBACK, "utf8").match(/do \$\$[\s\S]*?end \$\$;/);
+  assert.ok(m, "o rollback tem o guard");
+  return m[0];
+})();
+async function guardRecusa() {
+  await db.exec("savepoint guard");
+  try { await db.exec(GUARD); await db.exec("release savepoint guard"); return null; }
+  catch (e) { await db.exec("rollback to savepoint guard"); return e.code; }
+}
+
+test("08B rollback | sem nenhum registro da HOM-PROD-08 o guard libera", () => tx(async () => {
+  assert.equal(await guardRecusa(), null);
+}));
+
+test("08B rollback | item PENDENTE (mesmo sem tentativa) e trilha de tentativas BLOQUEIAM o rollback e nada e perdido", () => tx(async () => {
+  const ids = await semear();
+  const p = await recebido("A", ids);
+  await db.query("insert into public.pay_auto_confirmations(payment_id, request_id, status, attempts, next_attempt_at) values ($1,$2,'pendente',0,now())", [p.id, ids.A.req]);
+  assert.equal(await guardRecusa(), "55000", "pendente sem tentativa");
+  await db.query("update public.pay_auto_confirmations set attempts = 2, last_reason = 'erro_55P03' where payment_id = $1", [p.id]);
+  assert.equal(await guardRecusa(), "55000", "pendente com trilha de tentativas");
+  const e = await estado(p.id);
+  assert.deepEqual([e.status, e.attempts, e.last_reason], ["pendente", 2, "erro_55P03"], "trilha intacta apos a recusa");
+  // Mesmo que o item deixe de estar 'pendente', a trilha de tentativas continua impedindo o rollback.
+  await db.query("update public.pay_auto_confirmations set status = 'ja_reservado' where payment_id = $1", [p.id]);
+  assert.equal(await guardRecusa(), "55000");
+}));
+
+test("08B rollback | confirmado, bloqueado e pendencia do Owner BLOQUEIAM o rollback", () => tx(async () => {
+  const ids = await semear();
+  const p = await recebido("A", ids);
+  assert.equal((await auto(p.id)).resultado, "confirmado");
+  assert.equal(await guardRecusa(), "55000", "confirmado");
+  assert.equal(await agendas(ids.A.req), 1, "reserva confirmada permanece");
+  const q = await recebido("B", ids);
+  await db.query("insert into public.pay_auto_confirmations(payment_id, request_id, status, attempts, next_attempt_at, last_reason) values ($1,$2,'pendente',5,now(),'erro_55P03')", [q.id, ids.B.req]);
+  await auto(q.id);
+  assert.equal((await estado(q.id)).status, "bloqueado");
+  assert.equal((await revisoes(q.id)).length, 1);
+  await db.query("delete from public.pay_auto_confirmations where payment_id = $1", [p.id]);
+  assert.equal(await guardRecusa(), "55000", "bloqueado + pendencia do Owner");
+}));
+
+test("08B rollback | ciclo completo: aplica -> reverte -> reaplica -> reverte, sempre devolvendo o texto de producao e a chave desligada", async () => {
+  const d = await montar();
+  try {
+    const md5 = async (sig) => (await d.query(`select md5(pg_get_functiondef('public.${sig}'::regprocedure)) as m`)).rows[0].m;
+    const core = "confirm_appointment_request_reservation_core(uuid,timestamptz,text,jsonb)";
+    const wrap = "confirm_appointment_request_reservation(uuid,timestamptz,text,jsonb)";
+    const aplicar = readFileSync(new URL("202612070004_hom_prod08_liberacao_automatica.sql", DIR), "utf8");
+    const reverter = readFileSync(ROLLBACK, "utf8");
+    for (let ciclo = 1; ciclo <= 2; ciclo++) {
+      assert.equal((await d.query("select enabled from public.pay_auto_confirm_settings")).rows[0].enabled, false, `ciclo ${ciclo}: nasce desligada`);
+      assert.equal((await d.query("select count(*)::int n from public.pay_auto_confirm_settings")).rows[0].n, 1);
+      assert.equal((await d.query("select count(*)::int n from public.pay_auto_confirmations")).rows[0].n, 0);
+      assert.notEqual(await md5(core), PROD.core);
+      await d.exec(reverter);
+      assert.equal(await md5(core), PROD.core, `ciclo ${ciclo}: nucleo de producao`);
+      assert.equal(await md5(wrap), PROD.wrapper, `ciclo ${ciclo}: wrapper de producao`);
+      assert.equal((await d.query("select to_regclass('public.pay_auto_confirmations') as t")).rows[0].t, null);
+      assert.equal((await d.query("select to_regclass('public.pay_auto_confirm_settings') as t")).rows[0].t, null);
+      await d.exec(aplicar);
+    }
+    // Estado final: reaplicado e desligado, sem registros.
+    assert.equal((await d.query("select enabled from public.pay_auto_confirm_settings")).rows[0].enabled, false);
+  } finally { await d.close(); }
+});
