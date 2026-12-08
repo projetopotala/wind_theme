@@ -32,6 +32,13 @@ export type Preparado = {
 };
 export type DadosCliente = { nome: string; email: string | null; cpfCnpj: string | null; asaasClienteId: string | null };
 export type QrSalvo = { copiaECola: string; expiraEm: string };
+
+// Prazo vigente devolvido pelo banco ao gravar o Pix (pode ter sido reancorado para dar os 30 min a partir do QR). So aceita
+// uma data valida; qualquer outra coisa mantem o prazo da preparacao.
+export function holdVigente(salvo: { data?: unknown }, padrao: string): string {
+  const v = (salvo.data as { hold_expires_at?: unknown } | null | undefined)?.hold_expires_at;
+  return typeof v === "string" && !Number.isNaN(Date.parse(v)) ? v : padrao;
+}
 export type CriarPagamentoDeps = {
   env(nome: string): string | undefined;
   fetch: FetchLike;
@@ -41,7 +48,8 @@ export type CriarPagamentoDeps = {
   dadosCliente(usuarioId: string): Promise<DadosCliente | null>;
   salvarClienteAsaas(usuarioId: string, asaasClienteId: string, tipo?: "cpf" | "cnpj", ultimos4?: string): Promise<void>;
   // qr = null grava so o id externo (passo 3); com qr grava tambem o Pix. Idempotente para o mesmo id.
-  registrar(pagamentoId: string, asaasPagamentoId: string, qr: QrSalvo | null): Promise<{ error?: unknown }>;
+  // FIN-PROD-10D: o banco REANCORA o prazo comercial ao gravar o Pix pela primeira vez; o `data` devolvido traz o prazo vigente.
+  registrar(pagamentoId: string, asaasPagamentoId: string, qr: QrSalvo | null): Promise<{ data?: unknown; error?: unknown }>;
   falhar(pagamentoId: string, motivo: string): Promise<void>;
   log?(linha: Record<string, unknown>): void;
   descricaoCobranca?(preparado: Preparado): string;
@@ -94,8 +102,8 @@ export function criarCriarPagamentoHandler(deps: CriarPagamentoDeps) {
     if (error || !data) {
       const c = error?.code ?? "";
       // PT503: a chave geral de cobrancas no banco esta desligada (nenhuma cobranca nova nasce).
-      return responder(c === "42501" || c === "PT403" ? 403 : c === "P0002" ? 404 : c === "22023" || c === "PT409" ? 409 : c === "PT422" ? 422 : c === "PT503" ? 503 : 502,
-        { message: c === "42501" || c === "PT403" ? "Este pedido não está autorizado para o piloto Pix." : c === "PT422" ? "Este atendimento ainda não tem valor definido para pagamento online." : c === "PT503" ? "O pagamento ainda não está disponível." : "Não foi possível preparar o pagamento." }, h);
+      return responder(c === "42501" || c === "PT403" ? 403 : c === "P0002" ? 404 : c === "22023" || c === "PT409" || c === "PT410" ? 409 : c === "PT422" ? 422 : c === "PT503" ? 503 : 502,
+        { message: c === "42501" || c === "PT403" ? "Este pedido não está autorizado para o piloto Pix." : c === "PT422" ? "Este atendimento ainda não tem valor definido para pagamento online." : c === "PT503" ? "O pagamento ainda não está disponível." : "Não foi possível preparar o pagamento.", ...(c === "PT410" ? { reason: "prazo_curto" } : {}) }, h);
     }
     const resumo = { payment_id: data.id, amount_cents: data.amount_cents, currency: "BRL", service: data.service_title, hold_expires_at: data.hold_expires_at };
     const asaas = criarClienteAsaas({ baseUrl: config.baseUrl, apiKey: config.apiKey, fetch: deps.fetch, log: deps.log, permitirProducao: config.ambiente === "production" });
@@ -110,7 +118,7 @@ export function criarCriarPagamentoHandler(deps: CriarPagamentoDeps) {
         const qr = await asaas.obterPixQrCode(idExterno);
         const salvo = await deps.registrar(data.id, idExterno, { copiaECola: qr.copiaECola, expiraEm: qr.expiraEm }).catch(() => ({ error: true }));
         if (salvo.error) return responder(502, { ...resumo, status: data.status, pix_ready: false, retry_same_request: true, message: "O Pix foi gerado, mas ainda não conseguimos salvá-lo. Tente de novo em instantes." }, h);
-        return responder(200, { ...resumo, status: "aguardando_pagamento", replayed: true, recovered: true, pix_ready: true, pix: { copia_e_cola: qr.copiaECola, imagem_base64: qr.imagemBase64, expira_em: qr.expiraEm } }, h);
+        return responder(200, { ...resumo, hold_expires_at: holdVigente(salvo, resumo.hold_expires_at), status: "aguardando_pagamento", replayed: true, recovered: true, pix_ready: true, pix: { copia_e_cola: qr.copiaECola, imagem_base64: qr.imagemBase64, expira_em: qr.expiraEm } }, h);
       } catch {
         return responder(502, { ...resumo, status: data.status, pix_ready: false, retry_same_request: true, message: "Seu pagamento já foi criado, mas o Pix ainda não está disponível. Tente de novo em instantes." }, h);
       }
@@ -180,7 +188,7 @@ export function criarCriarPagamentoHandler(deps: CriarPagamentoDeps) {
       const qr = await asaas.obterPixQrCode(cobranca.id);
       const salvo = await deps.registrar(data.id, cobranca.id, { copiaECola: qr.copiaECola, expiraEm: qr.expiraEm }).catch(() => ({ error: true }));
       if (salvo.error) return responder(502, { ...resumo, status: "aguardando_pagamento", pix_ready: false, retry_same_request: true, message: "O Pix foi gerado, mas ainda não conseguimos salvá-lo. Tente de novo em instantes." }, h);
-      return responder(200, { ...resumo, status: "aguardando_pagamento", replayed: false, pix_ready: true, pix: { copia_e_cola: qr.copiaECola, imagem_base64: qr.imagemBase64, expira_em: qr.expiraEm } }, h);
+      return responder(200, { ...resumo, hold_expires_at: holdVigente(salvo, resumo.hold_expires_at), status: "aguardando_pagamento", replayed: false, pix_ready: true, pix: { copia_e_cola: qr.copiaECola, imagem_base64: qr.imagemBase64, expira_em: qr.expiraEm } }, h);
     } catch {
       return responder(502, { ...resumo, status: "aguardando_pagamento", pix_ready: false, retry_same_request: true, message: "Seu pagamento foi criado, mas o Pix ainda não está disponível. Tente de novo em instantes." }, h);
     }

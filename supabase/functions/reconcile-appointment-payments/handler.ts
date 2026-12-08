@@ -33,6 +33,14 @@ export type ReconciliadorDeps = {
   // revisao foi gravada e false quando ja existia uma aberta (pay_log_review nao duplica). Mocks antigos devolvem void.
   abrirRevisao(pagamentoId: string | null, asaasId: string | null, tipo: TipoRevisao, detalhe: Record<string, unknown>): Promise<boolean | void>;
   liberarReserva(pagamentoId: string, ate?: Date): Promise<string>;
+  // FIN-PROD-10D (FALHA FECHADA): autorizacao positiva do banco IMEDIATAMENTE antes do cancelamento externo; o banco grava o
+  // marcador de cancelamento em andamento na mesma transacao. So o texto 'liberado' deixa cancelar. 'em_quarentena_financeira',
+  // 'cancelamento_em_andamento', qualquer outro valor, erro, funcao ausente ou DEPENDENCIA AUSENTE: nada e cancelado.
+  guardarCancelamento(pagamentoId: string, tentativa: string, corte?: Date): Promise<string>;
+  // Resolve o marcador depois da chamada externa: 'concluido' (provedor mostrou a cobranca removida), 'recusado' (DELETE
+  // recusado e a cobranca segue viva) ou 'inconclusivo' (estado real desconhecido: a reserva e mantida).
+  // FIN-PROD-11A: atinge SO o marcador desta tentativa; false (tentativa ja substituida/resolvida) NAO e sucesso.
+  concluirCancelamento(pagamentoId: string, tentativa: string, resultado: "concluido" | "recusado" | "inconclusivo"): Promise<boolean>;
   desconhecidas(itens: Array<{ id: string; ref: string | null }>): Promise<Array<{ id: string; ref: string | null }>>;
   log?(linha: Record<string, unknown>): void;
   // PAY-12. Opcionais de proposito: com um banco SEM a migration 202612040001 (ou sem estas dependencias ligadas)
@@ -149,7 +157,7 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
     };
 
     const asaas = criarClienteAsaas({ baseUrl: config.baseUrl, apiKey: config.apiKey, fetch: deps.fetch, log: deps.log, permitirProducao: config.ambiente === "production" });
-    const n = { asaas_autenticado: false, vinculadas: 0, qr_recuperados: 0, eventos_aplicados: 0, cursos_conferidos: 0, cursos_com_falha: 0, revisoes_abertas: 0, revisoes_ja_abertas: 0, canceladas_no_asaas: 0, cancelamentos_evitados: 0, cancelamento_inconclusivo: 0, reservas_liberadas: 0, erros: 0, orfas: 0, tentativas_registradas: 0, auto_confirmadas: 0, auto_aguardando: 0, auto_bloqueadas: 0, auto_para_tentar_de_novo: 0, matriculas_recuperadas: 0, matriculas_para_tentar_de_novo: 0, matriculas_em_revisao: 0, interrompido: null as string | null, reservas_sem_cobranca_liberadas: null as number | null };
+    const n = { asaas_autenticado: false, vinculadas: 0, qr_recuperados: 0, eventos_aplicados: 0, cursos_conferidos: 0, cursos_com_falha: 0, revisoes_abertas: 0, revisoes_ja_abertas: 0, canceladas_no_asaas: 0, cancelamentos_evitados: 0, protegidos_quarentena: 0, cancelamento_inconclusivo: 0, reservas_liberadas: 0, erros: 0, orfas: 0, tentativas_registradas: 0, auto_confirmadas: 0, auto_aguardando: 0, auto_bloqueadas: 0, auto_para_tentar_de_novo: 0, matriculas_recuperadas: 0, matriculas_para_tentar_de_novo: 0, matriculas_em_revisao: 0, interrompido: null as string | null, reservas_sem_cobranca_liberadas: null as number | null };
     // Sucesso = o item chegou a um desfecho automatico nesta rodada. Resposta inconclusiva do Asaas, erro de RPC e
     // item mandado para revisao contam como FALHA: entram no backoff e, no teto de 24 h, viram revisao propria.
     const anotar = async (pagamentoId: string, ok: boolean, motivo: string | null) => {
@@ -396,6 +404,33 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
             }
             // Acao externa irreversivel: so segue se esta execucao ainda e a dona da rodada (renova o lease perto de expirar).
             if (!(await aindaDono())) { n.interrompido = "lease_perdido"; break; }
+            // 4b) FIN-PROD-10C: ultima verificacao no banco, sob trava da linha do pagamento, logo antes do DELETE externo. Uma
+            // quarentena aberta (ou pagamento mantido) depois da listagem ou durante a consulta ao Asaas e respeitada aqui.
+            // FALHA FECHADA (10D): dependencia ausente, erro ou resposta inconclusiva = nenhum DELETE.
+            // FIN-PROD-11A: `ate` (agora - carencia) e SO o corte de elegibilidade. O marcador nasce e vence pelo relogio do banco; cada
+            // tentativa tem id proprio e so ela e finalizada.
+            const tentativa = crypto.randomUUID();
+            const guarda = typeof deps.guardarCancelamento === "function"
+              ? await deps.guardarCancelamento(x.payment_id, tentativa, ate).catch(() => "erro")
+              : "erro";
+            if (guarda !== "liberado") {
+              n.cancelamentos_evitados++;
+              if (guarda === "em_quarentena_financeira") n.protegidos_quarentena++;
+              else if (guarda === "erro") n.erros++;
+              continue;
+            }
+            // Marcador de cancelamento em andamento gravado: dai em diante TODA saida resolve o marcador (finalizar). Se esta
+            // execucao morrer antes, o marcador expira e vale como 'inconclusivo' (reserva mantida, quarentena com aviso).
+            // Devolve true so quando o banco confirmou ter resolvido ESTE marcador. false/erro = erro contado e, no caso de
+            // "concluido", nada e aplicado nem liberado (a proxima rodada ou o webhook concluem de forma idempotente).
+            const finalizar = async (resultado: "concluido" | "recusado" | "inconclusivo"): Promise<boolean> => {
+              try { if (await deps.concluirCancelamento(x.payment_id, tentativa, resultado) === true) return true; }
+              catch { /* contado abaixo */ }
+              n.erros++; return false;
+            };
+            // Revalida o lease DEPOIS de gravar o marcador e ANTES do DELETE. Se perdeu, nada foi enviado: o marcador vira "recusado"
+            // (certeza de que nao houve DELETE) e a rodada para.
+            if (!(await seguirComoDono())) { await finalizar("recusado"); break; }
             // 5) cancelamento
             try {
               await asaas.cancelarCobranca(idCobranca);
@@ -408,20 +443,24 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
               // traduzivel e estado de remocao. Inconclusiva, divergente ou removida: NADA e aplicado, a reserva e mantida
               // e a revisao e registrada (a remocao e concluida, de forma idempotente, pela proxima rodada ou pelo webhook).
               const c = await asaas.obterCobranca(idCobranca).catch(() => null);
-              if (!(await seguirComoDono())) break;
+              if (!(await seguirComoDono())) { await finalizar("inconclusivo"); break; }
               n.cancelamentos_evitados++;
               const tipoErro = e instanceof AsaasErro ? e.tipo : "erro";
               if (!c) {
+                await finalizar("inconclusivo");
                 await revisar(x.payment_id, idCobranca, "falha_cancelamento_hold", { etapa: "cancelamento", tipo: tipoErro, status_asaas: null, reconsulta: "inconclusiva", acao: "nada_aplicado_nem_liberado" });
                 continue;
               }
               const dvRecusa = divergenciaDaCobranca(c, esperado, true);
               if (dvRecusa) {
+                await finalizar("inconclusivo");
                 await revisar(x.payment_id, idCobranca, "divergencia_financeira", { etapa: "cancelamento_recusado", campo: dvRecusa, acao: "nada_aplicado_nem_liberado" });
                 continue;
               }
+              // Resposta conclusiva e coerente: removida = concluido; viva = o DELETE foi recusado e nada foi cancelado.
+              const resolvido = await finalizar(c.removida ? "concluido" : "recusado");
               const traduzivel = c.status === "REFUND_REQUESTED" || c.status === "REFUND_IN_PROGRESS" || Boolean(STATUS_ASAAS_PARA_ESTADO[c.status]);
-              if (!c.removida && traduzivel) await aplicarReal(c);
+              if (resolvido && !c.removida && traduzivel) await aplicarReal(c);
               await revisar(x.payment_id, idCobranca, "falha_cancelamento_hold", { etapa: "cancelamento", tipo: tipoErro, status_asaas: c.status, removida: c.removida === true, acao: c.removida ? "nada_aplicado_nem_liberado_proxima_rodada_conclui" : traduzivel ? "estado_real_aplicado_nada_liberado" : "nada_aplicado_nem_liberado" });
               continue;
             }
@@ -429,8 +468,9 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
             // e liberado com a RESPOSTA REAL do provedor mostrando a MESMA cobranca removida. Nunca se fabrica resposta.
             const depois = await asaas.obterCobranca(idCobranca).catch(() => null);
             // HOM-PROD-07C: a resposta chegou depois de tempo de rede; antes de gravar, revisar ou liberar, confirma que o lease segue nosso.
-            if (!(await seguirComoDono())) break;
+            if (!(await seguirComoDono())) { await finalizar("inconclusivo"); break; }
             if (!depois) {
+              await finalizar("inconclusivo");
               // DELETE aceito, mas a consulta posterior falhou: nao presume remocao, nao aplica, nao libera. O banco segue
               // como estava; a proxima rodada (ou o webhook PAYMENT_DELETED do Asaas) conclui de forma idempotente.
               n.cancelamento_inconclusivo++;
@@ -440,14 +480,18 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
             const dvDepois = divergenciaDaCobranca(depois, esperado, true);
             if (dvDepois) {
               n.cancelamentos_evitados++;
+              await finalizar("inconclusivo");
               await revisar(x.payment_id, idCobranca, "divergencia_financeira", { etapa: "pos_cancelamento", campo: dvDepois, acao: "nada_aplicado_nem_liberado" });
               continue;
             }
             if (!depois.removida) {
+              await finalizar("inconclusivo");
               await aplicarReal(depois);
               await revisar(x.payment_id, idCobranca, "falha_cancelamento_hold", { etapa: "pos_cancelamento", motivo: "nao_aparece_removida", status_asaas: depois.status });
               continue;
             }
+            // Provedor mostrou a MESMA cobranca removida: o marcador e concluido ANTES de aplicar e liberar.
+            if (!(await finalizar("concluido"))) { n.cancelamentos_evitados++; continue; }
             if ((await aplicar(depois, "PAYMENT_DELETED")) === null) { n.cancelamentos_evitados++; continue; }
           }
         }
@@ -456,7 +500,7 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
         if (!(await seguirComoDono())) break;
         const r = await deps.liberarReserva(x.payment_id, ate);
         if (r === "liberada") n.reservas_liberadas++;
-        else if (r === "outra_cobranca_aberta" || r === "solicitacao_ja_tratada") deps.log?.({ evento: "recon_liberacao_nao_necessaria", motivo: r });
+        else if (r === "outra_cobranca_aberta" || r === "solicitacao_ja_tratada" || r === "cancelamento_em_andamento") deps.log?.({ evento: "recon_liberacao_nao_necessaria", motivo: r });
         else await revisar(x.payment_id, x.provider_payment_id, "liberacao_bloqueada", { motivo: r });
       } catch { n.erros++; }
     }

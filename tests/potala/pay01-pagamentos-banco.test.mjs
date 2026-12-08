@@ -126,7 +126,7 @@ test("privilegios | apenas leituras minimas dos proprios pedidos sao autenticada
   assert.ok(fns.length >= 13);
   for (const f of fns) {
     for (const papel of ["anon", "authenticated"]) {
-      const esperado = papel === "authenticated" && ["pay_my_pilot_requests", "pay_my_appointment_payment_options"].includes(f.proname);
+      const esperado = papel === "authenticated" && ["pay_my_pilot_requests", "pay_my_appointment_payment_options", "pay_server_now"].includes(f.proname);
       assert.equal((await db.query("select has_function_privilege($1,$2::regprocedure,'execute') v", [papel, f.sig])).rows[0].v, esperado, `${papel} executa ${f.sig}`);
     }
   }

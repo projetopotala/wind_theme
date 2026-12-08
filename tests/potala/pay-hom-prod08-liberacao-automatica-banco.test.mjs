@@ -93,9 +93,15 @@ const KEY = (k) => `00000000-0000-4000-8000-${String(k).padStart(12, "0")}`;
 let evN = 0;
 const prov = (pay) => `pay_${pay.id.slice(0, 8)}`;
 async function preparar(k, ids) {
+  /* FIN-PROD-10B: cobranca NOVA exige 30 min de folga ate o horario. Estes testes exercitam a SALA (janelas curtas):
+     a cobranca nasce com o horario distante e o horario volta ao valor do teste, com o prazo igual ao de antes (menor entre 30 min e o inicio). */
+  const orig = (await db.query("select starts_at, ends_at from public.appointment_slots where id=$1", [ids[k].slot])).rows[0];
+  await db.query("update public.appointment_slots set starts_at = now() + interval '3 hours', ends_at = now() + interval '4 hours' where id = $1", [ids[k].slot]);
   const r = await svc("select public.pay_prepare_appointment_payment($1,$2,$3,30) as v", [U[k], ids[k].req, KEY(k === "A" ? 1 : 2)]);
   assert.equal(r.ok, true, r.message);
   const p = r.rows[0].v;
+  await db.query("update public.appointment_slots set starts_at = $2, ends_at = $3 where id = $1", [ids[k].slot, orig.starts_at, orig.ends_at]);
+  await db.query("update public.appointment_payments set hold_expires_at = least(hold_expires_at, $2::timestamptz) where id = $1", [p.id, orig.starts_at]);
   const reg = await svc("select public.pay_register_provider_charge($1,$2,'000201',now() + interval '1 day') as v", [p.id, prov(p)]);
   assert.equal(reg.ok, true, reg.message);
   return p;
