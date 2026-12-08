@@ -1,3 +1,4 @@
+import { resultadoDaResposta } from "../../outputs/js/conta/pagamentos/painel-pix.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { painelDoPedido, esconderPixVencido } from "../../outputs/js/conta/pagamentos/condutor-pix.js";
@@ -62,4 +63,15 @@ test("esconderPixVencido | so mexe no bloco do Pix (nao toca em formularios nem 
   const { readFile } = await import("node:fs/promises");
   const src = await readFile(new URL("../../outputs/js/conta/pagamentos/condutor-pix.js", import.meta.url), "utf8");
   assert.equal(/fetch\(|functions\.invoke|cancel|libera|innerHTML|form/i.test(src.replace(/\/\*[\s\S]*?\*\//g, "")), false);
+});
+
+test("resultadoDaResposta | 409 de prazo curto orienta a escolher outro horario; 409 comum continua 'em conferencia'", () => {
+  const curto = resultadoDaResposta(409, { reason: "prazo_curto", message: "x" });
+  assert.equal(curto.prazoCurto, true);
+  assert.match(curto.mensagem, /escolha outro hor/i);
+  assert.match(curto.mensagem, /Nenhum Pix foi gerado/);
+  assert.equal(/conferid/i.test(curto.mensagem), false);
+  const comum = resultadoDaResposta(409, { message: "x" });
+  assert.equal(comum.prazoCurto, undefined);
+  assert.match(comum.mensagem, /conferido/);
 });

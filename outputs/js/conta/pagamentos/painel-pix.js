@@ -170,6 +170,8 @@ export function resultadoDaResposta(status, corpo) {
   if (status === 422 && b.payer_invalid) return { payerInvalid: true };
   if (status === 401) return { mensagem: "Entre na sua conta para pagar." };
   if (status === 503) return { mensagem: "O pagamento ainda não está disponível." };
+  /* FIN-PROD-10C: faltam menos de 30 minutos para o horario; nenhum Pix foi gerado. Nao e "pagamento em conferencia". */
+  if (status === 409 && b.reason === "prazo_curto") return { prazoCurto: true, mensagem: "Este horário está muito próximo para pagar com 30 minutos de prazo. Nenhum Pix foi gerado: escolha outro horário disponível." };
   if (status === 409) return { mensagem: "Seu pagamento anterior está sendo conferido. Aguarde antes de tentar de novo." };
   if (b.retry_same_request === true) return { mensagem: typeof b.message === "string" ? b.message : "O Pix ainda não está disponível. Tente de novo em instantes." };
   return { mensagem: "Não foi possível preparar o pagamento agora." };
