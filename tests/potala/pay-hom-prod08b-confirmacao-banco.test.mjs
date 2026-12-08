@@ -114,8 +114,6 @@ const slotDe = (id) => um("select status, held_by_request_id from public.appoint
 const agendas = (req) => n("select count(*)::int n from public.op_records where collection='schedule_items' and document->>'appointment_request_id'=$1", [req]);
 const estado = (id) => um("select status, attempts, last_reason, schedule_id from public.pay_auto_confirmations where payment_id=$1", [id]);
 const revisoes = (id) => db.query("select kind, resolved_at, detail from public.pay_reconciliation_log where payment_id=$1 and kind='confirmacao_automatica_bloqueada'", [id]).then((r) => r.rows);
-const auditorias = (acao) => n("select count(*)::int n from public.op_records where collection='audit_events' and document->>'action'=$1", [acao]);
-const sala = async (uid, req) => (await como("authenticated", uid, "select public.appointment_room_context($1) as v", [req])).rows[0].v;
 async function ownerAtivo() { await db.query("insert into public.users(id,email,name,role,active) values ($1,$2,'Owner','owner',true) on conflict (id) do update set role='owner',active=true", [U.OWNER, "owner@hp08.test"]); }
 
 
