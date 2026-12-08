@@ -4,21 +4,61 @@
 -- estruturas quando as duas tabelas estao vazias (ou ainda nao existem) e restaura as cinco funcoes aos corpos anteriores.
 begin;
 
+-- FIN-PROD-10D: PROTECAO TRANSACIONAL. As tres tabelas de trilha sao TRAVADAS (ACCESS EXCLUSIVE) antes da contagem e a trava
+-- dura ate o commit: nenhuma insercao concorrente consegue entrar entre a contagem e a remocao. Uma sessao que tente inserir
+-- depois do commit encontra a tabela removida e falha, sem perder trilha anterior (a contagem ja garantiu que nao havia nenhuma).
+-- lock_timeout evita ficar esperando indefinidamente por uma transacao longa: o rollback aborta sem alterar nada.
+set local lock_timeout = '10s';
+
 do $guard$
-declare n_quar bigint := 0; n_evt bigint := 0;
+declare n_quar bigint := 0; n_evt bigint := 0; n_cancel bigint := 0;
 begin
+  if to_regclass('public.appointment_payment_quarantines') is not null then
+    execute 'lock table public.appointment_payment_quarantines in access exclusive mode';
+  end if;
+  if to_regclass('public.appointment_payment_quarantine_events') is not null then
+    execute 'lock table public.appointment_payment_quarantine_events in access exclusive mode';
+  end if;
+  if to_regclass('public.appointment_payment_external_cancels') is not null then
+    execute 'lock table public.appointment_payment_external_cancels in access exclusive mode';
+  end if;
   if to_regclass('public.appointment_payment_quarantines') is not null then
     execute 'select count(*) from public.appointment_payment_quarantines' into n_quar;
   end if;
   if to_regclass('public.appointment_payment_quarantine_events') is not null then
     execute 'select count(*) from public.appointment_payment_quarantine_events' into n_evt;
   end if;
-  if n_quar > 0 or n_evt > 0 then
-    raise exception 'Rollback recusado: ha % quarentena(s) financeira(s) e % evento(s) de auditoria. Dados e trilha foram preservados; nada foi alterado.', n_quar, n_evt
+  if to_regclass('public.appointment_payment_external_cancels') is not null then
+    execute 'select count(*) from public.appointment_payment_external_cancels' into n_cancel;
+  end if;
+  if n_quar > 0 or n_evt > 0 or n_cancel > 0 then
+    raise exception 'Rollback recusado: ha % quarentena(s) financeira(s), % evento(s) de auditoria e % registro(s) de cancelamento externo. Dados e trilha foram preservados; nada foi alterado. Use contencao ou correcao progressiva.', n_quar, n_evt, n_cancel
       using errcode = 'P0001';
   end if;
 end
 $guard$;
+
+-- Restaura pay_register_provider_charge ao corpo do PAY-01 (sem o reancoramento do prazo pelo QR).
+create or replace function public.pay_register_provider_charge(p_payment_id uuid, p_provider_payment_id text, p_pix_payload text, p_pix_expires_at timestamptz)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare pay public.appointment_payments;
+begin
+  if p_payment_id is null or p_provider_payment_id is null or char_length(p_provider_payment_id) not between 1 and 120 then
+    raise exception 'Registro de cobranca invalido.' using errcode = '22023';
+  end if;
+  select * into pay from public.appointment_payments where id = p_payment_id for update;
+  if not found then raise exception 'Cobranca nao encontrada.' using errcode = 'P0002'; end if;
+  if pay.provider_payment_id is not null and pay.provider_payment_id <> p_provider_payment_id then
+    raise exception 'A cobranca ja esta vinculada a outro identificador do provedor.' using errcode = '23503';
+  end if;
+  update public.appointment_payments
+     set provider_payment_id = p_provider_payment_id,
+         pix_copy_paste = coalesce(p_pix_payload, pix_copy_paste), pix_expires_at = coalesce(p_pix_expires_at, pix_expires_at),
+         status = case when status = 'criando' then 'aguardando_pagamento' else status end
+   where id = p_payment_id returning * into pay;
+  return public.pay_payment_json(pay, false);
+end;
+$$;
 
 create or replace function public.pay_list_expired_unpaid(p_now timestamptz default now())
 returns table (payment_id uuid, request_id uuid, status text, provider_payment_id text, amount_cents integer, external_reference text)
@@ -211,6 +251,11 @@ drop function if exists public.admin_pay_quarantine_list();
 drop function if exists public.admin_pay_quarantine_close(uuid, text, text);
 drop function if exists public.admin_pay_quarantine_review(uuid, text);
 drop function if exists public.admin_pay_quarantine_open(uuid, text);
+drop function if exists public.pay_finish_external_cancel(uuid, text, timestamptz);
+drop function if exists public.pay_begin_external_cancel(uuid, timestamptz);
+drop function if exists public.pay_external_cancel_state(uuid, timestamptz);
+drop table if exists public.appointment_payment_external_cancels;
+drop function if exists public.pay_external_cancel_guard();
 drop function if exists public.pay_guard_external_cancel(uuid, timestamptz);
 drop function if exists public.pay_auto_cancel_protected(uuid);
 drop function if exists public.pay_quarantine_active(uuid);

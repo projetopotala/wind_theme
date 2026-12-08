@@ -12,7 +12,7 @@ export type ClienteRpc = {
 };
 
 export type DepsSupabase = Pick<ReconciliadorDeps,
-  | "listarConferir" | "listarExpirados" | "guardarCancelamento" | "registrarId" | "aplicarEvento" | "abrirRevisao" | "liberarReserva" | "desconhecidas"
+  | "listarConferir" | "listarExpirados" | "guardarCancelamento" | "concluirCancelamento" | "registrarId" | "aplicarEvento" | "abrirRevisao" | "liberarReserva" | "desconhecidas"
   | "execucaoId" | "adquirirLease" | "encerrarLease" | "registrarTentativa" | "varrerReservasSemCobranca"
   | "listarCursosConferir" | "registrarCursoId" | "aplicarCursoEvento" | "anotarCurso"
   | "listarAutoConfirmar" | "autoConfirmar" | "listarMatriculasPendentes" | "retentarMatricula">;
@@ -76,15 +76,22 @@ export function criarDepsSupabase(admin: ClienteRpc): DepsSupabase {
       const { data, error } = await admin.rpc("pay_release_expired_hold", ate ? { p_payment_id: id, p_now: ate.toISOString() } : { p_payment_id: id });
       return error ? "erro" : String(data);
     },
-    // FIN-PROD-10C: guarda logo antes do DELETE externo. Banco SEM a migration de quarentena (PGRST202/42883) = nao ha quarentena
-    // a respeitar: 'liberado'. Qualquer outro erro ou retorno fora do contrato NUNCA libera: vira 'erro' e nada e cancelado.
+    // FIN-PROD-10D: FALHA FECHADA. Autorizacao POSITIVA do banco imediatamente antes do DELETE externo; o banco tambem grava o
+    // marcador de cancelamento em andamento. Funcao ausente (PGRST202/42883), qualquer erro, timeout ou retorno fora do contrato
+    // NUNCA autorizam: viram 'erro' e nada e cancelado. So o texto exato 'liberado' libera.
     guardarCancelamento: async (id, ate) => {
-      const { data, error } = await admin.rpc("pay_guard_external_cancel", ate ? { p_payment_id: id, p_now: ate.toISOString() } : { p_payment_id: id });
-      if (error) {
-        const c = codigo(error);
-        return c === "PGRST202" || c === "42883" ? "liberado" : "erro";
-      }
-      return typeof data === "string" && ["liberado", "em_quarentena_financeira", "prazo_nao_venceu", "estado_nao_cancelavel", "inexistente"].includes(data) ? data : "erro";
+      let r: { data: unknown; error: unknown };
+      try { r = await admin.rpc("pay_begin_external_cancel", ate ? { p_payment_id: id, p_now: ate.toISOString() } : { p_payment_id: id }); }
+      catch { return "erro"; }
+      if (r.error) return "erro";
+      return typeof r.data === "string" && ["liberado", "em_quarentena_financeira", "prazo_nao_venceu", "estado_nao_cancelavel", "inexistente", "cancelamento_em_andamento"].includes(r.data) ? r.data : "erro";
+    },
+    // Resolve o marcador depois da chamada externa. Erro ou retorno inesperado LANCA (o marcador fica em andamento ate expirar:
+    // resultado tratado como desconhecido, reserva mantida).
+    concluirCancelamento: async (id, resultado, ate) => {
+      const { data, error } = await admin.rpc("pay_finish_external_cancel", ate ? { p_payment_id: id, p_outcome: resultado, p_now: ate.toISOString() } : { p_payment_id: id, p_outcome: resultado });
+      if (error) throw new Error("falha_marcador_cancelamento");
+      if (typeof data !== "boolean") throw new Error("retorno_invalido_marcador_cancelamento");
     },
     desconhecidas: async (itens) => {
       const { data, error } = await admin.rpc("pay_unknown_charges", { p_items: itens });

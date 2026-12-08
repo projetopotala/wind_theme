@@ -41,7 +41,8 @@ const seq = (...rs) => { let i = 0; return () => rs[Math.min(i++, rs.length - 1)
 const linha = (extra = {}) => ({ payment_id: PAG, provider_payment_id: "pay_1", external_reference: REF, status: "aguardando_pagamento", amount_cents: 15000, pix_ready: true, motivo: "conferir", ...extra });
 const expirado = (extra = {}) => ({ payment_id: PAG, request_id: "req", status: "aguardando_pagamento", provider_payment_id: "pay_1", amount_cents: 15000, external_reference: REF, ...extra });
 
-function montar({ env = ENV, rotas = {}, conferir = [], expirados = [], liberar = "liberada", desconhecidas = null, registrarErro = false, eventoResultado = "aplicado", tentativas = null, lease = null, ttlLease = null } = {}) {
+function montar({ env = ENV, rotas = {}, conferir = [], expirados = [], liberar = "liberada", desconhecidas = null, registrarErro = false, eventoResultado = "aplicado", tentativas = null, lease = null, ttlLease = null, guarda = "liberado", marcadorErro = false } = {}) {
+  const marcadores = [];
   const fetches = []; const atesLista = []; const atesLiberar = []; const eventos = []; const revisoes = []; const liberadas = []; const registros = []; const logs = [];
   let chamadasLease = 0;
   const deps = {
@@ -63,6 +64,10 @@ function montar({ env = ENV, rotas = {}, conferir = [], expirados = [], liberar 
     aplicarEvento: async (e) => { eventos.push(e); return { resultado: eventoResultado }; },
     abrirRevisao: async (...a) => { revisoes.push(a); },
     liberarReserva: async (id, ate) => { liberadas.push(id); atesLiberar.push(ate); return liberar; },
+    // FIN-PROD-10D: guarda obrigatoria (falha fechada) e marcador de cancelamento externo; por padrao autorizam, como o banco faria
+    // para uma cobranca vencida sem quarentena.
+    guardarCancelamento: async (id) => { marcadores.push(["guarda", id]); if (guarda instanceof Error) throw guarda; return guarda; },
+    concluirCancelamento: async (id, r) => { marcadores.push([r, id]); if (marcadorErro) throw new Error("falha_marcador_cancelamento"); },
     desconhecidas: async (itens) => (desconhecidas ? desconhecidas(itens) : []),
     log: (l) => logs.push(l),
     // Opcionais: so existem quando o teste os pede (os demais testes rodam exatamente como antes).
@@ -71,7 +76,7 @@ function montar({ env = ENV, rotas = {}, conferir = [], expirados = [], liberar 
   };
   const handler = criarReconciliadorHandler(deps);
   const chamar = (metodo = "POST", token = SEGREDO) => handler(new Request("https://edge.example", { method: metodo, headers: token === null ? {} : { "x-reconcile-token": token } }));
-  return { chamar, fetches, atesLista, atesLiberar, eventos, revisoes, liberadas, registros, logs, tipos: () => revisoes.map((r) => r[2]), posts: () => fetches.filter((f) => f.chave === "POST /payments"), deletes: () => fetches.filter((f) => f.chave.startsWith("DELETE")), escritas: () => fetches.filter((f) => !f.chave.startsWith("GET ") && !f.chave.startsWith("DELETE ")) };
+  return { chamar, marcadores, fetches, atesLista, atesLiberar, eventos, revisoes, liberadas, registros, logs, tipos: () => revisoes.map((r) => r[2]), posts: () => fetches.filter((f) => f.chave === "POST /payments"), deletes: () => fetches.filter((f) => f.chave.startsWith("DELETE")), escritas: () => fetches.filter((f) => !f.chave.startsWith("GET ") && !f.chave.startsWith("DELETE ")) };
 }
 
 /* ---------------- Autenticacao e travas ---------------- */

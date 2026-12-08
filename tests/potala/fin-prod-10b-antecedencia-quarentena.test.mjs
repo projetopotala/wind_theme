@@ -229,7 +229,10 @@ test("rollback: restaura as funcoes anteriores e remove o que a migration criou 
 
 /* ===================== FIN-PROD-10C ===================== */
 const protegido = async (pagamento) => (await db.query("select public.pay_auto_cancel_protected($1) v", [pagamento])).rows[0].v;
-const guarda = async (pagamento, agora = null) => (await as(U.CLIENT, "select public.pay_guard_external_cancel($1, coalesce($2::timestamptz, now())) v", [pagamento, agora], "service_role")).rows[0].v;
+/* FIN-PROD-10D: a guarda agora AUTORIZA E GRAVA o marcador de cancelamento em andamento (pay_begin_external_cancel). */
+const guarda = async (pagamento, agora = null) => (await as(U.CLIENT, "select public.pay_begin_external_cancel($1, coalesce($2::timestamptz, now())) v", [pagamento, agora], "service_role")).rows[0].v;
+const finalizar = async (pagamento, resultado) => (await as(U.CLIENT, "select public.pay_finish_external_cancel($1,$2) v", [pagamento, resultado], "service_role"));
+const estadoCancelamento = async (pagamento, em = null) => (await db.query("select public.pay_external_cancel_state($1, coalesce($2::timestamptz, now())) v", [pagamento, em])).rows[0].v;
 const abrir = (pagamento, motivo = "Pix original preservado para revisao do Owner") => as(U.OWNER, "select public.admin_pay_quarantine_open($1,$2) v", [pagamento, motivo]);
 const fechar = (q, decisao, nota = "Decisao registrada pelo Owner na revisao") => as(U.OWNER, "select public.admin_pay_quarantine_close($1,$2,$3) v", [q, decisao, nota]);
 async function pagamentoVencido() {
@@ -238,24 +241,74 @@ async function pagamentoVencido() {
   return { slot, req, pagamento: await cobrancaVencida(req) };
 }
 
-test("prazo: a cobranca nova sempre recebe os 30 min inteiros; faltando menos que isso nenhum Pix e preparado", () => tx(async () => {
+const minutosDoHold = async (req) => Number((await db.query("select extract(epoch from (hold_expires_at - now()))/60 m from public.appointment_payments where request_id=$1", [req])).rows[0].m);
+const moverHorario = (slot, minutos) => db.query("update public.appointment_slots set starts_at=now()+make_interval(mins=>$2), ends_at=now()+make_interval(mins=>$2+60) where id=$1", [slot, minutos]);
+const prepararCom = (uid, req, holdMin) => as(uid, "select public.pay_prepare_appointment_payment($1,$2,$3,$4) v", [uid, req, K(), holdMin], "service_role");
+
+test("prazo (10D): cobranca NOVA exige 45 min (30 + 15 de folga) e sempre recebe os 30 min inteiros", () => tx(async () => {
   await seedBase(); await politica(); await ligar();
-  const longe = await slotEm(50); const justo = await slotEm(50); const curto = await slotEm(50);
+  const longe = await slotEm(60); const justo = await slotEm(50); const curto = await slotEm(50); const quase = await slotEm(50);
   const rl = (await reservar(U.CLIENT, longe)).rows[0].v.id; const rj = (await reservar(U.OTHER, justo)).rows[0].v.id;
-  const rc = (await reservar(U.OWNER, curto)).rows[0].v.id;
+  const rc = (await reservar(U.OWNER, curto)).rows[0].v.id; const rq = (await reservar(U.CLIENT, quase)).rows[0].v.id;
   const a = await preparar(U.CLIENT, rl); assert.equal(a.ok, true, a.message);
-  const minutos = (await db.query("select extract(epoch from (hold_expires_at - now()))/60 m from public.appointment_payments where request_id=$1", [rl])).rows[0].m;
-  assert.ok(Number(minutos) > 29.9 && Number(minutos) <= 30.01, `prazo comercial de 30 min, achei ${minutos}`);
-  await db.query("update public.appointment_slots set starts_at=now()+interval '31 minutes', ends_at=now()+interval '91 minutes' where id=$1", [justo]);
+  const minutos = await minutosDoHold(rl);
+  assert.ok(minutos > 29.9 && minutos <= 30.01, `prazo comercial de 30 min, achei ${minutos}`);
+  await moverHorario(justo, 46);
   const b = await preparar(U.OTHER, rj); assert.equal(b.ok, true, b.message);
-  const minB = (await db.query("select extract(epoch from (hold_expires_at - now()))/60 m from public.appointment_payments where request_id=$1", [rj])).rows[0].m;
-  assert.ok(Number(minB) > 29.9, "com 31 min de folga o prazo continua inteiro");
-  await db.query("update public.appointment_slots set starts_at=now()+interval '29 minutes', ends_at=now()+interval '89 minutes' where id=$1", [curto]);
-  const c = await preparar(U.OWNER, rc);
-  assert.equal(c.ok, false); assert.equal(c.code, "PT410");
-  assert.match(c.message, /escolha outro horario/i);
-  assert.equal((await db.query("select count(*)::int n from public.appointment_payments where request_id=$1", [rc])).rows[0].n, 0);
-  assert.equal((await db.query("select status from public.appointment_slots where id=$1", [curto])).rows[0].status, "held", "a reserva existente nao e tocada");
+  assert.ok(await minutosDoHold(rj) > 29.9, "com 46 min de antecedencia o prazo continua inteiro e sobram 16 min de folga");
+  // 30..44 min: ANTES da correcao ainda gerava cobranca (so exigia 30); agora nao gera
+  for (const [slot, req, uid, min] of [[curto, rc, U.OWNER, 29], [quase, rq, U.CLIENT, 44]]) {
+    await moverHorario(slot, min);
+    const c = await preparar(uid, req);
+    assert.equal(c.ok, false, `${min} min`); assert.equal(c.code, "PT410", `${min} min`);
+    assert.match(c.message, /escolha outro horario/i); assert.match(c.message, /45 minutos/);
+    assert.equal((await db.query("select count(*)::int n from public.appointment_payments where request_id=$1", [req])).rows[0].n, 0, "nenhuma cobranca nasce");
+    assert.equal((await db.query("select status from public.appointment_slots where id=$1", [slot])).rows[0].status, "held", "a reserva existente nao e tocada");
+  }
+}));
+
+test("prazo (10D): a recuperacao idempotente de cobranca existente nao depende da antecedencia", () => tx(async () => {
+  await seedBase(); await politica(); await ligar();
+  const slot = await slotEm(60); const req = (await reservar(U.CLIENT, slot)).rows[0].v.id; const chave = K();
+  const a = await as(U.CLIENT, "select public.pay_prepare_appointment_payment($1,$2,$3) v", [U.CLIENT, req, chave], "service_role"); assert.equal(a.ok, true, a.message);
+  await moverHorario(slot, 20);
+  const b = await as(U.CLIENT, "select public.pay_prepare_appointment_payment($1,$2,$3) v", [U.CLIENT, req, chave], "service_role");
+  assert.equal(b.ok, true, "mesma chave: devolve a cobranca ja criada"); assert.equal(b.rows[0].v.replayed, true);
+  const c = await preparar(U.CLIENT, req);
+  assert.equal(c.ok, true, "outra chave com cobranca aberta: devolve a existente"); assert.equal(c.rows[0].v.replayed, true);
+  assert.equal((await db.query("select count(*)::int n from public.appointment_payments where request_id=$1", [req])).rows[0].n, 1);
+}));
+
+test("prazo (10D): o servidor fixa os 30 min; PAYMENT_HOLD_MINUTES da Edge nao encurta nem alonga a oferta com pre-pagamento", () => tx(async () => {
+  await seedBase(); await politica(); await ligar();
+  const s1 = await slotEm(120); const s2 = await slotEm(120); const s3 = await slotEm(120);
+  const r1 = (await reservar(U.CLIENT, s1)).rows[0].v.id; const r2 = (await reservar(U.OTHER, s2)).rows[0].v.id; const r3 = (await reservar(U.OWNER, s3)).rows[0].v.id;
+  for (const [uid, req, cfg] of [[U.CLIENT, r1, 5], [U.OTHER, r2, 120], [U.OWNER, r3, 30]]) {
+    const r = await prepararCom(uid, req, cfg); assert.equal(r.ok, true, r.message);
+    const m = await minutosDoHold(req);
+    assert.ok(m > 29.9 && m <= 30.01, `config ${cfg} min -> prazo ${m}`);
+  }
+}));
+
+test("prazo (10D): os 30 min contam a partir do QR: ao gravar o Pix pela primeira vez o prazo e reancorado, so para frente e nunca alem da folga de 15 min", () => tx(async () => {
+  await seedBase(); await politica(); await ligar();
+  const folgado = await slotEm(90); const justo = await slotEm(46);
+  const rf = (await reservar(U.CLIENT, folgado)).rows[0].v.id; const rj = (await reservar(U.OTHER, justo)).rows[0].v.id;
+  for (const [uid, req, limiteMin] of [[U.CLIENT, rf, 30], [U.OTHER, rj, 30]]) {
+    const p = (await preparar(uid, req)).rows[0].v; assert.equal(p.status, "criando");
+    await db.query("update public.appointment_payments set hold_expires_at = hold_expires_at - interval '2 minutes' where id=$1", [p.id]); // 2 min gastos gerando o Pix
+    const so_id = await as(uid, "select public.pay_register_provider_charge($1,$2,null,null) v", [p.id, "pay_sint_" + req.slice(0, 8)], "service_role"); assert.equal(so_id.ok, true, so_id.message);
+    assert.ok(await minutosDoHold(req) < 28.1, "so o id externo gravado: o prazo NAO e mexido");
+    const reg = await as(uid, "select public.pay_register_provider_charge($1,$2,'00020126SINTETICO',now()+interval '1 day') v", [p.id, "pay_sint_" + req.slice(0, 8)], "service_role"); assert.equal(reg.ok, true, reg.message);
+    const m = await minutosDoHold(req);
+    assert.ok(m > 29.9 && m <= limiteMin + 0.01, `QR gravado: 30 min inteiros a partir daqui, achei ${m}`);
+    assert.equal(new Date(reg.rows[0].v.hold_expires_at).getTime(), new Date((await db.query("select hold_expires_at h from public.appointment_payments where id=$1", [p.id])).rows[0].h).getTime(), "a resposta traz o prazo vigente");
+    await db.query("update public.appointment_payments set hold_expires_at = hold_expires_at - interval '3 minutes' where id=$1", [p.id]);
+    await as(uid, "select public.pay_register_provider_charge($1,$2,'00020126SINTETICO',now()+interval '1 day') v", [p.id, "pay_sint_" + req.slice(0, 8)], "service_role");
+    assert.ok(await minutosDoHold(req) < 27.1, "regravar o mesmo Pix (recuperacao) nao estende o prazo de novo");
+  }
+  const limite = (await db.query("select extract(epoch from (s.starts_at - p.hold_expires_at))/60 m from public.appointment_payments p join public.appointment_requests r on r.id=p.request_id join public.appointment_slots s on s.id=r.appointment_slot_id where p.request_id=$1", [rj])).rows[0].m;
+  assert.ok(Number(limite) >= 15, `a folga de 15 min nunca e consumida (sobraram ${limite})`);
 }));
 
 test("quarentena: 'manter_pagamento' protege tambem DEPOIS de encerrada; 'retomar' devolve as regras normais", () => tx(async () => {
@@ -283,9 +336,9 @@ test("concorrencia: quarentena aberta DEPOIS da listagem e da reconsulta ao Asaa
   const { slot, req, pagamento } = await pagamentoVencido();
   const listaCarregada = await expirados();                       // o reconciliador ja leu a lista...
   assert.equal(listaCarregada.some((x) => x.payment_id === pagamento), true);
-  assert.equal(await guarda(pagamento), "liberado", "sem quarentena a guarda libera");
   await abrir(pagamento);                                          // ...e o Owner abre a quarentena no meio da rodada
   assert.equal(await guarda(pagamento), "em_quarentena_financeira", "a guarda NAO depende da lista carregada antes");
+  assert.equal(await estadoCancelamento(pagamento), "nenhum", "recusada a guarda, nenhum marcador e gravado");
   // mesmo se o cancelamento externo ja tivesse acontecido (webhook PAYMENT_DELETED legitimo), a reserva nao e liberada
   await db.query("update public.appointment_payments set status='cancelado' where id=$1", [pagamento]);
   const lib = await as(U.CLIENT, "select public.pay_release_expired_hold($1) v", [pagamento], "service_role");
@@ -303,8 +356,112 @@ test("guarda do cancelamento: so 'liberado' para vencida e nao protegida; prazo,
     await db.query("update public.appointment_payments set status=$2 where id=$1", [pagamento, estado]);
     assert.equal(await guarda(pagamento), "estado_nao_cancelavel", estado);
   }
-  assert.equal((await as(U.CLIENT, "select public.pay_guard_external_cancel($1)", [pagamento])).ok, false, "cliente nao chama a guarda");
+  assert.equal((await as(U.CLIENT, "select public.pay_begin_external_cancel($1)", [pagamento])).ok, false, "cliente nao chama a guarda");
+  assert.equal((await as(U.CLIENT, "select public.pay_finish_external_cancel($1,'concluido')", [pagamento])).ok, false, "cliente nao resolve o marcador");
   assert.ok(req);
+}));
+
+/* ===================== FIN-PROD-10D: marcador de cancelamento em andamento ===================== */
+const inserirMarcador = (pagamento, iniciouHaMin, expiraEmMin, status = "em_andamento") =>
+  db.query("insert into public.appointment_payment_external_cancels(payment_id,status,started_at,expires_at,finished_at) values($1,$2,now()-make_interval(mins=>$3),now()+make_interval(mins=>$4), case when $2='em_andamento' then null else now() end)", [pagamento, status, iniciouHaMin, expiraEmMin]);
+
+test("concorrencia (10D): a guarda GRAVA o marcador; a segunda tentativa e recusada; a quarentena NAO abre enquanto o cancelamento esta em andamento", () => tx(async () => {
+  const { pagamento } = await pagamentoVencido();
+  assert.equal(await guarda(pagamento), "liberado");
+  assert.equal(await estadoCancelamento(pagamento), "em_andamento");
+  assert.equal(await guarda(pagamento), "cancelamento_em_andamento", "nao ha dois DELETE simultaneos para a mesma cobranca");
+  const q = await abrir(pagamento);
+  assert.equal(q.ok, false); assert.match(q.message, /cancelamento externo em andamento/i);
+  assert.equal((await db.query("select count(*)::int n from public.appointment_payment_quarantines")).rows[0].n, 0, "nenhuma quarentena criada");
+  assert.equal(await protegido(pagamento), false);
+  // resolvido o cancelamento, a quarentena volta a poder ser aberta (cobranca ainda viva: 'recusado')
+  assert.equal((await finalizar(pagamento, "recusado")).rows[0].v, true);
+  assert.equal(await estadoCancelamento(pagamento), "nenhum");
+  assert.equal((await abrir(pagamento)).ok, true);
+}));
+
+test("concorrencia (10D): quarentena aberta ANTES da guarda impede o marcador; marcador ANTES impede a quarentena (exclusao mutua da decisao)", () => tx(async () => {
+  const a = await pagamentoVencido();
+  await abrir(a.pagamento);
+  assert.equal(await guarda(a.pagamento), "em_quarentena_financeira");
+  assert.equal((await db.query("select count(*)::int n from public.appointment_payment_external_cancels where payment_id=$1", [a.pagamento])).rows[0].n, 0);
+}));
+
+test("resultado inconclusivo (10D): o marcador fica 'inconclusivo', a quarentena aberta depois e aceita COM AVISO e a reserva nunca e liberada", () => tx(async () => {
+  const { slot, req, pagamento } = await pagamentoVencido();
+  assert.equal(await guarda(pagamento), "liberado");
+  assert.equal((await finalizar(pagamento, "inconclusivo")).rows[0].v, true);
+  assert.equal(await estadoCancelamento(pagamento), "inconclusivo");
+  assert.equal((await finalizar(pagamento, "inconclusivo")).rows[0].v, false, "sem marcador em andamento nada e resolvido");
+  const q = await abrir(pagamento);
+  assert.equal(q.ok, true, q.message); assert.equal(q.rows[0].v.cancelamento_externo_inconclusivo, true);
+  const evento = (await db.query("select note from public.appointment_payment_quarantine_events where quarantine_id=$1", [q.rows[0].v.quarantine_id])).rows[0].note;
+  assert.match(evento, /cancelamento externo anterior inconclusivo/i);
+  // o provedor cancelou de fato (webhook PAYMENT_DELETED chega depois): a reserva continua presa pela quarentena
+  await db.query("update public.appointment_payments set status='cancelado' where id=$1", [pagamento]);
+  assert.equal((await as(U.CLIENT, "select public.pay_release_expired_hold($1) v", [pagamento], "service_role")).rows[0].v, "em_quarentena_financeira");
+  assert.equal((await db.query("select status from public.appointment_slots where id=$1", [slot])).rows[0].status, "held");
+  assert.equal((await db.query("select status from public.appointment_requests where id=$1", [req])).rows[0].status, "recebida");
+}));
+
+test("resultado inconclusivo (10D): sem quarentena, nova rodada que reconsulta a cobranca viva substitui o marcador antigo e pode tentar de novo", () => tx(async () => {
+  const { pagamento } = await pagamentoVencido();
+  await guarda(pagamento); await finalizar(pagamento, "inconclusivo");
+  assert.equal(await guarda(pagamento), "liberado", "inconclusivo + cobranca reconsultada viva: novo marcador");
+  const linhas = (await db.query("select status from public.appointment_payment_external_cancels where payment_id=$1 order by seq", [pagamento])).rows.map((x) => x.status);
+  assert.deepEqual(linhas, ["substituido", "em_andamento"]);
+}));
+
+test("marcador expirado (10D): execucao morta (>10 min) vale como inconclusivo: nao bloqueia a quarentena, avisa, e a guarda o substitui", () => tx(async () => {
+  const { pagamento } = await pagamentoVencido();
+  await inserirMarcador(pagamento, 20, -10);                       // comecou ha 20 min, expirou ha 10 min
+  assert.equal(await estadoCancelamento(pagamento), "inconclusivo");
+  const q = await abrir(pagamento);
+  assert.equal(q.ok, true, q.message); assert.equal(q.rows[0].v.cancelamento_externo_inconclusivo, true);
+}));
+
+test("marcador expirado (10D): sem quarentena, a guarda substitui o marcador de uma execucao morta e autoriza de novo", () => tx(async () => {
+  const { pagamento } = await pagamentoVencido();
+  await inserirMarcador(pagamento, 20, -10);
+  assert.equal(await guarda(pagamento), "liberado");
+  const linhas = (await db.query("select status from public.appointment_payment_external_cancels where payment_id=$1 order by seq", [pagamento])).rows.map((x) => x.status);
+  assert.deepEqual(linhas, ["substituido", "em_andamento"]);
+}));
+
+test("marcador vigente (10D): dentro dos 10 min vale 'em_andamento'; a liberacao da reserva tambem espera", () => tx(async () => {
+  const { slot, pagamento } = await pagamentoVencido();
+  await inserirMarcador(pagamento, 1, 9);
+  assert.equal(await estadoCancelamento(pagamento), "em_andamento");
+  await db.query("update public.appointment_payments set status='cancelado' where id=$1", [pagamento]);
+  assert.equal((await as(U.CLIENT, "select public.pay_release_expired_hold($1) v", [pagamento], "service_role")).rows[0].v, "cancelamento_em_andamento");
+  assert.equal((await db.query("select status from public.appointment_slots where id=$1", [slot])).rows[0].status, "held");
+  await db.query("update public.appointment_payment_external_cancels set status='concluido', finished_at=now() where payment_id=$1", [pagamento]);
+  assert.equal((await as(U.CLIENT, "select public.pay_release_expired_hold($1) v", [pagamento], "service_role")).rows[0].v, "liberada", "concluido: o fluxo normal libera");
+}));
+
+test("marcador (10D): resultado invalido e recusado; trilha so de inclusao (sem DELETE, estados finais imutaveis); simulacao lista os pendentes", () => tx(async () => {
+  const { pagamento } = await pagamentoVencido();
+  await guarda(pagamento);
+  const ruim = await finalizar(pagamento, "qualquer"); assert.equal(ruim.ok, false); assert.equal(ruim.code, "22023");
+  assert.equal((await finalizar(pagamento, "concluido")).rows[0].v, true);
+  for (const sql of ["delete from public.appointment_payment_external_cancels", "update public.appointment_payment_external_cancels set status='em_andamento', finished_at=null"]) {
+    await db.exec("savepoint t"); let codigo = null;
+    try { await db.exec(sql); } catch (e) { codigo = e.code; await db.exec("rollback to savepoint t"); }
+    assert.equal(codigo, "42501", sql);
+  }
+}));
+
+test("simulacao (10D): lista os cancelamentos externos pendentes (em andamento e inconclusivos) sem gravar nada", () => tx(async () => {
+  const { pagamento } = await pagamentoVencido();
+  assert.deepEqual((await as(U.OWNER, "select public.admin_pay_reconcile_dry_run() v")).rows[0].v.cancelamentos_externos_pendentes, []);
+  await guarda(pagamento);
+  const antes = (await db.query("select count(*)::int n from public.appointment_payment_external_cancels")).rows[0].n;
+  const sim = (await as(U.OWNER, "select public.admin_pay_reconcile_dry_run() v")).rows[0].v;
+  assert.deepEqual(sim.cancelamentos_externos_pendentes, [{ payment_id: pagamento, estado: "em_andamento" }]);
+  await finalizar(pagamento, "inconclusivo");
+  assert.deepEqual((await as(U.OWNER, "select public.admin_pay_reconcile_dry_run() v")).rows[0].v.cancelamentos_externos_pendentes, [{ payment_id: pagamento, estado: "inconclusivo" }]);
+  await finalizar(pagamento, "concluido");
+  assert.equal((await db.query("select count(*)::int n from public.appointment_payment_external_cancels")).rows[0].n, antes, "a simulacao nao grava marcador");
 }));
 
 test("simulacao: separa candidato interno, estado real (nao consultado), cancelamento permitido, reserva liberavel, protegidos, sem cobranca, recebimentos e matriculas", () => tx(async () => {
@@ -374,6 +531,40 @@ test("rollback: com quarentena ENCERRADA (e trilha) tambem recusa e preserva tud
   assert.equal((await db.query("select count(*)::int n from public.appointment_payment_quarantine_events where quarantine_id=$1", [q])).rows[0].n, 2);
   assert.equal(await protegido(pagamento), true, "pagamento mantido continua protegido");
 }));
+
+test("rollback (10D): so com registro de cancelamento externo (sem quarentena) tambem recusa e preserva a trilha", () => tx(async () => {
+  const { pagamento } = await pagamentoVencido();
+  assert.equal(await guarda(pagamento), "liberado");
+  const r = await rodarRollback();
+  assert.equal(r.ok, false); assert.equal(r.code, "P0001"); assert.match(r.message, /1 registro\(s\) de cancelamento externo/);
+  assert.equal(await existe("public.appointment_payment_external_cancels"), true);
+  assert.equal((await db.query("select count(*)::int n from public.appointment_payment_external_cancels")).rows[0].n, 1);
+  const f = (await db.query("select pg_get_functiondef('public.pay_register_provider_charge(uuid,text,text,timestamptz)'::regprocedure) d")).rows[0].d;
+  assert.match(f, /hold_expires_at/, "recusado: nenhuma funcao foi restaurada");
+}));
+
+test("rollback (10D): sem registros remove tambem o marcador e restaura pay_register_provider_charge ao corpo anterior", () => tx(async () => {
+  const r = await rodarRollback();
+  assert.equal(r.ok, true, r.message);
+  assert.equal(await existe("public.appointment_payment_external_cancels"), false);
+  const f = (await db.query("select pg_get_functiondef('public.pay_register_provider_charge(uuid,text,text,timestamptz)'::regprocedure) d")).rows[0].d;
+  assert.equal(/hold_expires_at|prepayment/.test(f), false, "sem o reancoramento do prazo");
+  for (const fn of ["pay_begin_external_cancel", "pay_finish_external_cancel", "pay_external_cancel_state", "pay_external_cancel_guard"]) {
+    assert.equal((await db.query("select count(*)::int n from pg_proc where proname=$1", [fn])).rows[0].n, 0, fn);
+  }
+}));
+
+test("rollback (10D): protecao transacional - as tres tabelas de trilha sao travadas (ACCESS EXCLUSIVE) ANTES da contagem, com lock_timeout e sem DELETE/TRUNCATE", () => {
+  const lock = ROLLBACK.search(/set local lock_timeout/i);
+  const contagem = ROLLBACK.search(/select count\(\*\) from public\.appointment_payment_quarantines/);
+  assert.ok(lock >= 0 && lock < contagem, "lock_timeout definido antes de travar e contar");
+  for (const t of ["appointment_payment_quarantines", "appointment_payment_quarantine_events", "appointment_payment_external_cancels"]) {
+    const i = ROLLBACK.indexOf(`lock table public.${t} in access exclusive mode`);
+    assert.ok(i >= 0 && i < contagem, `${t} travada antes da contagem`);
+    assert.ok(i < ROLLBACK.search(/drop table/i), `${t} travada antes de qualquer drop`);
+  }
+  assert.equal(/\b(delete\s+from|truncate)\b/i.test(ROLLBACK), false);
+});
 
 test("rollback: o arquivo nunca apaga dados (sem DELETE/TRUNCATE) e a guarda vem antes de qualquer alteracao", () => {
   assert.equal(/\b(delete\s+from|truncate)\b/i.test(ROLLBACK), false);
