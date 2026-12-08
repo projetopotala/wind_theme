@@ -1,7 +1,25 @@
 -- ROLLBACK de 202612080001_fin_prod10b_antecedencia_e_quarentena.sql (FIN-PROD-10B / PR-2).
--- ATENCAO: remove a trilha de quarentena financeira. Exporte appointment_payment_quarantines e
--- appointment_payment_quarantine_events ANTES de executar. Restaura as cinco funcoes aos corpos anteriores.
+-- NAO DESTRUTIVO: este rollback se RECUSA a rodar quando existe qualquer quarentena financeira ou evento da trilha
+-- (ativa ou encerrada). Nesse caso nada e alterado: a protecao e o historico financeiro permanecem. Ele so remove as
+-- estruturas quando as duas tabelas estao vazias (ou ainda nao existem) e restaura as cinco funcoes aos corpos anteriores.
 begin;
+
+do $guard$
+declare n_quar bigint := 0; n_evt bigint := 0;
+begin
+  if to_regclass('public.appointment_payment_quarantines') is not null then
+    execute 'select count(*) from public.appointment_payment_quarantines' into n_quar;
+  end if;
+  if to_regclass('public.appointment_payment_quarantine_events') is not null then
+    execute 'select count(*) from public.appointment_payment_quarantine_events' into n_evt;
+  end if;
+  if n_quar > 0 or n_evt > 0 then
+    raise exception 'Rollback recusado: ha % quarentena(s) financeira(s) e % evento(s) de auditoria. Dados e trilha foram preservados; nada foi alterado.', n_quar, n_evt
+      using errcode = 'P0001';
+  end if;
+end
+$guard$;
+
 create or replace function public.pay_list_expired_unpaid(p_now timestamptz default now())
 returns table (payment_id uuid, request_id uuid, status text, provider_payment_id text, amount_cents integer, external_reference text)
 language sql stable security definer set search_path = '' as $$
@@ -193,6 +211,8 @@ drop function if exists public.admin_pay_quarantine_list();
 drop function if exists public.admin_pay_quarantine_close(uuid, text, text);
 drop function if exists public.admin_pay_quarantine_review(uuid, text);
 drop function if exists public.admin_pay_quarantine_open(uuid, text);
+drop function if exists public.pay_guard_external_cancel(uuid, timestamptz);
+drop function if exists public.pay_auto_cancel_protected(uuid);
 drop function if exists public.pay_quarantine_active(uuid);
 drop table if exists public.appointment_payment_quarantine_events;
 drop table if exists public.appointment_payment_quarantines;

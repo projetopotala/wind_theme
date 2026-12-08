@@ -50,6 +50,7 @@ grant execute on function public.appointment_slot_meets_prepayment_lead(text, ti
 --    So o Owner abre, revisa e encerra; cada passo fica em trilha append-only. Nenhum identificador fixo no codigo.
 create table public.appointment_payment_quarantines (
   id uuid primary key default gen_random_uuid(),
+  seq bigint generated always as identity,
   payment_id uuid not null references public.appointment_payments(id),
   status text not null default 'ativa' check (status in ('ativa', 'encerrada')),
   reason text not null check (char_length(btrim(reason)) between 10 and 500),
@@ -92,7 +93,7 @@ begin
     raise exception 'Uma quarentena financeira nunca e apagada; encerre-a com decisao registrada.' using errcode = '42501';
   end if;
   if old.status = 'encerrada' or new.payment_id <> old.payment_id or new.reason <> old.reason
-     or new.opened_by <> old.opened_by or new.opened_at <> old.opened_at then
+     or new.opened_by <> old.opened_by or new.opened_at <> old.opened_at or new.seq <> old.seq then
     raise exception 'Alteracao nao permitida na quarentena financeira.' using errcode = '42501';
   end if;
   return new;
@@ -110,6 +111,40 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function public.pay_quarantine_active(uuid) from public, anon, authenticated;
 grant execute on function public.pay_quarantine_active(uuid) to service_role;
+
+-- Semantica unica da quarentena (FIN-PROD-10C):
+--   * 'ativa'                    -> o pagamento NAO entra em cancelamento nem liberacao automaticos;
+--   * 'manter_pagamento'         -> decisao do Owner de preservar a cobranca: a protecao continua DEPOIS do encerramento,
+--                                   ate que o Owner abra nova quarentena e decida 'retomar_conciliacao_normal';
+--   * 'retomar_conciliacao_normal' -> o pagamento volta as regras normais do reconciliador.
+-- Vale a quarentena MAIS RECENTE do pagamento.
+create or replace function public.pay_auto_cancel_protected(p_payment_id uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce((select q.status = 'ativa' or q.closing_decision = 'manter_pagamento'
+                     from public.appointment_payment_quarantines q
+                    where q.payment_id = p_payment_id order by q.seq desc limit 1), false)
+$$;
+revoke all on function public.pay_auto_cancel_protected(uuid) from public, anon, authenticated;
+grant execute on function public.pay_auto_cancel_protected(uuid) to service_role;
+
+-- Guarda chamada pelo reconciliador IMEDIATAMENTE antes do cancelamento externo (DELETE no provedor), nao so na listagem.
+-- Trava a linha do pagamento (a abertura da quarentena trava a mesma linha): ou a quarentena ja estava gravada e a guarda recusa,
+-- ou ela abre depois e a liberacao da reserva (pay_release_expired_hold, tambem sob trava) a respeita. Somente leitura de decisao:
+-- nao cancela, nao libera e nao muda estado.
+create or replace function public.pay_guard_external_cancel(p_payment_id uuid, p_now timestamptz default now()) returns text
+language plpgsql security definer set search_path = '' as $$
+declare pay public.appointment_payments;
+begin
+  select * into pay from public.appointment_payments where id = p_payment_id for update;
+  if not found then return 'inexistente'; end if;
+  if public.pay_auto_cancel_protected(pay.id) then return 'em_quarentena_financeira'; end if;
+  if pay.hold_expires_at >= p_now then return 'prazo_nao_venceu'; end if;
+  if pay.status not in ('criando', 'aguardando_pagamento', 'vencido') then return 'estado_nao_cancelavel'; end if;
+  return 'liberado';
+end;
+$$;
+revoke all on function public.pay_guard_external_cancel(uuid, timestamptz) from public, anon, authenticated;
+grant execute on function public.pay_guard_external_cancel(uuid, timestamptz) to service_role;
 
 create or replace function public.admin_pay_quarantine_open(p_payment_id uuid, p_reason text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -155,9 +190,9 @@ begin
 end;
 $$;
 
--- Encerramento: o pagamento nao muda de estado aqui. 'manter_pagamento' registra que o Owner decidiu preservar a
--- cobranca; 'retomar_conciliacao_normal' devolve o pagamento as regras normais do reconciliador (que, se o prazo ja
--- venceu e nao houve recebimento, cancelara a cobranca no provedor e liberara a reserva).
+-- Encerramento: o pagamento nao muda de estado aqui. 'manter_pagamento' PRESERVA a protecao contra cancelamento/liberacao
+-- automaticos (ver pay_auto_cancel_protected); 'retomar_conciliacao_normal' devolve o pagamento as regras normais do
+-- reconciliador (que, se o prazo ja venceu e nao houve recebimento, podera cancelar no provedor apos reconsulta e liberar a reserva).
 create or replace function public.admin_pay_quarantine_close(p_quarantine_id uuid, p_decision text, p_note text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare q public.appointment_payment_quarantines; ator uuid := (select auth.uid());
@@ -176,7 +211,8 @@ begin
    where id = q.id;
   insert into public.appointment_payment_quarantine_events (quarantine_id, event, actor_id, note)
   values (q.id, 'encerrada', ator, p_decision || ': ' || btrim(p_note));
-  return jsonb_build_object('quarantine_id', q.id, 'active', false, 'decision', p_decision);
+  return jsonb_build_object('quarantine_id', q.id, 'active', false, 'decision', p_decision,
+    'protegido_contra_cancelamento_automatico', p_decision = 'manter_pagamento');
 end;
 $$;
 
@@ -200,7 +236,9 @@ begin
 end;
 $$;
 
--- 4) Simulacao (somente leitura) do que o reconciliador processaria: contencao antes de ligar o cron.
+-- 4) Simulacao (somente leitura) do que o reconciliador trataria. NAO consulta o Asaas, NAO cancela, NAO libera, NAO grava:
+--    o estado financeiro real so existe no provedor. Ter provider_payment_id NAO e prova de que a cobranca sera cancelada:
+--    o reconciliador reconsulta o Asaas antes e so cancela PENDING/OVERDUE; recebido, em analise, estorno ou divergencia nunca cancelam.
 create or replace function public.admin_pay_reconcile_dry_run(p_now timestamptz default now()) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 begin
@@ -209,17 +247,45 @@ begin
   end if;
   return jsonb_build_object(
     'agora', p_now,
+    'somente_leitura', true,
     'charges_enabled', public.pay_charges_enabled(),
-    'processaria', coalesce((select jsonb_agg(jsonb_build_object(
-        'payment_id', x.payment_id, 'request_id', x.request_id, 'status', x.status,
-        'amount_cents', x.amount_cents, 'cancelaria_no_provedor', x.provider_payment_id is not null))
+    'auto_confirmacao_ligada', public.pay_auto_confirm_enabled(),
+    -- candidatos internos: vencidos segundo o banco e NAO protegidos. Nada aqui afirma cancelamento.
+    'candidatos_internos', coalesce((select jsonb_agg(jsonb_build_object(
+        'payment_id', x.payment_id, 'request_id', x.request_id, 'status_interno', x.status,
+        'tem_cobranca_no_provedor', x.provider_payment_id is not null,
+        'estado_real_no_asaas', 'nao_consultado',
+        'cancelamento_no_provedor', case
+            when x.status = 'cancelado' then 'nao_aplicavel_ja_cancelada_internamente'
+            when x.provider_payment_id is null then 'nao_aplicavel_sem_cobranca_no_provedor_vira_revisao'
+            else 'somente_se_asaas_responder_pendente_ou_vencida' end,
+        'reserva_liberavel', exists (select 1 from public.appointment_requests r
+            join public.appointment_slots s on s.id = r.appointment_slot_id
+           where r.id = x.request_id and r.status in ('recebida', 'em_contato') and r.reservation_schedule_id is null
+             and s.status = 'held' and s.held_by_request_id = r.id)))
       from public.pay_list_expired_unpaid(p_now) x), '[]'::jsonb),
-    'protegidos_por_quarentena', (select count(*) from public.appointment_payment_quarantines q
-        join public.appointment_payments p on p.id = q.payment_id
-       where q.status = 'ativa' and p.hold_expires_at < p_now));
+    'protegidos_quarentena_ativa', coalesce((select jsonb_agg(p.id) from public.appointment_payments p
+        where p.hold_expires_at < p_now and exists (select 1 from public.appointment_payment_quarantines q
+          where q.payment_id = p.id and q.status = 'ativa')), '[]'::jsonb),
+    'protegidos_pagamento_mantido', coalesce((select jsonb_agg(p.id) from public.appointment_payments p
+        where p.hold_expires_at < p_now and public.pay_auto_cancel_protected(p.id)
+          and not exists (select 1 from public.appointment_payment_quarantines q where q.payment_id = p.id and q.status = 'ativa')), '[]'::jsonb),
+    -- pedidos com reserva e sem NENHUMA cobranca (seguem pela varredura propria, sem Asaas)
+    'solicitacoes_sem_cobranca', coalesce((select jsonb_agg(r.id) from public.appointment_requests r
+        join public.appointment_slots s on s.id = r.appointment_slot_id and s.held_by_request_id = r.id and s.status = 'held'
+       where r.status in ('recebida', 'em_contato') and r.reservation_schedule_id is null
+         and public.appointment_prepayment_required(r.offering_id)
+         and not exists (select 1 from public.appointment_payments p where p.request_id = r.id)), '[]'::jsonb),
+    -- recebimentos em recuperacao: dinheiro ja registrado; nunca cancelados, so seguem para a confirmacao/revisao
+    'recebimentos_em_recuperacao', coalesce((select jsonb_agg(jsonb_build_object('payment_id', p.id, 'status', p.status, 'reserva', p.reservation_outcome))
+        from public.appointment_payments p
+       where p.status in ('recebido', 'em_processamento', 'em_contestacao', 'divergente')
+         and exists (select 1 from public.appointment_requests r where r.id = p.request_id and r.reservation_schedule_id is null
+                       and r.status in ('recebida', 'em_contato'))), '[]'::jsonb),
+    'matriculas_pendentes', (select count(*) from public.course_pix_payments c
+        where c.status = 'recebido' and c.enrollment_outcome = 'matricula_pendente'));
 end;
 $$;
-
 revoke all on function public.admin_pay_quarantine_open(uuid, text) from public, anon;
 revoke all on function public.admin_pay_quarantine_review(uuid, text) from public, anon;
 revoke all on function public.admin_pay_quarantine_close(uuid, text, text) from public, anon;
@@ -374,7 +440,7 @@ begin
   -- FIN-PROD-10B: so nasce cobranca nova se restarem os 30 minutos de pagamento antes do horario (oferta com pre-pagamento).
   if public.appointment_prepayment_required(r.offering_id)
      and slot.starts_at < now() + make_interval(mins => public.appointment_prepayment_hold_minutes()) then
-    raise exception 'Prazo curto demais para pagar antes do atendimento.' using errcode = 'PT409';
+    raise exception 'Faltam menos de 30 minutos para o horario: escolha outro horario disponivel.' using errcode = 'PT410';
   end if;
   select * into preco from public.appointment_service_prices where offering_id = r.offering_id and active;
   if not found then
@@ -396,7 +462,7 @@ language sql stable security definer set search_path = '' as $$
   select p.id, p.request_id, p.status, p.provider_payment_id, p.amount_cents, p.external_reference
   from public.appointment_payments p
   where p.hold_expires_at < p_now
-    and not public.pay_quarantine_active(p.id)
+    and not public.pay_auto_cancel_protected(p.id)
     and (p.status in ('criando', 'aguardando_pagamento', 'vencido')
          or (p.status = 'cancelado' and exists (
                select 1 from public.appointment_requests r join public.appointment_slots s on s.id = r.appointment_slot_id
@@ -411,7 +477,7 @@ declare pay public.appointment_payments; r public.appointment_requests;
 begin
   select * into pay from public.appointment_payments where id = p_payment_id for update;
   if not found then return 'inexistente'; end if;
-  if public.pay_quarantine_active(pay.id) then return 'em_quarentena_financeira'; end if;
+  if public.pay_auto_cancel_protected(pay.id) then return 'em_quarentena_financeira'; end if;
   if pay.status <> 'cancelado' then return 'cobranca_nao_cancelada'; end if;
   if pay.hold_expires_at >= p_now then return 'prazo_nao_venceu'; end if;
   select * into r from public.appointment_requests where id = pay.request_id for update;

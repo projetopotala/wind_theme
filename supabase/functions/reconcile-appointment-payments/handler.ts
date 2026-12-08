@@ -33,6 +33,10 @@ export type ReconciliadorDeps = {
   // revisao foi gravada e false quando ja existia uma aberta (pay_log_review nao duplica). Mocks antigos devolvem void.
   abrirRevisao(pagamentoId: string | null, asaasId: string | null, tipo: TipoRevisao, detalhe: Record<string, unknown>): Promise<boolean | void>;
   liberarReserva(pagamentoId: string, ate?: Date): Promise<string>;
+  // FIN-PROD-10C: guarda do banco chamada IMEDIATAMENTE antes do cancelamento externo (nao so na listagem). So 'liberado' deixa
+  // cancelar; 'em_quarentena_financeira' (aberta ou mantida pelo Owner mesmo depois da listagem) e qualquer outro valor ou erro
+  // nada cancelam. Opcional: sem ela (banco sem a migration de quarentena) o fluxo e o de antes, que nao tem quarentena.
+  guardarCancelamento?(pagamentoId: string, ate?: Date): Promise<string>;
   desconhecidas(itens: Array<{ id: string; ref: string | null }>): Promise<Array<{ id: string; ref: string | null }>>;
   log?(linha: Record<string, unknown>): void;
   // PAY-12. Opcionais de proposito: com um banco SEM a migration 202612040001 (ou sem estas dependencias ligadas)
@@ -149,7 +153,7 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
     };
 
     const asaas = criarClienteAsaas({ baseUrl: config.baseUrl, apiKey: config.apiKey, fetch: deps.fetch, log: deps.log, permitirProducao: config.ambiente === "production" });
-    const n = { asaas_autenticado: false, vinculadas: 0, qr_recuperados: 0, eventos_aplicados: 0, cursos_conferidos: 0, cursos_com_falha: 0, revisoes_abertas: 0, revisoes_ja_abertas: 0, canceladas_no_asaas: 0, cancelamentos_evitados: 0, cancelamento_inconclusivo: 0, reservas_liberadas: 0, erros: 0, orfas: 0, tentativas_registradas: 0, auto_confirmadas: 0, auto_aguardando: 0, auto_bloqueadas: 0, auto_para_tentar_de_novo: 0, matriculas_recuperadas: 0, matriculas_para_tentar_de_novo: 0, matriculas_em_revisao: 0, interrompido: null as string | null, reservas_sem_cobranca_liberadas: null as number | null };
+    const n = { asaas_autenticado: false, vinculadas: 0, qr_recuperados: 0, eventos_aplicados: 0, cursos_conferidos: 0, cursos_com_falha: 0, revisoes_abertas: 0, revisoes_ja_abertas: 0, canceladas_no_asaas: 0, cancelamentos_evitados: 0, protegidos_quarentena: 0, cancelamento_inconclusivo: 0, reservas_liberadas: 0, erros: 0, orfas: 0, tentativas_registradas: 0, auto_confirmadas: 0, auto_aguardando: 0, auto_bloqueadas: 0, auto_para_tentar_de_novo: 0, matriculas_recuperadas: 0, matriculas_para_tentar_de_novo: 0, matriculas_em_revisao: 0, interrompido: null as string | null, reservas_sem_cobranca_liberadas: null as number | null };
     // Sucesso = o item chegou a um desfecho automatico nesta rodada. Resposta inconclusiva do Asaas, erro de RPC e
     // item mandado para revisao contam como FALHA: entram no backoff e, no teto de 24 h, viram revisao propria.
     const anotar = async (pagamentoId: string, ok: boolean, motivo: string | null) => {
@@ -396,6 +400,17 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
             }
             // Acao externa irreversivel: so segue se esta execucao ainda e a dona da rodada (renova o lease perto de expirar).
             if (!(await aindaDono())) { n.interrompido = "lease_perdido"; break; }
+            // 4b) FIN-PROD-10C: ultima verificacao no banco, sob trava da linha do pagamento, logo antes do DELETE externo. Uma
+            // quarentena aberta (ou pagamento mantido) depois da listagem ou durante a consulta ao Asaas e respeitada aqui.
+            if (deps.guardarCancelamento) {
+              const guarda = await deps.guardarCancelamento(x.payment_id, ate).catch(() => "erro");
+              if (guarda !== "liberado") {
+                n.cancelamentos_evitados++;
+                if (guarda === "em_quarentena_financeira") n.protegidos_quarentena++;
+                else if (guarda === "erro") n.erros++;
+                continue;
+              }
+            }
             // 5) cancelamento
             try {
               await asaas.cancelarCobranca(idCobranca);

@@ -12,7 +12,7 @@ export type ClienteRpc = {
 };
 
 export type DepsSupabase = Pick<ReconciliadorDeps,
-  | "listarConferir" | "listarExpirados" | "registrarId" | "aplicarEvento" | "abrirRevisao" | "liberarReserva" | "desconhecidas"
+  | "listarConferir" | "listarExpirados" | "guardarCancelamento" | "registrarId" | "aplicarEvento" | "abrirRevisao" | "liberarReserva" | "desconhecidas"
   | "execucaoId" | "adquirirLease" | "encerrarLease" | "registrarTentativa" | "varrerReservasSemCobranca"
   | "listarCursosConferir" | "registrarCursoId" | "aplicarCursoEvento" | "anotarCurso"
   | "listarAutoConfirmar" | "autoConfirmar" | "listarMatriculasPendentes" | "retentarMatricula">;
@@ -75,6 +75,16 @@ export function criarDepsSupabase(admin: ClienteRpc): DepsSupabase {
     liberarReserva: async (id, ate) => {
       const { data, error } = await admin.rpc("pay_release_expired_hold", ate ? { p_payment_id: id, p_now: ate.toISOString() } : { p_payment_id: id });
       return error ? "erro" : String(data);
+    },
+    // FIN-PROD-10C: guarda logo antes do DELETE externo. Banco SEM a migration de quarentena (PGRST202/42883) = nao ha quarentena
+    // a respeitar: 'liberado'. Qualquer outro erro ou retorno fora do contrato NUNCA libera: vira 'erro' e nada e cancelado.
+    guardarCancelamento: async (id, ate) => {
+      const { data, error } = await admin.rpc("pay_guard_external_cancel", ate ? { p_payment_id: id, p_now: ate.toISOString() } : { p_payment_id: id });
+      if (error) {
+        const c = codigo(error);
+        return c === "PGRST202" || c === "42883" ? "liberado" : "erro";
+      }
+      return typeof data === "string" && ["liberado", "em_quarentena_financeira", "prazo_nao_venceu", "estado_nao_cancelavel", "inexistente"].includes(data) ? data : "erro";
     },
     desconhecidas: async (itens) => {
       const { data, error } = await admin.rpc("pay_unknown_charges", { p_items: itens });
