@@ -242,7 +242,8 @@ test("webhook | a confirmacao automatica so e tentada para atendimento, depois d
   assert.equal((src.match(/pay_auto_confirm_by_provider/g) ?? []).length, 1, "um unico ponto de chamada");
   const iApply = src.indexOf("pay_apply_webhook_event"); const iAuto = src.indexOf("pay_auto_confirm_by_provider");
   assert.ok(iApply > 0 && iAuto > iApply, "depois de aplicar o evento financeiro");
-  assert.match(src, /if \(!curso && !aplicado\.error\)/, "nunca para curso e nunca quando o evento falhou");
+  assert.match(src, /if \(!curso && !aplicado\.error && e\.evento === "PAYMENT_RECEIVED" && \(resultadoEvento === "aplicado" \|\| resultadoEvento === "duplicado"\)\)/,
+    "08B: nunca para curso, nunca quando o evento falhou e SO para o recebimento legitimo (aplicado ou repetido)");
   const bloco = src.slice(src.lastIndexOf("try {", iAuto), src.indexOf("return aplicado;"));
   assert.match(bloco, /catch/, "dentro de try/catch: a falha nao derruba o webhook");
   assert.doesNotMatch(src, /confirm_appointment_request_reservation/, "o webhook nunca chama o nucleo de confirmacao diretamente");
@@ -258,4 +259,46 @@ test("edge | o reconciliador usa so a ligacao verificada de rpc.ts e as RPCs nov
   const handler = fonte("supabase/functions/reconcile-appointment-payments/handler.ts");
   assert.doesNotMatch(handler, /criarCobrancaPix\s*\(/);
   assert.doesNotMatch(handler, /\.catch\(\(\) => \(\{ ok: false, erro: true \}\)\)/, "o retorno do lease e sempre tipado (ResultadoLease)");
+});
+
+/* ---------------- HOM-PROD-08B: caminhos residuais de atendimento sob o lease ---------------- */
+const REF_AT = "appointment:11111111-1111-4111-8111-111111111111";
+const linhaAt = (extra = {}) => ({ payment_id: PAG_A, provider_payment_id: "pay_at", external_reference: REF_AT, status: "aguardando_pagamento", amount_cents: 15000, pix_ready: true, motivo: "conferir", ...extra });
+const cobAt = (extra = {}) => ({ id: "pay_at", status: "PENDING", value: 150, externalReference: REF_AT, dueDate: "2026-11-26", billingType: "PIX", ...extra });
+
+test("08B atendimento | erro na consulta ao Asaas COM o lease: a falha e anotada como tentativa (backoff) e nada e liberado", async () => {
+  const tentativas = []; const liberadas = [];
+  const m = montar({ lease: [OK], ttl: 600, conferir: [linhaAt()], rotas: { ...ORFAS_VAZIAS }, extra: { registrarTentativa: async (id, ok, motivo) => { tentativas.push({ id, ok, motivo }); }, liberarReserva: async (id) => { liberadas.push(id); return "liberada"; } } });
+  const r = await (await m.chamar()).json();
+  assert.equal(r.interrompido, null);
+  assert.equal(tentativas.length, 1); assert.equal(tentativas[0].ok, false);
+  assert.deepEqual(liberadas, []);
+});
+
+test("08B atendimento | erro na consulta ao Asaas e lease perdido DEPOIS: a tentativa NAO e anotada por quem nao e mais o dono", async () => {
+  const tentativas = [];
+  const m = montar({ lease: [OK, OK, PERDEU], ttl: 30, conferir: [linhaAt()], rotas: { ...ORFAS_VAZIAS }, extra: { registrarTentativa: async (id, ok, motivo) => { tentativas.push({ id, ok, motivo }); } } });
+  const r = await (await m.chamar()).json();
+  assert.equal(r.interrompido, "lease_perdido");
+  assert.deepEqual(tentativas, [], "sem lease nao ha anotacao, mesmo no caminho de erro");
+  assert.deepEqual(m.soltos, []);
+});
+
+test("08B atendimento | divergencia financeira e lease perdido ANTES de revisar: nenhuma revisao, tentativa ou evento e gravado", async () => {
+  const revisoes = []; const eventos = []; const tentativas = [];
+  const m = montar({ lease: [OK, OK, OK, PERDEU], ttl: 30, conferir: [linhaAt()], rotas: { "GET /payments/pay_at": cobAt({ value: 1 }), ...ORFAS_VAZIAS },
+    extra: { abrirRevisao: async (...a) => { revisoes.push(a); return true; }, aplicarEvento: async (e) => { eventos.push(e); return { resultado: "aplicado" }; }, registrarTentativa: async (...a) => { tentativas.push(a); } } });
+  const r = await (await m.chamar()).json();
+  assert.equal(r.interrompido, "lease_perdido");
+  assert.deepEqual(revisoes, []); assert.deepEqual(eventos, []); assert.deepEqual(tentativas, []);
+});
+
+test("08B atendimento | divergencia financeira COM o lease: abre revisao, nao aplica evento e nao libera", async () => {
+  const revisoes = []; const eventos = []; const liberadas = [];
+  const m = montar({ lease: [OK], ttl: 600, conferir: [linhaAt()], rotas: { "GET /payments/pay_at": cobAt({ value: 1 }), ...ORFAS_VAZIAS },
+    extra: { abrirRevisao: async (...a) => { revisoes.push(a); return true; }, aplicarEvento: async (e) => { eventos.push(e); return { resultado: "aplicado" }; }, liberarReserva: async (id) => { liberadas.push(id); return "liberada"; } } });
+  const r = await (await m.chamar()).json();
+  assert.equal(r.interrompido, null);
+  assert.equal(revisoes.length, 1); assert.equal(revisoes[0][2], "divergencia_financeira");
+  assert.deepEqual(eventos, []); assert.deepEqual(liberadas, []);
 });

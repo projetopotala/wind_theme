@@ -154,6 +154,9 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
     // item mandado para revisao contam como FALHA: entram no backoff e, no teto de 24 h, viram revisao propria.
     const anotar = async (pagamentoId: string, ok: boolean, motivo: string | null) => {
       if (!deps.registrarTentativa) return;
+      // HOM-PROD-08B: caminho residual (erro depois de consulta externa, divergencia, falha de RPC): nenhuma tentativa e
+      // gravada por quem ja perdeu o lease. A checagem fica AQUI, e nao so nos chamadores, para nao depender de cada ramo.
+      if (!(await seguirComoDono())) return;
       // HOM-PROD-07C: so conta a tentativa que o banco CONFIRMOU gravar. Falha (a RPC devolve error) nao e contada como
       // registro; o log leva apenas o id interno do pagamento e um codigo fixo, nunca a resposta do banco nem dados pessoais.
       await deps.registrarTentativa(pagamentoId, ok, motivo).then(() => { n.tentativas_registradas++; }).catch(() => {
@@ -164,6 +167,8 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
     // HOM-PROD-07C: so conta revisao que o banco CONFIRMOU gravar. 'false' = ja havia uma aberta (nao e gravacao nova);
     // erro de banco conta como erro e nunca como revisao registrada. Nada do detalhe vai para o log.
     const revisar = async (pagId: string | null, asaasId: string | null, tipo: TipoRevisao, detalhe: Record<string, unknown>) => {
+      // HOM-PROD-08B: revisao tambem so e aberta por quem ainda e o dono da rodada (ver anotar).
+      if (!(await seguirComoDono())) return;
       await deps.abrirRevisao(pagId, asaasId, tipo, detalhe)
         .then((nova) => { if (nova === false) n.revisoes_ja_abertas++; else n.revisoes_abertas++; })
         .catch(() => { n.erros++; deps.log?.({ evento: "recon_revisao_nao_registrada", tipo, pagamentoId: pagId }); });
@@ -178,6 +183,8 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
     // HOM-PROD-07B: referencia externa, valor e meio de pagamento enviados ao banco sao os que o PROVEDOR informou. O banco
     // os confere contra o que gravou (divergencia vira 'divergente' + revisao); valores locais nunca encobrem o provedor.
     const aplicar = async (c: CobrancaAsaas, evento: string) => {
+      // HOM-PROD-08B: evento financeiro derivado de consulta externa so e aplicado por quem ainda e o dono da rodada.
+      if (!(await seguirComoDono())) return null;
       const r = await deps.aplicarEvento({ eventId: `recon:${c.id}:${c.removida ? "DELETED" : c.status}`.slice(0, 120), evento, provedorId: c.id, referenciaExterna: c.referenciaExterna, valorCentavos: c.valorCentavos, statusAsaas: c.status, billingType: c.billingType ?? null }).catch(() => ({ error: true, resultado: undefined }));
       if (r.error) { n.erros++; return null; }
       if (r.resultado && r.resultado !== "duplicado" && r.resultado !== "sem_mudanca") n.eventos_aplicados++;
