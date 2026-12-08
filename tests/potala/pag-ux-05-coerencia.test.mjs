@@ -6,6 +6,9 @@ import { ligacaoDaSala } from "../../outputs/js/conta/spa/vistas/atendimentos.js
 import atendimentos from "../../outputs/js/conta/spa/vistas/atendimentos.js";
 import { jornadaDeAtendimento } from "../../outputs/js/conta/spa/jornada-pedido.js";
 import { leituraAindaPertenceASessao } from "../../outputs/js/conta/spa/app.js";
+import { ajustarRelogio } from "../../outputs/js/conta/pagamentos/prazo-pix.js";
+/* FIN-PROD-10C: sem referencia do servidor nenhum prazo e afirmado; estes testes partem de "servidor = agora". */
+ajustarRelogio(Date.now());
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const pedido = { id: ID, status: "encerrada", modalidade: "online", reservaId: "r1", inicio: "2099-01-01T15:00:00Z" };
@@ -70,7 +73,7 @@ test("horário ou pagamento indisponível não oferecem novo Pix", () => {
     const pix = { ativo: true, porPedido: {}, opcoes: {} };
     const html = atendimentos.renderizar({ atendimentos: [base], agora: new Date("2026-12-01T12:00:00Z"), pagamentosPix: pix });
     assert.doesNotMatch(html, /data-form="pagar-pix"/);
-    const recuperacao = atendimentos.renderizar({ atendimentos: [base], agora: new Date("2026-12-01T12:00:00Z"), pagamentosPix: { ...pix, porPedido: { [ID]: { status: "aguardando_pagamento", amount_cents: 10000, pix_copy_paste: "CODIGO_EXISTENTE" } } } });
+    const recuperacao = atendimentos.renderizar({ atendimentos: [base], agora: new Date("2026-12-01T12:00:00Z"), pagamentosPix: { ...pix, porPedido: { [ID]: { status: "aguardando_pagamento", amount_cents: 10000, pix_copy_paste: "CODIGO_EXISTENTE", hold_expires_at: new Date(Date.now() + 20 * 60_000).toISOString() } } } });
     assert.match(recuperacao, /CODIGO_EXISTENTE/);
     assert.doesNotMatch(recuperacao, /data-form="pagar-pix"/);
   }

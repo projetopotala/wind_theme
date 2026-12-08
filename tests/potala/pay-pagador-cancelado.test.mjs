@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { criarCriarPagamentoHandler } from "../../supabase/functions/create-appointment-payment/handler.ts";
 import { chaveDeEnvio, corpoDoPedidoDePagamento, painelPix, resultadoDaResposta } from "../../outputs/js/conta/pagamentos/painel-pix.js";
+import { ajustarRelogio } from "../../outputs/js/conta/pagamentos/prazo-pix.js";
+/* FIN-PROD-10C: sem referencia do servidor nenhum prazo e afirmado; estes testes partem de "servidor = agora". */
+ajustarRelogio(Date.now());
 
 /*
  * HOM-PROD-05 | Jornada do pagador depois de "cancelado".
@@ -80,7 +83,7 @@ function servidor({ asaasFalhaNaCobranca = false } = {}) {
 /* O que a tela le do banco (colunas do SELECT do cliente): so a linha mais recente do pedido. */
 const linhaDaTela = (linhas) => {
   const l = [...linhas].reverse().find((x) => x.pedido === PEDIDO);
-  return l ? { request_id: PEDIDO, status: l.status, amount_cents: 500, pix_copy_paste: l.pix, pix_expires_at: l.pix ? "2099-12-01T13:00:00Z" : null } : null;
+  return l ? { request_id: PEDIDO, status: l.status, amount_cents: 500, pix_copy_paste: l.pix, pix_expires_at: l.pix ? "2099-12-01T13:00:00Z" : null, hold_expires_at: new Date(Date.now() + 20 * 60_000).toISOString() } : null;
 };
 const clicar = async (srv, chaves, { pagamento, nome, documento }) => {
   const chave = chaveDeEnvio(chaves, PEDIDO, pagamento?.status, novaChave);

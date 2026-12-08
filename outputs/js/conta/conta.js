@@ -178,6 +178,7 @@ function dadosPreguicosos(fabricar) {
     pagamentosPix: delegar("pagamentosPix"),
     pilotosPix: delegar("pilotosPix"),
     opcoesPagamentoPix: delegar("opcoesPagamentoPix"),
+  relogioDoServidor: delegar("relogioDoServidor"),
     contextoPedidos: delegar("contextoPedidos"),
     contextosSalaCliente: delegar("contextosSalaCliente"),
   estadosLiberacao: delegar("estadosLiberacao"),

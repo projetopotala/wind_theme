@@ -43,6 +43,9 @@ import { lerArtigosPublicados } from "../../blog/artigos-publicados.js";
 import { abrirPixDemonstrativo, fecharPixDemonstrativo } from "../pagamentos/pix-demonstracao.js";
 import { comVinculo } from "./vinculo-pedido.js";
 import { aguardaAtualizacaoDoServidor } from "../pagamentos/liberacao.js";
+import { agoraOficial, ajustarRelogio, relogioConfiavel, restanteDoPrazo, textoDaContagem } from "../pagamentos/prazo-pix.js";
+import { AVISO_PRAZO_ENCERRADO, AVISO_PRAZO_INDISPONIVEL } from "../pagamentos/painel-pix.js";
+import { esconderPixVencido, painelDoPedido } from "../pagamentos/condutor-pix.js";
 
 /* HOM-PROD-08B: rever o estado de pagamento/matricula/confirmacao sem recarregar a pagina. Intervalo e teto fixos. */
 export const INTERVALO_DE_REVISAO_MS = 20_000;
@@ -139,6 +142,16 @@ export async function montarMeuPotala({ documento = document, janela = window } 
       .then((lista) => ({ nome: "opcoesPagamentoPix", lista }))
       // A Preview pode anteceder PAY-11: falha fechada, sem liberar qualquer botao.
       .catch(() => ({ nome: "opcoesPagamentoPix", lista: [] })));
+    /* FIN-PROD-10B: hora do servidor so para a contagem. Qualquer falha: segue com o relogio local, sem marcar falha de dados. */
+    if (SUPORTE_PILOTO_PIX && APPOINTMENT_REQUESTS_ENABLED) {
+      const antesDaLeitura = performance.now();
+      leituras.push(Promise.resolve().then(() => sessao.relogioDoServidor())
+        .then((servidorMs) => {
+          if (Number.isFinite(servidorMs)) ajustarRelogio(servidorMs, (antesDaLeitura + performance.now()) / 2);
+          return { nome: "relogioDoServidor", lista: Number.isFinite(servidorMs) ? servidorMs : null };
+        })
+        .catch(() => ({ nome: "relogioDoServidor", lista: null })));
+    }
     /* PAG-UX-04: vinculo pedido-horario-valor vindo do banco. Preview anterior a migration: lista vazia, sem degradar o resto. */
     if (APPOINTMENT_REQUESTS_ENABLED) leituras.push(sessao.contextoPedidos()
       .then((lista) => ({ nome: "contextoPedidos", lista }))
@@ -249,6 +262,23 @@ export async function montarMeuPotala({ documento = document, janela = window } 
     return true;
   }
 
+  /*
+   * FIN-PROD-10B | Apos "Confirmar solicitacao" de um atendimento, a pessoa e levada direto ao pagamento do pedido recem-criado
+   * (foco e rolagem no painel). Nao cria cobranca: o Pix so nasce no clique de "Pagar com Pix". Sem painel, nada acontece.
+   */
+  let conduzirAoPagamento = null; /* id do pedido recem-criado (nunca o de um pagamento anterior) */
+  function conduzirAoPainelDePagamento() {
+    if (!conduzirAoPagamento) return false;
+    const pedidoId = conduzirAoPagamento;
+    conduzirAoPagamento = null;
+    const painel = painelDoPedido(palco, pedidoId);
+    if (!painel) return false;
+    painel.focus?.({ preventScroll: true });
+    const topo = (painel.getBoundingClientRect?.().top ?? 0) + (globalThis.scrollY ?? 0) - 12;
+    globalThis.scrollTo?.({ top: Math.max(0, topo), behavior: reduzido() ? "auto" : "smooth" });
+    return true;
+  }
+
   function trocar(html, { nome = null, origem }) {
     const focoAntes = documento.activeElement;
     const focoEstavaAqui = focoAntes && focoAntes !== palco && palco.contains(focoAntes);
@@ -263,6 +293,7 @@ export async function montarMeuPotala({ documento = document, janela = window } 
       ligarVista(nome);
     };
     const depois = () => {
+      if (nome && conduzirAoPainelDePagamento()) return;
       /*
        * Entrar ou sair redesenha a página inteira, e o botão que tinha o foco —
        * o "Entrar" do convite — deixa de existir. Sem isto o foco caía no corpo
@@ -324,10 +355,13 @@ export async function montarMeuPotala({ documento = document, janela = window } 
     const opcoesPix = Object.fromEntries((dados.opcoesPagamentoPix || []).filter((item) => item?.request_id).map((item) => [item.request_id, item]));
     const pedidosOperacionais = Object.values(opcoesPix).filter((item) => item.mode === "normal" && item.charge_allowed === true).map((item) => item.request_id);
     const temPagamentoPiloto = (dados.pagamentosPix || []).length > 0;
-    const contexto = { ...dados, atendimentos: comVinculo(dados.atendimentos, dados.contextoPedidos).map((item) => ({ ...item, salaCliente: dados.contextosSalaCliente?.find((sala) => sala.request_id === item.id)?.state ?? "unavailable", liberacao: dados.estadosLiberacao?.find((estadoLiberacao) => estadoLiberacao.request_id === item.id)?.state ?? null })), estado: atual, agora: new Date(), parametros: new URLSearchParams(janela.location.search), atendimentoDisponivel: APPOINTMENT_REQUESTS_ENABLED,
-      pagamentosPix: PAGAMENTOS_PIX_ATIVO ? { ativo: true, porPedido: pagamentosPorPedido(dados.pagamentosPix), resultados: resultadosPix }
-        : (pedidosPiloto.length || pedidosOperacionais.length || temPagamentoPiloto || Object.keys(opcoesPix).length) ? { ativo: false, pedidosAutorizados: [...pedidosPiloto, ...pedidosOperacionais], opcoes: opcoesPix, porPedido: pagamentosPorPedido(dados.pagamentosPix), resultados: resultadosPix }
-          : PAGAMENTOS_PIX_INFORMATIVO ? { ativo: false, informativo: true, leituraFalhou: dados.falhas.includes("pagamentosPix"), porPedido: pagamentosPorPedido(dados.pagamentosPix) } : null };
+    const contexto = { ...dados, atendimentos: comVinculo(dados.atendimentos, dados.contextoPedidos).map((item) => ({ ...item, salaCliente: dados.contextosSalaCliente?.find((sala) => sala.request_id === item.id)?.state ?? "unavailable", liberacao: dados.estadosLiberacao?.find((estadoLiberacao) => estadoLiberacao.request_id === item.id)?.state ?? null })), estado: atual, agora: agoraOficial(), parametros: new URLSearchParams(janela.location.search), atendimentoDisponivel: APPOINTMENT_REQUESTS_ENABLED,
+      /* FIN-PROD-10B: o servidor e a autoridade. Pedido liberado = piloto autorizado OU opcao "normal" com charge_allowed (sem
+         autorizacao individual). Ligar PAGAMENTOS_PIX_ATIVO nao descarta as opcoes financeiras nem as autorizacoes: so abre o
+         painel tambem para pedidos que o servidor ainda nao liberou, e para esses o servidor recusa a criacao. */
+      pagamentosPix: (PAGAMENTOS_PIX_ATIVO || pedidosPiloto.length || pedidosOperacionais.length || temPagamentoPiloto || Object.keys(opcoesPix).length)
+        ? { ativo: PAGAMENTOS_PIX_ATIVO, pedidosAutorizados: [...pedidosPiloto, ...pedidosOperacionais], opcoes: opcoesPix, porPedido: pagamentosPorPedido(dados.pagamentosPix), resultados: resultadosPix }
+        : PAGAMENTOS_PIX_INFORMATIVO ? { ativo: false, informativo: true, leituraFalhou: dados.falhas.includes("pagamentosPix"), porPedido: pagamentosPorPedido(dados.pagamentosPix) } : null };
     let corpo;
     try {
       corpo = VISTAS[rota.nome].renderizar(contexto);
@@ -343,6 +377,55 @@ export async function montarMeuPotala({ documento = document, janela = window } 
       { nome: rota.nome, origem },
     );
     agendarRevisao();
+    agendarContagem();
+  }
+
+  /*
+   * FIN-PROD-10 | Contagem regressiva do prazo da reserva do horario (somente apresentacao).
+   * O instante final e o prazo oficial gravado pelo servidor (data-prazo-ate); recarregar a pagina nao o reinicia.
+   * Ao chegar a zero a tela e redesenhada uma vez com os dados que ja tem (o painel passa a dizer que o prazo terminou).
+   * Nunca cancela, libera ou confirma nada: isso continua sendo do servidor.
+   */
+  let temporizadorDeContagem = 0;
+  function pararContagem() {
+    if (temporizadorDeContagem) janela.clearInterval?.(temporizadorDeContagem);
+    temporizadorDeContagem = 0;
+  }
+  function agendarContagem() {
+    pararContagem();
+    if (typeof janela.setInterval !== "function" || !palco.querySelector?.("[data-prazo-ate]")) return;
+    temporizadorDeContagem = janela.setInterval(() => {
+      const relogios = palco.querySelectorAll?.("[data-prazo-ate]") ?? [];
+      if (!relogios.length) { pararContagem(); return; }
+      /* O QR vencido sai da tela no mesmo instante (sem esperar a releitura); os demais pagamentos seguem contando. */
+      const { escondidos, ativos } = esconderPixVencido(palco, {
+        documento,
+        restanteMs: (ate) => restanteDoPrazo(ate, agoraOficial()),
+        confiavel: relogioConfiavel(),
+        textoEncerrado: AVISO_PRAZO_ENCERRADO,
+        textoSemReferencia: AVISO_PRAZO_INDISPONIVEL,
+        textoContagem: textoDaContagem,
+      });
+      if (!ativos) pararContagem();
+      if (escondidos) aoEncerrarPrazo();
+    }, 1000);
+  }
+
+  /*
+   * O prazo chegou a zero na tela: le o estado REAL no servidor (sem cancelar, liberar ou confirmar nada pelo navegador).
+   * - Quem esta digitando num campo nao perde o que escreveu: a leitura espera (nova tentativa a cada 15 s, ate 5 min).
+   * - Leitura falhou (rede): redesenha com o que ja se tem, que passa a dizer que o prazo terminou, sem oferecer o QR.
+   */
+  let tentativasDeFimDePrazo = 0;
+  async function aoEncerrarPrazo() {
+    const resultado = await revalidarEstado(true).catch(() => "falhou");
+    if (resultado === "ocupado" && tentativasDeFimDePrazo < 20 && typeof janela.setTimeout === "function") {
+      tentativasDeFimDePrazo += 1;
+      janela.setTimeout(aoEncerrarPrazo, 15_000);
+      return;
+    }
+    tentativasDeFimDePrazo = 0;
+    if (resultado !== "feito" && resultado !== "ocupado") await desenhar("atualizacao");
   }
 
   /*
@@ -354,10 +437,11 @@ export async function montarMeuPotala({ documento = document, janela = window } 
    */
   let temporizadorDeRevisao = 0;
   let revisoes = 0;
-  async function revalidarEstado() {
-    if (!dados || pedido || trocaEmCurso || !aguardaAtualizacaoDoServidor(dados)) return;
+  /* Devolve "feito" (releu e redesenhou), "ocupado" (a pessoa digita: nada foi lido), "falhou" (leitura sem sucesso) ou "ignorado". */
+  async function revalidarEstado(forcar = false) {
+    if (!dados || pedido || trocaEmCurso || (!forcar && !aguardaAtualizacaoDoServidor(dados))) return "ignorado";
     const foco = documento.activeElement;
-    if (foco && palco.contains(foco) && foco.matches?.("input, textarea, select")) return;
+    if (foco && palco.contains(foco) && foco.matches?.("input, textarea, select")) return "ocupado";
     const antes = dados;
     const donoAntes = dono;
     revisoes += 1;
@@ -368,9 +452,10 @@ export async function montarMeuPotala({ documento = document, janela = window } 
     if (!novo || novo.falhas.length > 0) {
       /* Leitura falhou ou veio incompleta: mantem na tela o que a pessoa ja via (se a sessao ainda e a mesma pessoa). */
       if (sessao.obter().usuario?.id === donoAntes) { dados = antes; dono = donoAntes; }
-      return;
+      return "falhou";
     }
     await desenhar("atualizacao");
+    return "feito";
   }
   function agendarRevisao() {
     if (temporizadorDeRevisao || revisoes >= MAXIMO_DE_REVISOES || !dados || !aguardaAtualizacaoDoServidor(dados)) return;
@@ -393,20 +478,24 @@ export async function montarMeuPotala({ documento = document, janela = window } 
    * Ações
    * ------------------------------------------------------------------ */
 
-  async function agir(botao, trabalho, sucesso) {
+  async function agir(botao, trabalho, sucesso, rotuloOcupado = null, depois = null) {
+    const rotuloAntes = botao?.textContent;
     if (botao) {
       botao.disabled = true;
       botao.setAttribute("aria-busy", "true");
+      if (rotuloOcupado) botao.textContent = rotuloOcupado;
     }
     try {
-      await trabalho();
+      const retorno = await trabalho();
       if (sucesso) anunciar(sucesso);
+      depois?.(retorno);
       desenhar("atualizacao");
     } catch (erro) {
       anunciar(mensagemDoErro(erro));
       if (botao?.isConnected) {
         botao.disabled = false;
         botao.removeAttribute("aria-busy");
+        if (rotuloOcupado && rotuloAntes != null) botao.textContent = rotuloAntes;
       }
     }
   }
@@ -637,6 +726,7 @@ export async function montarMeuPotala({ documento = document, janela = window } 
       if (pagarPix.querySelector("[name='documento']") && (!String(campos.nome || "").trim() || !String(campos.documento || "").trim())) { aviso.textContent = "Informe o nome completo e o CPF ou CNPJ."; return; }
       if (pagarPix.querySelector("[type='submit']")?.getAttribute("aria-busy") === "true") return; // envio em andamento: nao gera outra chave
       const chaveDoEnvio = chaveDeEnvio(chavesPix, pedidoId, pagarPix.closest("[data-pagamento-pix]")?.dataset.status, () => globalThis.crypto.randomUUID());
+      /* Feedback imediato: o botao fica desabilitado e passa a dizer "Gerando Pix…" durante a requisicao real. */
       agir(pagarPix.querySelector("[type='submit']"), async () => {
         const resposta = await sessao.criarPagamentoPix({ pedidoId, idempotencia: chaveDoEnvio, nome: campos.nome, documento: campos.documento });
         /* O documento digitado nunca fica na tela nem em memoria: so o resultado volta. */
@@ -645,7 +735,7 @@ export async function montarMeuPotala({ documento = document, janela = window } 
         if (resposta?.pix || resposta?.needsPayer) chavesPix.delete(pedidoId);
         dados = null;
         dono = null;
-      }, null);
+      }, null, "Gerando Pix…");
       return;
     }
     const semHorario = evento.target.closest?.("[data-form='atendimento-sem-horario']");
@@ -718,11 +808,12 @@ export async function montarMeuPotala({ documento = document, janela = window } 
       if (pedido.querySelector("[type='submit']")?.getAttribute("aria-busy") === "true") return;
       pedido.dataset.idempotencia ||= globalThis.crypto.randomUUID();
       agir(pedido.querySelector("[type='submit']"), async () => {
-        await sessao.solicitarHorarioAtendimento({ idempotencia: pedido.dataset.idempotencia, horarioId: campos.horarioId });
+        const recibo = await sessao.solicitarHorarioAtendimento({ idempotencia: pedido.dataset.idempotencia, horarioId: campos.horarioId });
         delete pedido.dataset.idempotencia;
         dados = null;
         dono = null;
-      }, "Solicitação recebida. Ela ainda não é uma consulta confirmada.");
+        return recibo?.id ?? null;
+      }, "Solicitação recebida. Ela ainda não é uma consulta confirmada.", null, (idDoPedido) => { conduzirAoPagamento = typeof idDoPedido === "string" && idDoPedido ? idDoPedido : null; });
       return;
     }
     const form = evento.target.closest?.("[data-form='compromisso']");

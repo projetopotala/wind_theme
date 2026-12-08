@@ -11,6 +11,15 @@ const esc = (valor) => String(valor ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "
 
 export const AVISO_PIX_DEMONSTRACAO = AVISO;
 
+/*
+ * FIN-PROD-10: o QR Code de demonstracao so existe em ambiente EXPLICITAMENTE de demonstracao (estado.demonstracao === true).
+ * "dadosEmReserva" indica contingencia de dados (falha de conexao), nao demonstracao: conta real nunca recebe QR ficticio,
+ * nem quando a conexao falha.
+ */
+export function ambienteDeDemonstracao(estado) {
+  return estado?.demonstracao === true;
+}
+
 export function valorOficial(centavos) {
   if (!Number.isInteger(centavos) || centavos <= 0) return "";
   return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(centavos / 100);

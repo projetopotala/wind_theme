@@ -73,8 +73,11 @@ test("curso pago recebe prévia; gratuito e sem preço não recebem cobrança de
   assert.equal((html.match(/data-demo-tipo="curso"/g) || []).length, 1);
   assert.match(html, /Curso explicitamente gratuito/);
   assert.match(html, /indisponível até o Instituto definir o valor oficial/);
-  const tela = cursos.renderizar({ inscricoes: [], progressos: [], agora: new Date(), inscricoesCursos: [], cursosPublicos: brutos, aulasDoProfessor: [], falhas: [] });
+  const tela = cursos.renderizar({ estado: { demonstracao: true }, inscricoes: [], progressos: [], agora: new Date(), inscricoesCursos: [], cursosPublicos: brutos, aulasDoProfessor: [], falhas: [] });
   assert.match(tela, new RegExp(AVISO_PIX_DEMONSTRACAO));
+  /* FIN-PROD-10: conta real nunca recebe o QR de demonstração. */
+  const real = cursos.renderizar({ inscricoes: [], progressos: [], agora: new Date(), inscricoesCursos: [], cursosPublicos: brutos, aulasDoProfessor: [], falhas: [] });
+  assert.equal(new RegExp(AVISO_PIX_DEMONSTRACAO).test(real), false);
 });
 
 test("reload recompõe a mesma prévia sem estado financeiro ou gravação", () => {

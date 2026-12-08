@@ -1,7 +1,7 @@
 import { STATUS_DE_ATENDIMENTO } from "../../modelos.js";
 import { e, falhaDeCarregamento, leituraFalhou, papelProfissional, secao, vazio } from "./comum.js";
 import { aulasDoProfessor as secaoAulasDoProfessor } from "./aulas-do-professor.js";
-import { pixDemonstrativoCompacto } from "../../pagamentos/pix-demonstracao.js";
+import { ambienteDeDemonstracao, pixDemonstrativoCompacto } from "../../pagamentos/pix-demonstracao.js";
 import { caminhoDaSala } from "../../../sala/estado-sala.js";
 import { jornadaDeAtendimento, renderizarJornada } from "../jornada-pedido.js";
 import { estadoDeLiberacao } from "../../pagamentos/liberacao.js";
@@ -469,7 +469,7 @@ export function separarAtendimentos(atendimentos = [], agora = new Date()) {
 }
 
 const vista = {
-  renderizar({ atendimentos = [], opcoesAtendimento = [], horariosAtendimento = [], selecaoAtendimento = null, agendaProfissional = [], perfisProfissionais = [], aulasDoProfessor = [], atendimentoDisponivel = false, parametros = null, agora = new Date(), falhas = [], pagamentosPix = null }) {
+  renderizar({ atendimentos = [], opcoesAtendimento = [], horariosAtendimento = [], selecaoAtendimento = null, agendaProfissional = [], perfisProfissionais = [], aulasDoProfessor = [], atendimentoDisponivel = false, parametros = null, agora = new Date(), falhas = [], pagamentosPix = null, estado = null }) {
     /*
      * Profissional é quem o banco reconhece: vínculo ativo com perfil profissional
      * ativo (perfisProfissionais) ou consultas atribuídas. Com zero consultas a
@@ -486,7 +486,7 @@ const vista = {
       if (!atendimentos.length) return agendaPropria;
       /* Os dois papéis, separados por um marco visível: o trabalho em cima, o que é seu embaixo. */
       const marco = "<p class=\"mp-papel\"><span>Como cliente</span> Os atendimentos que você pediu para você</p>";
-      return `${agendaPropria}${marco}${vista.renderizar({ atendimentos, opcoesAtendimento, horariosAtendimento, selecaoAtendimento, atendimentoDisponivel, parametros, agora, falhas, pagamentosPix })}`;
+      return `${agendaPropria}${marco}${vista.renderizar({ atendimentos, opcoesAtendimento, horariosAtendimento, selecaoAtendimento, atendimentoDisponivel, parametros, agora, falhas, pagamentosPix, estado })}`;
     }
     /* Sem ler os pedidos não dá para dizer que não há nenhum (nem liberar um novo, que depende deles). */
     if (!atendimentos.length && leituraFalhou(falhas, "atendimentos")) {
@@ -507,7 +507,7 @@ const vista = {
     });
     const aguardando = secao({
       id: "mp-atendimentos-pendentes", kicker: "Em análise pela equipe", titulo: "Aguardando confirmação",
-      corpo: listaDePedidos(pendentes, "Nenhuma solicitação aguarda retorno da equipe.", "pedido", referencia, pagamentosPix, precoDoPedidoPeloCatalogo(catalogoDeServicos(opcoesAtendimento, selecaoAtendimento))),
+      corpo: listaDePedidos(pendentes, "Nenhuma solicitação aguarda retorno da equipe.", "pedido", referencia, pagamentosPix, ambienteDeDemonstracao(estado) ? precoDoPedidoPeloCatalogo(catalogoDeServicos(opcoesAtendimento, selecaoAtendimento)) : null),
     });
     const passados = anteriores.length + cancelados.length;
     const historico = `<details class="mp-recolhido"${passados ? "" : " data-vazio"}>

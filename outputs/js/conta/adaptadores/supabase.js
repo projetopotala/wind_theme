@@ -583,6 +583,15 @@ export function criarDadosSupabase({ client } = {}) {
       return Array.isArray(data) ? data : [];
     },
 
+    /* FIN-PROD-10B: hora do servidor (ms) para corrigir a contagem quando o relogio do aparelho esta errado. Funcao ausente ou
+       falha: null, e a tela segue com o relogio local. Leitura pura; nao decide nada. */
+    async relogioDoServidor() {
+      const { data, error } = await client.rpc("pay_server_now");
+      if (error) return null;
+      const ms = Date.parse(String(data ?? ""));
+      return Number.isFinite(ms) ? ms : null;
+    },
+
     /* PAG-UX-04: oferta, profissional, horario e valor oficial de cada pedido desta conta (leitura; nao cria cobranca). */
     async contextoPedidos() {
       const { data, error } = await client.rpc("my_appointment_request_context");
