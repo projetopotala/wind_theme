@@ -102,7 +102,9 @@ Acesso disponível · Pagamento em revisão. Pix agendado nunca aparece como rec
   feitas permanecem válidas e auditadas).
 - Código: reverter o PR / republicar as versões anteriores das Edge Functions (a chamada de confirmação é opcional e tolerante).
 - Banco: `supabase/rollbacks/202612070004_rollback_hom_prod08_liberacao_automatica.sql` (restaura wrapper, núcleo e
-  `course_pix_apply_event` anteriores e remove as peças novas).
+  `course_pix_apply_event` anteriores e remove as peças novas). **Recusa** (erro `55000`) enquanto houver qualquer item da fila
+  de confirmação automática (pendente, com ou sem tentativa; confirmado; já reservado; bloqueado), trilha de tentativas, revisão
+  `confirmacao_automatica_bloqueada` ou matrícula pendente — ver seção 11.
 
 ## 9. Pix real do piloto (R$ 5,00)
 
@@ -117,3 +119,60 @@ atendimento de teste (fora do escopo deste PR).
 - [ ] Preço do atendimento conferido pelo responsável no painel
 - [ ] Nenhuma revisão `confirmacao_automatica_bloqueada` aberta
 - [ ] Cron do reconciliador ainda inativo; cobranças gerais ainda bloqueadas
+
+## 11. HOM-PROD-08B - Homologação final
+
+Endurecimento feito antes de qualquer publicação (nada foi publicado, migration não aplicada, cron e cobranças gerais continuam
+como estavam; a confirmação automática continua **nascendo desligada**).
+
+**Atendimentos**
+- Só o recebimento **comprovado** confirma (`PAYMENT_RECEIVED` aplicado ou duplicado); pagamento criado, agendado, confirmado,
+  atualizado, inconclusivo ou baixa manual nunca confirmam.
+- Intervalo de recuo entre tentativas, limite de 5 tentativas transitórias (depois, `bloqueado` com **uma** pendência do Owner) e
+  replay de webhook que não consome tentativa nem contorna o recuo.
+- Horário com microssegundos preservado exatamente (sem falso reagendamento); chave lida com `FOR SHARE` (desligar espera a
+  execução em curso e, desligada, nada é gravado).
+- Reconciliador: depois de perder o lease não grava tentativa, revisão nem evento, nem aplica nada.
+
+**Cursos**
+- Recuperação da matrícula nunca libera acesso durante revisão financeira (reembolso em andamento/negado, estorno, contestação,
+  divergência — também fora de ordem), confere aluno, oferta e valor contratado, só declara sucesso depois de **provar** que a
+  matrícula operacional existe (sem duplicata), preserva matrícula manual legítima do mesmo aluno e é idempotente.
+- Matrícula já concluída não é desfeita sozinha por um reembolso em andamento (decisão do Owner, como nos atendimentos).
+
+**Meu Potala**
+- Estados por desfecho (matrícula pendente, pagamento tardio, estorno, contestação, revisão) e atualização do estado **sem
+  recarregar a página** (a cada 20 s e ao voltar para a aba, no máximo 45 revisões, só enquanto há algo aguardando; não
+  interrompe quem está digitando). Conferido em navegador real, mobile e desktop, com dados sintéticos.
+
+**Reversão (guard do rollback)**
+- O script de reversão recusa quando existe qualquer item da fila `pay_auto_confirmations` (inclusive `pendente` sem tentativa),
+  qualquer tentativa registrada, revisão `confirmacao_automatica_bloqueada` ou matrícula pendente — assim nenhum item pendente nem
+  trilha de tentativas se perde. Tratar antes: desligar a chave, concluir ou encerrar os itens, e só então reverter.
+- Ciclo testado: aplica → reverte → reaplica → reverte, devolvendo o texto de produção (md5) e a chave desligada.
+
+**Validação**
+- PGlite: 3.404/3.405 testes da suíte `test:portal` (a única falha foi o teste de desempenho do Blog sob carga da suíte paralela;
+  isolado, passa; não foi alterado).
+- Concorrência real (Postgres embutido): 28/28 cenários em 7 rodadas seguidas, 0 deadlocks (novos: microssegundos, intervalo e
+  limite de tentativas, desligar a chave nas duas ordens, estorno × recuperação de matrícula, recuperações simultâneas).
+- Deno: `deno check` das Edge Functions alteradas com a versão e o comando registrados no relatório da homologação.
+
+### Plano de publicação (não executado; exige autorização expressa do Owner)
+
+Quatro controles distintos — **nenhum** deles é alterado pela publicação:
+1. **Chave da confirmação automática de atendimentos** (`pay_auto_confirm_settings.enabled`): nasce `false`.
+2. **Matrícula automática de cursos**: já existia em `course_pix_apply_event`; só ganha a recuperação idempotente e as travas
+   financeiras; continua restrita pelas travas de cobrança.
+3. **Travas de cobrança**: `charges_enabled = false`, `pilot_only = true`.
+4. **Cron financeiro do reconciliador**: inativo.
+
+Ordem: (1) backup em UTF-8 das definições instaladas das funções que serão substituídas e conferência read-only do md5 contra os
+valores esperados (`confirm_appointment_request_reservation_core`, `confirm_appointment_request_reservation`,
+`appointment_room_context`, `course_pix_apply_event`); divergência ⇒ parar; (2) aplicar somente a migration
+`202612070004` em diretório isolado, sem `db push`/`--include-all`/`migration repair`/Docker; (3) publicar as duas Edge Functions
+com a chave ainda desligada; (4) verificação read-only: `enabled = false`, `charges_enabled = false`, `pilot_only = true`, cron
+inativo, nenhuma pendência nova; (5) ligar a chave só com nova autorização e depois de um pagamento **efetivamente recebido**.
+
+Reversão: desligar a chave (imediata, sem perda) → republicar as versões anteriores das Edge Functions → se necessário e sem
+itens pendentes, o script de rollback (guard acima).
