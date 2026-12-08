@@ -6,6 +6,9 @@ import { ligacaoDaSala } from "../../outputs/js/conta/spa/vistas/atendimentos.js
 import atendimentos from "../../outputs/js/conta/spa/vistas/atendimentos.js";
 import { jornadaDeAtendimento } from "../../outputs/js/conta/spa/jornada-pedido.js";
 import { leituraAindaPertenceASessao } from "../../outputs/js/conta/spa/app.js";
+import { ajustarRelogio } from "../../outputs/js/conta/pagamentos/prazo-pix.js";
+/* FIN-PROD-10C: sem referencia do servidor nenhum prazo e afirmado; estes testes partem de "servidor = agora". */
+ajustarRelogio(Date.now());
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const pedido = { id: ID, status: "encerrada", modalidade: "online", reservaId: "r1", inicio: "2099-01-01T15:00:00Z" };

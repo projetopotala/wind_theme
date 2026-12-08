@@ -1,7 +1,7 @@
-import { test, afterEach } from "node:test";
+import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { agoraOficial, ajustarRelogio, horaDoPrazo, prazoOficial, prazoPlausivel, restanteDoPrazo, textoDaContagem } from "../../outputs/js/conta/pagamentos/prazo-pix.js";
+import { agoraOficial, ajustarRelogio, relogioConfiavel, reiniciarRelogio, horaDoPrazo, prazoOficial, prazoPlausivel, restanteDoPrazo, textoDaContagem } from "../../outputs/js/conta/pagamentos/prazo-pix.js";
 import { AVISO_PRAZO_INDISPONIVEL, painelPix, resultadoDaResposta } from "../../outputs/js/conta/pagamentos/painel-pix.js";
 import { ambienteDeDemonstracao } from "../../outputs/js/conta/pagamentos/pix-demonstracao.js";
 import atendimentos from "../../outputs/js/conta/spa/vistas/atendimentos.js";
@@ -15,7 +15,9 @@ const EM_20_MIN = new Date(Date.now() + 20 * 60 * 1000).toISOString();
 const PAGO = { request_id: ID, status: "aguardando_pagamento", amount_cents: 15000, pix_copy_paste: COPIA, pix_expires_at: "2027-12-07T23:59:00Z", hold_expires_at: EM_20_MIN };
 const PIX = { copia_e_cola: COPIA, imagem_base64: "aW1hZ2Vt" };
 
-afterEach(() => { ajustarRelogio(0, 0); });
+/* Referencia do relogio do servidor: sem ela nenhum prazo e afirmado (FIN-PROD-10C). Cada teste parte de "servidor = agora". */
+beforeEach(() => { ajustarRelogio(Date.now()); });
+afterEach(() => { reiniciarRelogio(); });
 
 /* ---------------- helpers puros ---------------- */
 test("prazo-pix | o prazo oficial e o da reserva; o vencimento do QR no provedor nunca vira prazo", () => {
@@ -47,28 +49,55 @@ test("prazo-pix | hora do prazo no fuso de Sao Paulo", () => {
   assert.equal(horaDoPrazo("lixo"), "");
 });
 
-test("relogio | o aparelho adiantado ou atrasado e corrigido pela hora do servidor, so na exibicao", () => {
+test("relogio | a referencia e a hora do servidor + relogio monotono: o relogio de parede do aparelho nao entra na conta", () => {
   const prazo = new Date(Date.now() + 20 * 60 * 1000);
-  /* aparelho 10 min ATRASADO: o servidor esta 10 min a frente do aparelho */
-  ajustarRelogio(Date.now() + 10 * 60 * 1000, Date.now());
-  const restante = restanteDoPrazo(prazo, agoraOficial());
-  assert.ok(Math.abs(restante - 10 * 60 * 1000) < 2000, `restam ~10 min, veio ${restante}`);
-  /* aparelho 10 min ADIANTADO */
-  ajustarRelogio(Date.now() - 10 * 60 * 1000, Date.now());
+  /* servidor 10 min a frente do aparelho */
+  ajustarRelogio(Date.now() + 10 * 60 * 1000);
+  assert.ok(Math.abs(restanteDoPrazo(prazo, agoraOficial()) - 10 * 60 * 1000) < 2000);
+  /* servidor 10 min atras */
+  ajustarRelogio(Date.now() - 10 * 60 * 1000);
   assert.ok(Math.abs(restanteDoPrazo(prazo, agoraOficial()) - 30 * 60 * 1000) < 2000);
-  /* resposta absurda ou invalida: ignora e volta ao relogio local */
-  assert.equal(ajustarRelogio(Date.now() + 400 * 24 * 3600 * 1000, Date.now()), 0);
-  assert.equal(ajustarRelogio(NaN, Date.now()), 0);
+  /* o aparelho muda de hora no meio da sessao (+3 h): a contagem oficial nao se mexe */
+  ajustarRelogio(Date.now());
+  const antes = restanteDoPrazo(prazo, agoraOficial());
+  const real = Date.now;
+  Date.now = () => real() + 3 * 3600 * 1000;
+  try { assert.ok(Math.abs(restanteDoPrazo(prazo, agoraOficial()) - antes) < 2000, "mudanca do relogio local nao altera o prazo oficial"); }
+  finally { Date.now = real; }
 });
 
-test("prazo-pix | prazo muito alem da reserva (30 min) e dado inconsistente", () => {
+test("relogio | latencia: a leitura vale no ponto medio da requisicao (nao no fim)", () => {
+  const t0 = performance.now();
+  /* a resposta chegou 2 s depois do pedido; o servidor carimbou a hora no meio (t0 + 1 s) */
+  ajustarRelogio(1_800_000_000_000, t0 + 1000);
+  const dif = agoraOficial().valueOf() - (1_800_000_000_000 + (performance.now() - (t0 + 1000)));
+  assert.ok(Math.abs(dif) < 5);
+});
+
+test("relogio | sem referencia, referencia invalida ou velha demais: nao e confiavel", () => {
+  reiniciarRelogio();
+  assert.equal(relogioConfiavel(), false, "nunca lido");
+  for (const ruim of [NaN, 0, -5, "x", null, undefined]) assert.equal(ajustarRelogio(ruim), false, String(ruim));
+  assert.equal(relogioConfiavel(), false, "valores invalidos nao criam referencia");
+  assert.equal(ajustarRelogio(Date.now()), true);
+  assert.equal(relogioConfiavel(), true);
+  ajustarRelogio(Date.now(), performance.now() - 11 * 60 * 1000);
+  assert.equal(relogioConfiavel(), false, "referencia com mais de 10 min (aba suspensa) nao vale");
+  /* uma leitura invalida depois nao apaga a boa */
+  ajustarRelogio(Date.now());
+  ajustarRelogio(NaN);
+  assert.equal(relogioConfiavel(), true);
+});
+test("prazo-pix | so um prazo comercial (ate 30 min + 1 de tolerancia) e plausivel; 24 h nao e prazo de 30 min", () => {
   const agora = new Date();
   assert.equal(prazoPlausivel(new Date(agora.valueOf() + 25 * 60 * 1000), agora), true);
+  assert.equal(prazoPlausivel(new Date(agora.valueOf() + 31 * 60 * 1000), agora), true);
+  assert.equal(prazoPlausivel(new Date(agora.valueOf() + 32 * 60 * 1000), agora), false);
+  assert.equal(prazoPlausivel(new Date(agora.valueOf() + 24 * 3600 * 1000), agora), false, "24 h nunca e prazo de pagamento");
   assert.equal(prazoPlausivel(new Date(agora.valueOf() - 60 * 1000), agora), true, "ja passou: plausivel, so encerrado");
   assert.equal(prazoPlausivel(new Date("2099-01-01T00:00:00Z"), agora), false);
   assert.equal(prazoPlausivel(null, agora), false);
 });
-
 /* ---------------- painel ---------------- */
 test("painel | mostra ate que horas pagar e a contagem a partir do prazo da reserva, e explica o que acontece depois", () => {
   const h = painelPix({ pedido: PEDIDO, pagamento: PAGO });
@@ -115,10 +144,10 @@ test("painel | relogio do aparelho errado: a hora do servidor decide se o prazo 
   const prazo = new Date(Date.now() + 20 * 60 * 1000).toISOString();
   const pagamento = { ...PAGO, hold_expires_at: prazo };
   /* aparelho ATRASADO 30 min: pelo relogio local o prazo parece longe; para o servidor ja terminou */
-  ajustarRelogio(Date.now() + 30 * 60 * 1000, Date.now());
+  ajustarRelogio(Date.now() + 30 * 60 * 1000);
   assert.match(painelPix({ pedido: PEDIDO, pagamento }), /data-pix-prazo-encerrado/);
   /* aparelho ADIANTADO 10 min: o servidor esta 10 min atras, sobra tempo e o codigo continua valido */
-  ajustarRelogio(Date.now() - 10 * 60 * 1000, Date.now());
+  ajustarRelogio(Date.now() - 10 * 60 * 1000);
   const h = painelPix({ pedido: PEDIDO, pagamento });
   assert.match(h, /data-pix-codigo/); assert.equal(h.includes("data-pix-prazo-encerrado"), false);
   assert.match(h, /restam <strong><time data-prazo-ate="[^"]+">(29|30) min/);
@@ -137,7 +166,7 @@ test("painel | enquanto o servidor responde, o botao mostra 'Gerando Pix…'", (
 });
 
 test("painel | o painel pode receber foco (para levar a pessoa direto ao pagamento)", () => {
-  assert.match(painelPix({ pedido: PEDIDO }), /<section class="mp-pagamento" data-pagamento-pix tabindex="-1"/);
+  assert.match(painelPix({ pedido: PEDIDO }), /<section class="mp-pagamento" data-pagamento-pix data-pedido="[0-9a-f-]{36}" tabindex="-1"/);
 });
 
 /* ---------------- ambiente de demonstracao ---------------- */
@@ -213,14 +242,16 @@ test("app | 'Gerando Pix…' e acionado pela requisicao real e o botao fica desa
   assert.ok(agir.includes("botao.textContent = rotuloAntes"), "falha restaura o rotulo");
 });
 
-test("app | apos confirmar a solicitacao leva ao pagamento sem criar cobranca", () => {
-  assert.ok(app.includes("conduzirAoPagamento = true"));
+test("app | apos confirmar a solicitacao leva ao pagamento do pedido RECEM-CRIADO, sem criar cobranca", () => {
+  assert.ok(app.includes("const recibo = await sessao.solicitarHorarioAtendimento"), "usa o id devolvido pelo servidor");
+  assert.ok(app.includes("return recibo?.id ?? null;"));
+  assert.equal(app.includes("conduzirAoPagamento = true"), false, "nao ha mais flag sem pedido");
   const conduz = trecho("function conduzirAoPainelDePagamento", "function trocar");
-  assert.ok(conduz.includes("[data-pagamento-pix]") && conduz.includes("focus"));
+  assert.ok(conduz.includes("painelDoPedido(palco, pedidoId)") && conduz.includes("focus"));
+  assert.equal(/paineis\[0\]|find\(|\?\? paineis/.test(conduz), false, "sem painel de outro pedido como alternativa");
   assert.equal(/criarPagamentoPix|functions\.invoke/.test(conduz), false);
   assert.equal([...app.matchAll(/criarPagamentoPix\(/g)].length, 1, "a unica cobranca continua sendo o envio do formulario");
 });
-
 test("app | ligar PAGAMENTOS_PIX_ATIVO nao descarta as opcoes financeiras nem as autorizacoes do servidor", () => {
   const bloco = trecho("pagamentosPix: (PAGAMENTOS_PIX_ATIVO", "let corpo;");
   assert.ok(bloco.includes("ativo: PAGAMENTOS_PIX_ATIVO") && bloco.includes("opcoes: opcoesPix") && bloco.includes("pedidosAutorizados"));

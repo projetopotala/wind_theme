@@ -1,7 +1,8 @@
+
 /*
  * FIN-PROD-10 | Prazo oficial do Pix de atendimento (somente apresentação).
  *
- * Módulo puro: sem rede, sem DOM, sem relógio próprio (o "agora" entra por parâmetro).
+ * Módulo puro: sem rede e sem DOM. O único estado é a referência do relógio do servidor (abaixo).
  *
  * O prazo para pagar é o da RESERVA do horário, gravado pelo servidor em appointment_payments.hold_expires_at
  * (30 minutos a partir da criação da cobrança, nunca depois do início do horário). Ele é um instante absoluto:
@@ -21,25 +22,53 @@ export function prazoOficial(pagamento, resultado) {
 }
 
 /*
- * Relógio oficial. O prazo é um instante do SERVIDOR; o relógio do aparelho pode estar errado. Quando o servidor informa a
- * hora dele (pay_server_now), guardamos só a diferença (servidor - aparelho) e a aplicamos ao "agora". Sem a resposta
- * (função ausente, falha de rede), a diferença é 0 e vale o relógio local, com a checagem de plausibilidade abaixo.
- * Nunca decide nada: só corrige o que a tela mostra.
+ * FIN-PROD-10C | Relógio oficial.
+ *
+ * O prazo é um instante do SERVIDOR. A única referência aceita é a hora que o próprio servidor informa (pay_server_now):
+ * guardamos "hora do servidor" + "relógio MONÓTONO do navegador (performance.now) naquele momento" e calculamos
+ *   agora oficial = hora do servidor + (performance.now - performance.now da leitura).
+ * O relógio de parede do aparelho (Date.now) NÃO entra na conta: um aparelho adiantado, atrasado ou que mude de hora durante
+ * a sessão não altera a contagem. A latência da leitura é compensada usando o ponto médio entre pedido e resposta.
+ *
+ * Sem referência (função ausente, falha de rede, ainda não lida) ou com referência velha demais (aba suspensa, aparelho
+ * dormindo: o relógio monótono pode parar), o relógio NÃO é confiável: a tela não orienta a pagar e não diz que o prazo
+ * terminou. Nunca decide nada nem altera dado financeiro: só controla o que é exibido.
  */
-const LIMITE_DO_AJUSTE_MS = 24 * 3600 * 1000;
-let deslocamentoDoRelogioMs = 0;
-export function ajustarRelogio(servidorMs, aparelhoMs = Date.now()) {
-  const dif = Number(servidorMs) - Number(aparelhoMs);
-  deslocamentoDoRelogioMs = Number.isFinite(dif) && Math.abs(dif) <= LIMITE_DO_AJUSTE_MS ? Math.round(dif) : 0;
-  return deslocamentoDoRelogioMs;
-}
-export function agoraOficial() { return new Date(Date.now() + deslocamentoDoRelogioMs); }
+export const IDADE_MAXIMA_DA_REFERENCIA_MS = 10 * 60 * 1000;
+const monotono = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
+let referencia = null; // { servidorMs, monotonoMs }
 
-/* A reserva dura no máximo 30 min e o prazo nasce na criação da cobrança: um instante muito além disso é dado inconsistente. */
-export const LIMITE_DE_PLAUSIBILIDADE_MS = 24 * 3600 * 1000;
+/** Registra a hora do servidor lida em monotonoMs (ponto médio da requisição). Valor inválido não altera a referência. */
+export function ajustarRelogio(servidorMs, monotonoMs = monotono()) {
+  const servidor = Number(servidorMs);
+  const mono = Number(monotonoMs);
+  if (!Number.isFinite(servidor) || servidor <= 0 || !Number.isFinite(mono)) return false;
+  referencia = { servidorMs: servidor, monotonoMs: mono };
+  return true;
+}
+/** Descarta a referência (testes e troca de sessão). */
+export function reiniciarRelogio() { referencia = null; }
+/** True só com referência do servidor recente: sem ela nenhuma decisão de prazo é exibida. */
+export function relogioConfiavel() {
+  if (!referencia) return false;
+  const idade = monotono() - referencia.monotonoMs;
+  return idade >= -1000 && idade <= IDADE_MAXIMA_DA_REFERENCIA_MS;
+}
+/** Instante oficial agora (Date). Sem referência, devolve o relógio local SOMENTE para exibição; use relogioConfiavel() antes de decidir. */
+export function agoraOficial() {
+  if (!referencia) return new Date();
+  return new Date(referencia.servidorMs + (monotono() - referencia.monotonoMs));
+}
+
+/*
+ * A reserva dura no máximo 30 min e nasce na criação da cobrança: um prazo além de 31 min (30 + 1 de tolerância) NÃO é um
+ * prazo comercial de pagamento (por exemplo, 24 h) e nunca é exibido como se fosse.
+ */
+export const PRAZO_COMERCIAL_MAXIMO_MS = 31 * 60 * 1000;
+export const LIMITE_DE_PLAUSIBILIDADE_MS = PRAZO_COMERCIAL_MAXIMO_MS;
 export function prazoPlausivel(ate, agora = agoraOficial()) {
   if (!(ate instanceof Date) || Number.isNaN(ate.valueOf())) return false;
-  return ate.valueOf() - agora.valueOf() <= LIMITE_DE_PLAUSIBILIDADE_MS;
+  return ate.valueOf() - agora.valueOf() <= PRAZO_COMERCIAL_MAXIMO_MS;
 }
 
 /** Milissegundos que faltam para o prazo (negativo ou zero: já terminou). Entrada inválida: 0. */

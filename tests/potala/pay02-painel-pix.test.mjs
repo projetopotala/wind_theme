@@ -6,6 +6,9 @@ import { runInNewContext } from "node:vm";
 import { PAGAMENTOS_PIX_ATIVO, SUPORTE_PILOTO_PIX } from "../../outputs/js/conta/pagamentos/config.js";
 import { AJUDA_EM_CASO_DE_ERRO, AVISO_PRAZO_ENCERRADO, corpoDoPedidoDePagamento, imagemDoQr, imagemQrDoCopiaECola, painelPix, resultadoDaResposta } from "../../outputs/js/conta/pagamentos/painel-pix.js";
 import atendimentos from "../../outputs/js/conta/spa/vistas/atendimentos.js";
+import { ajustarRelogio } from "../../outputs/js/conta/pagamentos/prazo-pix.js";
+/* FIN-PROD-10C: sem referencia do servidor nenhum prazo e afirmado; estes testes partem de "servidor = agora". */
+ajustarRelogio(Date.now());
 
 /* PAY-02 | Interface Pix do Meu Potala: pura, escapada, desligada por padrao e sem cobranca automatica. Sem rede. */
 const ID = "11111111-1111-4111-8111-111111111111";

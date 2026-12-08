@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { criarCriarPagamentoHandler } from "../../supabase/functions/create-appointment-payment/handler.ts";
 import { chaveDeEnvio, corpoDoPedidoDePagamento, painelPix, resultadoDaResposta } from "../../outputs/js/conta/pagamentos/painel-pix.js";
+import { ajustarRelogio } from "../../outputs/js/conta/pagamentos/prazo-pix.js";
+/* FIN-PROD-10C: sem referencia do servidor nenhum prazo e afirmado; estes testes partem de "servidor = agora". */
+ajustarRelogio(Date.now());
 
 /*
  * HOM-PROD-05 | Jornada do pagador depois de "cancelado".

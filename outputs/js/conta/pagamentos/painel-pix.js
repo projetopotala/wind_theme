@@ -6,7 +6,7 @@
 //   * Nunca desenha CPF/CNPJ de volta; o campo e sempre vazio e o valor digitado nao e guardado no painel.
 //   * Todo texto vindo de fora e escapado; a imagem do QR so entra se for base64 puro.
 import { formatarReais, situacaoFinanceira, textoParaCopiar } from "./apresentacao.js";
-import { agoraOficial, horaDoPrazo, prazoOficial, prazoPlausivel, restanteDoPrazo, textoDaContagem } from "./prazo-pix.js";
+import { agoraOficial, horaDoPrazo, prazoOficial, prazoPlausivel, relogioConfiavel, restanteDoPrazo, textoDaContagem } from "./prazo-pix.js";
 
 const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" };
 const esc = (valor) => String(valor ?? "").replace(/[&<>"']/g, (c) => ESCAPES[c]);
@@ -23,19 +23,19 @@ export const AVISO_PRAZO_ENCERRADO = "O prazo deste Pix terminou. Estamos aguard
 // no Asaas (pix_expires_at, ate 12 meses depois do vencimento). Sem prazo oficial valido, nada e dito sobre prazo.
 function pixAindaValido(pagamento, resultado) {
   const ate = prazoOficial(pagamento, resultado);
-  return Boolean(ate) && prazoPlausivel(ate) && ate.valueOf() > agoraOficial().valueOf();
+  return relogioConfiavel() && Boolean(ate) && prazoPlausivel(ate) && ate.valueOf() > agoraOficial().valueOf();
 }
 
 // Somente um prazo oficial valido e ja passado conta como encerrado; dado ilegivel nao autoriza dizer que o prazo terminou.
 function prazoDoPixEncerrado(pagamento, resultado) {
   const ate = prazoOficial(pagamento, resultado);
-  return Boolean(ate) && ate.valueOf() <= agoraOficial().valueOf();
+  return relogioConfiavel() && Boolean(ate) && ate.valueOf() <= agoraOficial().valueOf();
 }
 
 // Prazo ausente, ilegivel ou impossivel (muito alem da reserva): o painel nao orienta a pagar nem diz que o prazo terminou.
 function prazoIndefinido(pagamento, resultado) {
   const ate = prazoOficial(pagamento, resultado);
-  return !ate || !prazoPlausivel(ate);
+  return !relogioConfiavel() || !ate || !prazoPlausivel(ate);
 }
 export const AVISO_PRAZO_INDISPONIVEL = "Não conseguimos confirmar o prazo deste Pix agora. Não pague ainda: atualize a página em instantes ou fale com o Instituto Potala.";
 
@@ -119,7 +119,7 @@ export function painelPix({ pedido, pagamento = null, resultado = undefined, per
   const prazoEncerrado = estado !== null && ESTADOS_COM_PIX.has(estado) && prazoDoPixEncerrado(pagamento, resultado);
   const explicacao = prazoEncerrado
     ? `<p class="mp-aviso" role="status" data-pix-prazo-encerrado>${esc(AVISO_PRAZO_ENCERRADO)}</p>`
-    : semPrazoConfiavel ? `<p class="mp-aviso" role="status" data-pix-prazo-indisponivel>${esc(AVISO_PRAZO_INDISPONIVEL)}</p>`
+    : semPrazoConfiavel || (permitirCriacao && podeGerar && !relogioConfiavel()) ? `<p class="mp-aviso" role="status" data-pix-prazo-indisponivel>${esc(AVISO_PRAZO_INDISPONIVEL)}</p>`
       : recomecavel && permitirCriacao ? `<p class="mp-nota" data-pix-tentativa-encerrada>${esc(AVISO_TENTATIVA_ENCERRADA)}</p>`
       : situacao ? `<p class="mp-nota">${esc(situacao.descricao)} ${esc(situacao.proximoPasso)}</p>` : "";
   const erro = resultado?.mensagem && !resultado?.needsPayer && !resultado?.payerInvalid
@@ -127,13 +127,13 @@ export function painelPix({ pedido, pagamento = null, resultado = undefined, per
   // Prazo encerrado: o servidor ainda considera a cobranca aberta (e nunca cria outra para a mesma solicitacao); repetir o pedido
   // so induziria tentativas inuteis. O navegador nao cancela nada: apenas deixa de oferecer o formulario ate o servidor atualizar o status.
   const pedeDados = resultado?.needsPayer || resultado?.payerInvalid || recomecavel;
-  const formulario = permitirCriacao && podeGerar && !prazoEncerrado ? `<form class="mp-form mp-pix-form" data-form="pagar-pix" data-pedido="${esc(pedidoId)}" novalidate>
+  const formulario = permitirCriacao && podeGerar && !prazoEncerrado && relogioConfiavel() ? `<form class="mp-form mp-pix-form" data-form="pagar-pix" data-pedido="${esc(pedidoId)}" novalidate>
     ${pedeDados ? formularioDoPagador(pedidoId, resultado?.payerInvalid) : ""}
     <p class="mp-form-status" data-form-status role="status"></p>
     <button class="mp-botao" type="submit"${carregando ? " disabled aria-busy=\"true\"" : ""}>${carregando ? "Gerando Pix…" : pedeDados ? "Gerar Pix" : "Pagar com Pix"}</button>
   </form>` : "";
 
-  return `<section class="mp-pagamento" data-pagamento-pix tabindex="-1" data-status="${esc(estado || "nenhum")}" aria-label="Pagamento por Pix">
+  return `<section class="mp-pagamento" data-pagamento-pix data-pedido="${esc(pedidoId)}" tabindex="-1" data-status="${esc(estado || "nenhum")}" aria-label="Pagamento por Pix">
     <h4>Pagamento</h4>
     <ul class="mp-pagamento-resumo">${linhas}</ul>
     ${explicacao}${pix}${erro}${formulario}
