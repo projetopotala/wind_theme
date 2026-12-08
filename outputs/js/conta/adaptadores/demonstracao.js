@@ -257,6 +257,7 @@ export function criarDadosDemonstracao({
     async pagamentosPix() { return []; },
     async pilotosPix() { return []; },
     async opcoesPagamentoPix() { return []; },
+  async relogioDoServidor() { return null; },
   async contextoPedidos() { return []; },
   async contextosSalaCliente() { return []; },
   async estadosLiberacao() { return []; },

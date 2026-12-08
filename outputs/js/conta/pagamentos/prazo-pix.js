@@ -20,8 +20,30 @@ export function prazoOficial(pagamento, resultado) {
   return Number.isNaN(data.valueOf()) ? null : data;
 }
 
+/*
+ * Relógio oficial. O prazo é um instante do SERVIDOR; o relógio do aparelho pode estar errado. Quando o servidor informa a
+ * hora dele (pay_server_now), guardamos só a diferença (servidor - aparelho) e a aplicamos ao "agora". Sem a resposta
+ * (função ausente, falha de rede), a diferença é 0 e vale o relógio local, com a checagem de plausibilidade abaixo.
+ * Nunca decide nada: só corrige o que a tela mostra.
+ */
+const LIMITE_DO_AJUSTE_MS = 24 * 3600 * 1000;
+let deslocamentoDoRelogioMs = 0;
+export function ajustarRelogio(servidorMs, aparelhoMs = Date.now()) {
+  const dif = Number(servidorMs) - Number(aparelhoMs);
+  deslocamentoDoRelogioMs = Number.isFinite(dif) && Math.abs(dif) <= LIMITE_DO_AJUSTE_MS ? Math.round(dif) : 0;
+  return deslocamentoDoRelogioMs;
+}
+export function agoraOficial() { return new Date(Date.now() + deslocamentoDoRelogioMs); }
+
+/* A reserva dura no máximo 30 min e o prazo nasce na criação da cobrança: um instante muito além disso é dado inconsistente. */
+export const LIMITE_DE_PLAUSIBILIDADE_MS = 24 * 3600 * 1000;
+export function prazoPlausivel(ate, agora = agoraOficial()) {
+  if (!(ate instanceof Date) || Number.isNaN(ate.valueOf())) return false;
+  return ate.valueOf() - agora.valueOf() <= LIMITE_DE_PLAUSIBILIDADE_MS;
+}
+
 /** Milissegundos que faltam para o prazo (negativo ou zero: já terminou). Entrada inválida: 0. */
-export function restanteDoPrazo(ate, agora = new Date()) {
+export function restanteDoPrazo(ate, agora = agoraOficial()) {
   const fim = ate instanceof Date ? ate : new Date(ate);
   const ref = agora instanceof Date ? agora : new Date(agora);
   if (Number.isNaN(fim.valueOf()) || Number.isNaN(ref.valueOf())) return 0;

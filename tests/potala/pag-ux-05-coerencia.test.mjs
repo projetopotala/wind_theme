@@ -70,7 +70,7 @@ test("horário ou pagamento indisponível não oferecem novo Pix", () => {
     const pix = { ativo: true, porPedido: {}, opcoes: {} };
     const html = atendimentos.renderizar({ atendimentos: [base], agora: new Date("2026-12-01T12:00:00Z"), pagamentosPix: pix });
     assert.doesNotMatch(html, /data-form="pagar-pix"/);
-    const recuperacao = atendimentos.renderizar({ atendimentos: [base], agora: new Date("2026-12-01T12:00:00Z"), pagamentosPix: { ...pix, porPedido: { [ID]: { status: "aguardando_pagamento", amount_cents: 10000, pix_copy_paste: "CODIGO_EXISTENTE" } } } });
+    const recuperacao = atendimentos.renderizar({ atendimentos: [base], agora: new Date("2026-12-01T12:00:00Z"), pagamentosPix: { ...pix, porPedido: { [ID]: { status: "aguardando_pagamento", amount_cents: 10000, pix_copy_paste: "CODIGO_EXISTENTE", hold_expires_at: new Date(Date.now() + 20 * 60_000).toISOString() } } } });
     assert.match(recuperacao, /CODIGO_EXISTENTE/);
     assert.doesNotMatch(recuperacao, /data-form="pagar-pix"/);
   }

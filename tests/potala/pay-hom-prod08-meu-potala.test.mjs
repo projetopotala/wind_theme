@@ -225,7 +225,7 @@ test("atualizacao 08B | revalida sem recarregar: so le, respeita quem digita, ab
   const app = ler("outputs/js/conta/spa/app.js");
   assert.match(app, /INTERVALO_DE_REVISAO_MS = 20_000/); assert.match(app, /MAXIMO_DE_REVISOES = 45/);
   assert.match(app, /addEventListener\("visibilitychange", aoVoltarParaAba\)/); assert.match(app, /removeEventListener\("visibilitychange", aoVoltarParaAba\)/);
-  const corpo = app.slice(app.indexOf("async function revalidarEstado()"), app.indexOf("function agendarRevisao()"));
+  const corpo = app.slice(app.indexOf("async function revalidarEstado("), app.indexOf("function agendarRevisao()"));
   assert.match(corpo, /aguardaAtualizacaoDoServidor\(dados\)/, "so quando ha algo a esperar");
   assert.match(corpo, /input, textarea, select/, "nao interrompe quem esta digitando");
   assert.match(corpo, /novo\.falhas\.length > 0/, "leitura incompleta nao troca o que a pessoa ve");

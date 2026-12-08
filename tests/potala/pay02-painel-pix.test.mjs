@@ -12,7 +12,9 @@ const ID = "11111111-1111-4111-8111-111111111111";
 const PEDIDO = { id: ID, servico: "Atendimento teste", horario: "quarta-feira, 26 de novembro de 2026 às 10:00" };
 /* Prazo deliberadamente distante: estes testes exercitam o painel, não o calendário da máquina. */
 const PIX = { copia_e_cola: "00020126580014br.gov.bcb.pix0136TESTE", imagem_base64: "aW1hZ2Vt", expira_em: "2099-12-01 10:00:00" };
-const PAGO = { request_id: ID, status: "aguardando_pagamento", amount_cents: 15000, pix_copy_paste: "00020126580014br.gov.bcb.pix0136TESTE", pix_expires_at: "2099-12-01T13:00:00Z", hold_expires_at: "2099-12-01T13:00:00Z" };
+/* FIN-PROD-10B: o prazo da reserva e de 30 min; um prazo muito alem disso e dado inconsistente. Por isso o prazo de teste e proximo. */
+const EM_20_MIN = new Date(Date.now() + 20 * 60 * 1000).toISOString();
+const PAGO = { request_id: ID, status: "aguardando_pagamento", amount_cents: 15000, pix_copy_paste: "00020126580014br.gov.bcb.pix0136TESTE", pix_expires_at: "2099-12-01T13:00:00Z", hold_expires_at: EM_20_MIN };
 
 test("chave de exibicao: DESLIGADA por padrao e a pagina nao a ativa sozinha", () => {
   assert.equal(PAGAMENTOS_PIX_ATIVO, false);
@@ -66,7 +68,7 @@ test("painel | Pix com prazo vencido nao reaparece como QR ou Copia e Cola valid
 
 /* PAY-08 UX | prazo do Pix encerrado no navegador: o texto nao manda pagar por um codigo que nao aparece. */
 const PASSADO = "2020-01-01T00:00:00Z";
-const FUTURO = "2099-01-01T00:00:00Z";
+const FUTURO = EM_20_MIN;
 const INSTRUCAO_DE_PAGAR = /Pague pelo QR Code|Pague até|antes do prazo/;
 
 test("painel | prazo encerrado com status aguardando: sem QR, sem codigo, sem instrucao de pagar; avisa que o prazo terminou", () => {

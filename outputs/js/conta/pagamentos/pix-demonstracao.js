@@ -12,11 +12,12 @@ const esc = (valor) => String(valor ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "
 export const AVISO_PIX_DEMONSTRACAO = AVISO;
 
 /*
- * FIN-PROD-10: o QR Code de demonstracao so existe em ambiente explicitamente de demonstracao (conta de demonstracao ou
- * dados de exemplo porque o banco pessoal nao esta conectado). Em conta real nunca aparece um QR fictício.
+ * FIN-PROD-10: o QR Code de demonstracao so existe em ambiente EXPLICITAMENTE de demonstracao (estado.demonstracao === true).
+ * "dadosEmReserva" indica contingencia de dados (falha de conexao), nao demonstracao: conta real nunca recebe QR ficticio,
+ * nem quando a conexao falha.
  */
 export function ambienteDeDemonstracao(estado) {
-  return estado?.demonstracao === true || estado?.dadosEmReserva === true;
+  return estado?.demonstracao === true;
 }
 
 export function valorOficial(centavos) {
