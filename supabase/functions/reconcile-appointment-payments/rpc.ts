@@ -12,7 +12,7 @@ export type ClienteRpc = {
 };
 
 export type DepsSupabase = Pick<ReconciliadorDeps,
-  | "listarConferir" | "listarExpirados" | "registrarId" | "aplicarEvento" | "abrirRevisao" | "liberarReserva" | "desconhecidas"
+  | "listarConferir" | "listarExpirados" | "guardarCancelamento" | "concluirCancelamento" | "registrarId" | "aplicarEvento" | "abrirRevisao" | "liberarReserva" | "desconhecidas"
   | "execucaoId" | "adquirirLease" | "encerrarLease" | "registrarTentativa" | "varrerReservasSemCobranca"
   | "listarCursosConferir" | "registrarCursoId" | "aplicarCursoEvento" | "anotarCurso"
   | "listarAutoConfirmar" | "autoConfirmar" | "listarMatriculasPendentes" | "retentarMatricula">;
@@ -76,7 +76,24 @@ export function criarDepsSupabase(admin: ClienteRpc): DepsSupabase {
       const { data, error } = await admin.rpc("pay_release_expired_hold", ate ? { p_payment_id: id, p_now: ate.toISOString() } : { p_payment_id: id });
       return error ? "erro" : String(data);
     },
-    desconhecidas: async (itens) => {
+    // FIN-PROD-10D: FALHA FECHADA. Autorizacao POSITIVA do banco imediatamente antes do DELETE externo; o banco tambem grava o
+    // marcador de cancelamento em andamento. Funcao ausente (PGRST202/42883), qualquer erro, timeout ou retorno fora do contrato
+    // NUNCA autorizam: viram 'erro' e nada e cancelado. So o texto exato 'liberado' libera.
+    guardarCancelamento: async (id, tentativa, corte) => {
+      let r: { data: unknown; error: unknown };
+      try { r = await admin.rpc("pay_begin_external_cancel", corte ? { p_payment_id: id, p_attempt: tentativa, p_corte: corte.toISOString() } : { p_payment_id: id, p_attempt: tentativa }); }
+      catch { return "erro"; }
+      if (r.error) return "erro";
+      return typeof r.data === "string" && ["liberado", "em_quarentena_financeira", "prazo_nao_venceu", "estado_nao_cancelavel", "inexistente", "cancelamento_em_andamento"].includes(r.data) ? r.data : "erro";
+    },
+    // Resolve o marcador DESTA tentativa depois da chamada externa. Erro ou retorno fora do contrato LANCA; false (a tentativa nao
+    // esta mais em andamento) e devolvido como false e quem chama NAO o trata como sucesso.
+    concluirCancelamento: async (id, tentativa, resultado) => {
+      const { data, error } = await admin.rpc("pay_finish_external_cancel", { p_payment_id: id, p_attempt: tentativa, p_outcome: resultado });
+      if (error) throw new Error("falha_marcador_cancelamento");
+      if (typeof data !== "boolean") throw new Error("retorno_invalido_marcador_cancelamento");
+      return data;
+    },    desconhecidas: async (itens) => {
       const { data, error } = await admin.rpc("pay_unknown_charges", { p_items: itens });
       if (error) throw new Error("falha_orfas");
       return (data ?? []) as Array<{ id: string; ref: string | null }>;
