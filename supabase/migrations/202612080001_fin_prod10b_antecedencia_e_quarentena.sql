@@ -1,0 +1,445 @@
+-- ============================================================================
+-- FIN-PROD-10B / PR-2 - antecedencia minima de pre-pagamento e quarentena financeira.
+-- NAO aplicar em producao sem aprovacao do Owner. Nenhuma funcao daqui liga cobrancas, cron ou Pix.
+--
+-- Prazos (nao confundir):
+--   * prazo comercial de pagamento  = hold_expires_at da cobranca (30 min, nunca depois do inicio do horario);
+--   * prazo da reserva              = o mesmo hold, aplicado a sala/horario pelo servidor;
+--   * cancelamento efetivo no provedor = so quando o reconciliador (cron) roda: carencia + intervalo do cron;
+--   * recebimento tardio            = pagamento que chega depois do prazo, tratado pela elegibilidade (HOM-PROD-07).
+-- O QR do Asaas e dinamico e vale ate dueDate (data): os 30 minutos existem so aqui no banco.
+-- ============================================================================
+begin;
+
+-- 1) Relogio oficial do servidor (so leitura) para a contagem regressiva do navegador.
+create or replace function public.pay_server_now() returns timestamptz
+language sql volatile security definer set search_path = '' as $$ select clock_timestamp() $$;
+revoke all on function public.pay_server_now() from public, anon;
+grant execute on function public.pay_server_now() to authenticated, service_role;
+
+-- 2) Constantes e regra unica da antecedencia (45 min = 30 min de pagamento + 15 min de folga entre pedido e Pix).
+create or replace function public.appointment_prepayment_lead_minutes() returns integer
+language sql immutable set search_path = '' as $$ select 45 $$;
+create or replace function public.appointment_prepayment_hold_minutes() returns integer
+language sql immutable set search_path = '' as $$ select 30 $$;
+
+create or replace function public.appointment_prepayment_required(p_offering_id text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce((select pol.enabled and pol.require_prepayment
+                     from public.pay_offering_policies pol where pol.offering_id = p_offering_id), false)
+$$;
+
+-- Atendimento sem pre-pagamento nunca e afetado: a regra so vale para oferta com politica ativa que exige pre-pagamento.
+create or replace function public.appointment_slot_meets_prepayment_lead(p_offering_id text, p_starts_at timestamptz, p_now timestamptz default now())
+returns boolean language sql stable security definer set search_path = '' as $$
+  select not public.appointment_prepayment_required(p_offering_id)
+      or p_starts_at >= p_now + make_interval(mins => public.appointment_prepayment_lead_minutes())
+$$;
+
+revoke all on function public.appointment_prepayment_lead_minutes() from public, anon, authenticated;
+revoke all on function public.appointment_prepayment_hold_minutes() from public, anon, authenticated;
+revoke all on function public.appointment_prepayment_required(text) from public, anon, authenticated;
+revoke all on function public.appointment_slot_meets_prepayment_lead(text, timestamptz, timestamptz) from public, anon, authenticated;
+grant execute on function public.appointment_prepayment_lead_minutes() to service_role;
+grant execute on function public.appointment_prepayment_hold_minutes() to service_role;
+grant execute on function public.appointment_prepayment_required(text) to service_role;
+grant execute on function public.appointment_slot_meets_prepayment_lead(text, timestamptz, timestamptz) to service_role;
+
+-- 3) Quarentena financeira: protege um pagamento ja existente contra cancelamento/liberacao AUTOMATICOS.
+--    Nao cancela, nao estorna, nao apaga e nao libera nada. Nao toca em webhook, recibo nem auditoria.
+--    So o Owner abre, revisa e encerra; cada passo fica em trilha append-only. Nenhum identificador fixo no codigo.
+create table public.appointment_payment_quarantines (
+  id uuid primary key default gen_random_uuid(),
+  payment_id uuid not null references public.appointment_payments(id),
+  status text not null default 'ativa' check (status in ('ativa', 'encerrada')),
+  reason text not null check (char_length(btrim(reason)) between 10 and 500),
+  opened_by uuid not null,
+  opened_at timestamptz not null default now(),
+  closed_by uuid,
+  closed_at timestamptz,
+  closing_decision text check (closing_decision in ('manter_pagamento', 'retomar_conciliacao_normal')),
+  closing_note text check (closing_note is null or char_length(btrim(closing_note)) between 10 and 500),
+  constraint appointment_payment_quarantines_closing_ok check (
+    (status = 'ativa' and closed_at is null and closed_by is null and closing_decision is null and closing_note is null)
+    or (status = 'encerrada' and closed_at is not null and closed_by is not null and closing_decision is not null and closing_note is not null))
+);
+create unique index appointment_payment_quarantines_one_active
+  on public.appointment_payment_quarantines (payment_id) where status = 'ativa';
+
+create table public.appointment_payment_quarantine_events (
+  id bigint generated always as identity primary key,
+  quarantine_id uuid not null references public.appointment_payment_quarantines(id),
+  event text not null check (event in ('aberta', 'revisada', 'encerrada')),
+  actor_id uuid not null,
+  note text,
+  created_at timestamptz not null default now()
+);
+
+alter table public.appointment_payment_quarantines enable row level security;
+alter table public.appointment_payment_quarantine_events enable row level security;
+revoke all on public.appointment_payment_quarantines from public, anon, authenticated;
+revoke all on public.appointment_payment_quarantine_events from public, anon, authenticated;
+grant select on public.appointment_payment_quarantines to service_role;
+grant select on public.appointment_payment_quarantine_events to service_role;
+
+create or replace function public.pay_quarantine_guard() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if tg_table_name = 'appointment_payment_quarantine_events' then
+    raise exception 'A trilha da quarentena financeira e somente de inclusao.' using errcode = '42501';
+  end if;
+  if tg_op = 'DELETE' then
+    raise exception 'Uma quarentena financeira nunca e apagada; encerre-a com decisao registrada.' using errcode = '42501';
+  end if;
+  if old.status = 'encerrada' or new.payment_id <> old.payment_id or new.reason <> old.reason
+     or new.opened_by <> old.opened_by or new.opened_at <> old.opened_at then
+    raise exception 'Alteracao nao permitida na quarentena financeira.' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+create trigger appointment_payment_quarantines_guard before update or delete on public.appointment_payment_quarantines
+  for each row execute function public.pay_quarantine_guard();
+create trigger appointment_payment_quarantine_events_guard before update or delete on public.appointment_payment_quarantine_events
+  for each row execute function public.pay_quarantine_guard();
+revoke all on function public.pay_quarantine_guard() from public, anon, authenticated;
+
+create or replace function public.pay_quarantine_active(p_payment_id uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.appointment_payment_quarantines q where q.payment_id = p_payment_id and q.status = 'ativa')
+$$;
+revoke all on function public.pay_quarantine_active(uuid) from public, anon, authenticated;
+grant execute on function public.pay_quarantine_active(uuid) to service_role;
+
+create or replace function public.admin_pay_quarantine_open(p_payment_id uuid, p_reason text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare pay public.appointment_payments; novo uuid; ator uuid := (select auth.uid());
+begin
+  if ator is null or not public.course_payment_is_owner() then
+    raise exception 'Somente o Owner abre uma quarentena financeira.' using errcode = '42501';
+  end if;
+  if p_payment_id is null or p_reason is null or char_length(btrim(p_reason)) not between 10 and 500 then
+    raise exception 'Informe o pagamento e o motivo (10 a 500 caracteres).' using errcode = '22023';
+  end if;
+  select * into pay from public.appointment_payments where id = p_payment_id for update;
+  if not found then raise exception 'Cobranca nao encontrada.' using errcode = 'P0002'; end if;
+  if pay.status = 'cancelado' then
+    raise exception 'Cobranca ja cancelada: nao ha o que proteger.' using errcode = '22023';
+  end if;
+  if public.pay_quarantine_active(pay.id) then
+    raise exception 'Esta cobranca ja esta em quarentena.' using errcode = '22023';
+  end if;
+  insert into public.appointment_payment_quarantines (payment_id, reason, opened_by)
+  values (pay.id, btrim(p_reason), ator) returning id into novo;
+  insert into public.appointment_payment_quarantine_events (quarantine_id, event, actor_id, note)
+  values (novo, 'aberta', ator, btrim(p_reason));
+  return jsonb_build_object('quarantine_id', novo, 'payment_id', pay.id, 'payment_status', pay.status, 'active', true);
+end;
+$$;
+
+create or replace function public.admin_pay_quarantine_review(p_quarantine_id uuid, p_note text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare q public.appointment_payment_quarantines; ator uuid := (select auth.uid());
+begin
+  if ator is null or not public.course_payment_is_owner() then
+    raise exception 'Somente o Owner revisa uma quarentena financeira.' using errcode = '42501';
+  end if;
+  if p_note is null or char_length(btrim(p_note)) not between 10 and 500 then
+    raise exception 'Registre a revisao (10 a 500 caracteres).' using errcode = '22023';
+  end if;
+  select * into q from public.appointment_payment_quarantines where id = p_quarantine_id for update;
+  if not found or q.status <> 'ativa' then raise exception 'Quarentena ativa nao encontrada.' using errcode = 'P0002'; end if;
+  insert into public.appointment_payment_quarantine_events (quarantine_id, event, actor_id, note)
+  values (q.id, 'revisada', ator, btrim(p_note));
+  return jsonb_build_object('quarantine_id', q.id, 'active', true);
+end;
+$$;
+
+-- Encerramento: o pagamento nao muda de estado aqui. 'manter_pagamento' registra que o Owner decidiu preservar a
+-- cobranca; 'retomar_conciliacao_normal' devolve o pagamento as regras normais do reconciliador (que, se o prazo ja
+-- venceu e nao houve recebimento, cancelara a cobranca no provedor e liberara a reserva).
+create or replace function public.admin_pay_quarantine_close(p_quarantine_id uuid, p_decision text, p_note text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare q public.appointment_payment_quarantines; ator uuid := (select auth.uid());
+begin
+  if ator is null or not public.course_payment_is_owner() then
+    raise exception 'Somente o Owner encerra uma quarentena financeira.' using errcode = '42501';
+  end if;
+  if p_decision is null or p_decision not in ('manter_pagamento', 'retomar_conciliacao_normal')
+     or p_note is null or char_length(btrim(p_note)) not between 10 and 500 then
+    raise exception 'Informe a decisao e a justificativa (10 a 500 caracteres).' using errcode = '22023';
+  end if;
+  select * into q from public.appointment_payment_quarantines where id = p_quarantine_id for update;
+  if not found or q.status <> 'ativa' then raise exception 'Quarentena ativa nao encontrada.' using errcode = 'P0002'; end if;
+  update public.appointment_payment_quarantines
+     set status = 'encerrada', closed_by = ator, closed_at = now(), closing_decision = p_decision, closing_note = btrim(p_note)
+   where id = q.id;
+  insert into public.appointment_payment_quarantine_events (quarantine_id, event, actor_id, note)
+  values (q.id, 'encerrada', ator, p_decision || ': ' || btrim(p_note));
+  return jsonb_build_object('quarantine_id', q.id, 'active', false, 'decision', p_decision);
+end;
+$$;
+
+-- Consulta financeira (somente Owner). Sem identificador do provedor, sem Pix, sem CPF.
+create or replace function public.admin_pay_quarantine_list() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.course_payment_is_owner() then
+    raise exception 'Somente o Owner consulta as quarentenas financeiras.' using errcode = '42501';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'quarantine_id', q.id, 'status', q.status, 'reason', q.reason, 'opened_at', q.opened_at, 'closed_at', q.closed_at,
+      'closing_decision', q.closing_decision, 'payment_id', p.id, 'payment_status', p.status,
+      'request_id', p.request_id, 'amount_cents', p.amount_cents, 'hold_expires_at', p.hold_expires_at,
+      'reservation_outcome', p.reservation_outcome, 'has_provider_charge', p.provider_payment_id is not null,
+      'reviews', (select count(*) from public.appointment_payment_quarantine_events e where e.quarantine_id = q.id and e.event = 'revisada'))
+      order by q.opened_at desc)
+    from (select * from public.appointment_payment_quarantines order by opened_at desc limit 50) q
+    join public.appointment_payments p on p.id = q.payment_id), '[]'::jsonb);
+end;
+$$;
+
+-- 4) Simulacao (somente leitura) do que o reconciliador processaria: contencao antes de ligar o cron.
+create or replace function public.admin_pay_reconcile_dry_run(p_now timestamptz default now()) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.course_payment_is_owner() then
+    raise exception 'Somente o Owner consulta a simulacao do reconciliador.' using errcode = '42501';
+  end if;
+  return jsonb_build_object(
+    'agora', p_now,
+    'charges_enabled', public.pay_charges_enabled(),
+    'processaria', coalesce((select jsonb_agg(jsonb_build_object(
+        'payment_id', x.payment_id, 'request_id', x.request_id, 'status', x.status,
+        'amount_cents', x.amount_cents, 'cancelaria_no_provedor', x.provider_payment_id is not null))
+      from public.pay_list_expired_unpaid(p_now) x), '[]'::jsonb),
+    'protegidos_por_quarentena', (select count(*) from public.appointment_payment_quarantines q
+        join public.appointment_payments p on p.id = q.payment_id
+       where q.status = 'ativa' and p.hold_expires_at < p_now));
+end;
+$$;
+
+revoke all on function public.admin_pay_quarantine_open(uuid, text) from public, anon;
+revoke all on function public.admin_pay_quarantine_review(uuid, text) from public, anon;
+revoke all on function public.admin_pay_quarantine_close(uuid, text, text) from public, anon;
+revoke all on function public.admin_pay_quarantine_list() from public, anon;
+revoke all on function public.admin_pay_reconcile_dry_run(timestamptz) from public, anon;
+grant execute on function public.admin_pay_quarantine_open(uuid, text) to authenticated;
+grant execute on function public.admin_pay_quarantine_review(uuid, text) to authenticated;
+grant execute on function public.admin_pay_quarantine_close(uuid, text, text) to authenticated;
+grant execute on function public.admin_pay_quarantine_list() to authenticated;
+grant execute on function public.admin_pay_reconcile_dry_run(timestamptz) to authenticated;
+
+-- 5) Funcoes vigentes com a antecedencia e a quarentena (mesmos corpos, acrescidos de uma condicao cada).
+CREATE OR REPLACE FUNCTION public.list_available_appointment_slots(p_offering_id text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select case when (select auth.uid()) is null then '[]'::jsonb else coalesce(jsonb_agg(
+    jsonb_build_object('id', s.id, 'offering_id', s.offering_id,
+      'professional_profile_id', s.professional_profile_id,
+      'starts_at', s.starts_at, 'ends_at', s.ends_at)
+    order by s.starts_at
+  ), '[]'::jsonb) end
+  from public.appointment_slots s
+  join public.op_records o on o.collection = 'activity_offerings' and o.id = s.offering_id
+  join public.op_records p on p.collection = 'profiles' and p.id = s.professional_profile_id
+  where s.status = 'available' and s.starts_at > now()
+    and (p_offering_id is null or s.offering_id = p_offering_id)
+    and coalesce((o.document ->> 'active')::boolean, true)
+    and coalesce((p.document ->> 'active')::boolean, true)
+    and coalesce((p.document ->> 'published')::boolean, false)
+    and coalesce(p.document -> 'roles', '[]'::jsonb) ? 'professional'
+    and public.appointment_professional_authorized(s.offering_id, s.professional_profile_id, true)
+    and public.appointment_slot_meets_prepayment_lead(s.offering_id, s.starts_at)
+    and not exists (
+      select 1 from public.appointment_profile_accounts a
+      where a.user_id = (select auth.uid()) and a.active and a.profile_id = s.professional_profile_id
+    );
+$function$;
+
+CREATE OR REPLACE FUNCTION public.submit_appointment_slot_request(p_idempotency_key uuid, p_slot_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  actor uuid := (select auth.uid());
+  slot public.appointment_slots%rowtype;
+  prior public.appointment_requests%rowtype;
+  offering public.op_records%rowtype;
+  receipt jsonb;
+  request_id uuid;
+  period text;
+begin
+  if actor is null then raise exception 'Entre no Meu Potala para solicitar atendimento.' using errcode = '42501'; end if;
+  if p_idempotency_key is null or p_slot_id is null then raise exception 'Escolha um horário válido.' using errcode = '22023'; end if;
+
+  select * into prior from public.appointment_requests where idempotency_key = p_idempotency_key;
+  if found then
+    if prior.requester_user_id is distinct from actor or prior.appointment_slot_id is distinct from p_slot_id then
+      raise exception 'Chave reutilizada com outro horário.' using errcode = 'PT409';
+    end if;
+    return jsonb_build_object('id', prior.id, 'status', prior.status, 'replayed', true);
+  end if;
+
+  select * into slot from public.appointment_slots where id = p_slot_id for update;
+  if not found or slot.status <> 'available' or slot.starts_at <= now() then
+    -- HOM-E2E-01: sob concorrencia real a leitura idempotente acima pode ter ocorrido ANTES de a outra
+    -- sessao confirmar; esta sessao entao esperou no lock do horario e encontrou 'held'. Com o horario
+    -- travado, releia a chave: se o pedido desta mesma chave, deste mesmo cliente e deste mesmo horario
+    -- ja existe, ele e devolvido como repeticao, em vez de recusar uma reserva que deu certo.
+    select * into prior from public.appointment_requests where idempotency_key = p_idempotency_key;
+    if found and prior.requester_user_id = actor and prior.appointment_slot_id = p_slot_id then
+      return jsonb_build_object('id', prior.id, 'status', prior.status, 'replayed', true);
+    end if;
+    raise exception 'Horário não está mais disponível.' using errcode = 'PT409';
+  end if;
+  -- FIN-PROD-10B: horario de oferta com pre-pagamento exige antecedencia minima (45 min = 30 de pagamento + 15 de folga).
+  if not public.appointment_slot_meets_prepayment_lead(slot.offering_id, slot.starts_at) then
+    raise exception 'Este horario exige pagamento antecipado e esta muito proximo para ser reservado.' using errcode = 'PT409';
+  end if;
+  if exists (select 1 from public.appointment_profile_accounts a
+      where a.user_id = actor and a.active and a.profile_id = slot.professional_profile_id) then
+    raise exception 'Este horário é seu como profissional; ele fica disponível para os clientes.' using errcode = '42501';
+  end if;
+  select * into offering from public.op_records
+    where collection = 'activity_offerings' and id = slot.offering_id
+      and coalesce((document ->> 'active')::boolean, true);
+  if not found or not public.appointment_professional_authorized(slot.offering_id, slot.professional_profile_id, true) then
+    raise exception 'Serviço indisponível para este profissional.' using errcode = '22023';
+  end if;
+  if not exists (select 1 from public.op_records p where p.collection = 'profiles'
+      and p.id = slot.professional_profile_id
+      and coalesce((p.document ->> 'active')::boolean, true)
+      and coalesce((p.document ->> 'published')::boolean, false)
+      and coalesce(p.document -> 'roles', '[]'::jsonb) ? 'professional') then
+    raise exception 'Profissional indisponível.' using errcode = '22023';
+  end if;
+
+  period := case when extract(hour from slot.starts_at at time zone 'America/Sao_Paulo') < 12 then 'manha'
+                 when extract(hour from slot.starts_at at time zone 'America/Sao_Paulo') < 18 then 'tarde' else 'noite' end;
+  receipt := public.submit_authenticated_appointment_request(p_idempotency_key, slot.offering_id,
+    coalesce(offering.document ->> 'mode', 'presencial'),
+    (slot.starts_at at time zone 'America/Sao_Paulo')::date, period);
+  request_id := (receipt ->> 'id')::uuid;
+  update public.appointment_requests set appointment_slot_id = slot.id where id = request_id;
+  update public.appointment_slots set status = 'held', held_by_request_id = request_id, updated_at = now() where id = slot.id;
+  insert into public.appointment_request_events(request_id, actor_id, event_type, to_status)
+    values(request_id, actor, 'requested', 'recebida');
+  return jsonb_build_object('id', request_id, 'status', 'recebida', 'replayed', false);
+exception when unique_violation then
+  raise exception 'Horário não está mais disponível.' using errcode = 'PT409';
+end;
+$function$;
+
+create or replace function public.pay_prepare_appointment_payment(p_user_id uuid, p_request_id uuid, p_idempotency_key uuid, p_hold_minutes integer default 30)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  r public.appointment_requests; slot public.appointment_slots; preco public.appointment_service_prices;
+  pay public.appointment_payments; hold timestamptz; novo uuid := gen_random_uuid();
+begin
+  if p_user_id is null or p_request_id is null or p_idempotency_key is null
+     or p_hold_minutes is null or p_hold_minutes not between 5 and 1440 then
+    raise exception 'Pedido de pagamento invalido.' using errcode = '22023';
+  end if;
+  select * into pay from public.appointment_payments where idempotency_key = p_idempotency_key;
+  if found then
+    if pay.client_id <> p_user_id or pay.request_id <> p_request_id then
+      raise exception 'Acesso negado.' using errcode = '42501';
+    end if;
+    return public.pay_payment_json(pay, true);
+  end if;
+  select * into r from public.appointment_requests where id = p_request_id for update;
+  if not found or r.requester_user_id is distinct from p_user_id then
+    raise exception 'Solicitacao nao encontrada.' using errcode = 'P0002';
+  end if;
+  if r.status not in ('recebida', 'em_contato') or r.reservation_schedule_id is not null or r.appointment_slot_id is null then
+    raise exception 'A solicitacao nao esta em um estado que permita pagamento.' using errcode = '22023';
+  end if;
+  select * into slot from public.appointment_slots where id = r.appointment_slot_id for update;
+  if not found or slot.status <> 'held' or slot.held_by_request_id is distinct from r.id or slot.starts_at <= now() then
+    raise exception 'O horario nao esta mais reservado para esta solicitacao.' using errcode = '22023';
+  end if;
+  select * into pay from public.appointment_payments
+   where request_id = r.id and status in ('criando', 'aguardando_pagamento', 'em_processamento', 'confirmado', 'recebido', 'vencido', 'em_contestacao', 'divergente');
+  if found then return public.pay_payment_json(pay, true); end if;
+  if not public.pay_charge_allowed(p_user_id, p_request_id) then
+    raise exception 'Cobrancas ainda nao autorizadas.' using errcode = 'PT503';
+  end if;
+  -- FIN-PROD-10B: so nasce cobranca nova se restarem os 30 minutos de pagamento antes do horario (oferta com pre-pagamento).
+  if public.appointment_prepayment_required(r.offering_id)
+     and slot.starts_at < now() + make_interval(mins => public.appointment_prepayment_hold_minutes()) then
+    raise exception 'Prazo curto demais para pagar antes do atendimento.' using errcode = 'PT409';
+  end if;
+  select * into preco from public.appointment_service_prices where offering_id = r.offering_id and active;
+  if not found then
+    raise exception 'Este atendimento ainda nao tem valor definido para pagamento online.' using errcode = 'PT422';
+  end if;
+  hold := least(now() + make_interval(mins => p_hold_minutes), slot.starts_at);
+  insert into public.appointment_payments (id, request_id, client_id, offering_id, idempotency_key, external_reference,
+    amount_cents, currency, due_date, hold_expires_at)
+  values (novo, r.id, p_user_id, r.offering_id, p_idempotency_key, 'appointment:' || novo::text,
+    preco.amount_cents, preco.currency, (hold at time zone 'America/Sao_Paulo')::date, hold)
+  returning * into pay;
+  return public.pay_payment_json(pay, false);
+end;
+$$;
+
+create or replace function public.pay_list_expired_unpaid(p_now timestamptz default now())
+returns table (payment_id uuid, request_id uuid, status text, provider_payment_id text, amount_cents integer, external_reference text)
+language sql stable security definer set search_path = '' as $$
+  select p.id, p.request_id, p.status, p.provider_payment_id, p.amount_cents, p.external_reference
+  from public.appointment_payments p
+  where p.hold_expires_at < p_now
+    and not public.pay_quarantine_active(p.id)
+    and (p.status in ('criando', 'aguardando_pagamento', 'vencido')
+         or (p.status = 'cancelado' and exists (
+               select 1 from public.appointment_requests r join public.appointment_slots s on s.id = r.appointment_slot_id
+                where r.id = p.request_id and r.status in ('recebida', 'em_contato')
+                  and s.status = 'held' and s.held_by_request_id = r.id)))
+  order by p.hold_expires_at limit 100
+$$;
+
+create or replace function public.pay_release_expired_hold(p_payment_id uuid, p_now timestamptz default now()) returns text
+language plpgsql security definer set search_path = '' as $$
+declare pay public.appointment_payments; r public.appointment_requests;
+begin
+  select * into pay from public.appointment_payments where id = p_payment_id for update;
+  if not found then return 'inexistente'; end if;
+  if public.pay_quarantine_active(pay.id) then return 'em_quarentena_financeira'; end if;
+  if pay.status <> 'cancelado' then return 'cobranca_nao_cancelada'; end if;
+  if pay.hold_expires_at >= p_now then return 'prazo_nao_venceu'; end if;
+  select * into r from public.appointment_requests where id = pay.request_id for update;
+  if not found then return 'sem_solicitacao'; end if;
+  if r.status not in ('recebida', 'em_contato') or r.reservation_schedule_id is not null then return 'solicitacao_ja_tratada'; end if;
+  if exists (select 1 from public.appointment_payments o where o.request_id = r.id and o.id <> pay.id
+             and o.status in ('criando', 'aguardando_pagamento', 'em_processamento', 'confirmado', 'recebido', 'vencido', 'em_contestacao', 'divergente')) then
+    return 'outra_cobranca_aberta';
+  end if;
+  update public.appointment_requests set status = 'cancelada', cancelled_at = now(), cancelled_by = null where id = r.id;
+  update public.appointment_slots set status = 'available', held_by_request_id = null, updated_at = now()
+   where id = r.appointment_slot_id and status = 'held' and held_by_request_id = r.id;
+  insert into public.appointment_request_events (request_id, actor_id, event_type, from_status, to_status)
+  values (r.id, null, 'cancelled', r.status, 'cancelada');
+  return 'liberada';
+end;
+$$;
+
+-- Privilegios identicos aos anteriores (as funcoes acima sao recriadas com os mesmos nomes e assinaturas).
+revoke all on function public.pay_prepare_appointment_payment(uuid, uuid, uuid, integer) from public, anon, authenticated;
+revoke all on function public.pay_list_expired_unpaid(timestamptz) from public, anon, authenticated;
+revoke all on function public.pay_release_expired_hold(uuid, timestamptz) from public, anon, authenticated;
+grant execute on function public.pay_prepare_appointment_payment(uuid, uuid, uuid, integer) to service_role;
+grant execute on function public.pay_list_expired_unpaid(timestamptz) to service_role;
+grant execute on function public.pay_release_expired_hold(uuid, timestamptz) to service_role;
+revoke all on function public.list_available_appointment_slots(text) from public, anon;
+grant execute on function public.list_available_appointment_slots(text) to authenticated;
+revoke all on function public.submit_appointment_slot_request(uuid, uuid) from public, anon;
+grant execute on function public.submit_appointment_slot_request(uuid, uuid) to authenticated;
+
+commit;
