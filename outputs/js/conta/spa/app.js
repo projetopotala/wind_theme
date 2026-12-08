@@ -42,6 +42,11 @@ import { erroDaUrl } from "../confirmar-conta.js";
 import { lerArtigosPublicados } from "../../blog/artigos-publicados.js";
 import { abrirPixDemonstrativo, fecharPixDemonstrativo } from "../pagamentos/pix-demonstracao.js";
 import { comVinculo } from "./vinculo-pedido.js";
+import { aguardaAtualizacaoDoServidor } from "../pagamentos/liberacao.js";
+
+/* HOM-PROD-08B: rever o estado de pagamento/matricula/confirmacao sem recarregar a pagina. Intervalo e teto fixos. */
+export const INTERVALO_DE_REVISAO_MS = 20_000;
+export const MAXIMO_DE_REVISOES = 45;
 
 /*
  * LINK DE ACESSO QUE NÃO VALEU.
@@ -179,6 +184,12 @@ export async function montarMeuPotala({ documento = document, janela = window } 
           resultado.contextosSalaCliente = [];
           resultado.falhas.push("contextosSalaCliente");
         }
+        /* HOM-PROD-08: leitura complementar. Falha aqui nao e falha de dados: a tela so fica sem o detalhe da liberacao. */
+        try {
+          resultado.estadosLiberacao = await sessao.estadosLiberacao(resultado.atendimentos);
+        } catch {
+          resultado.estadosLiberacao = [];
+        }
         if (!leituraAindaPertenceASessao(requisicao, pedido, sessao.obter())) return null;
         dados = resultado;
         dono = usuarioId;
@@ -313,7 +324,7 @@ export async function montarMeuPotala({ documento = document, janela = window } 
     const opcoesPix = Object.fromEntries((dados.opcoesPagamentoPix || []).filter((item) => item?.request_id).map((item) => [item.request_id, item]));
     const pedidosOperacionais = Object.values(opcoesPix).filter((item) => item.mode === "normal" && item.charge_allowed === true).map((item) => item.request_id);
     const temPagamentoPiloto = (dados.pagamentosPix || []).length > 0;
-    const contexto = { ...dados, atendimentos: comVinculo(dados.atendimentos, dados.contextoPedidos).map((item) => ({ ...item, salaCliente: dados.contextosSalaCliente?.find((sala) => sala.request_id === item.id)?.state ?? "unavailable" })), estado: atual, agora: new Date(), parametros: new URLSearchParams(janela.location.search), atendimentoDisponivel: APPOINTMENT_REQUESTS_ENABLED,
+    const contexto = { ...dados, atendimentos: comVinculo(dados.atendimentos, dados.contextoPedidos).map((item) => ({ ...item, salaCliente: dados.contextosSalaCliente?.find((sala) => sala.request_id === item.id)?.state ?? "unavailable", liberacao: dados.estadosLiberacao?.find((estadoLiberacao) => estadoLiberacao.request_id === item.id)?.state ?? null })), estado: atual, agora: new Date(), parametros: new URLSearchParams(janela.location.search), atendimentoDisponivel: APPOINTMENT_REQUESTS_ENABLED,
       pagamentosPix: PAGAMENTOS_PIX_ATIVO ? { ativo: true, porPedido: pagamentosPorPedido(dados.pagamentosPix), resultados: resultadosPix }
         : (pedidosPiloto.length || pedidosOperacionais.length || temPagamentoPiloto || Object.keys(opcoesPix).length) ? { ativo: false, pedidosAutorizados: [...pedidosPiloto, ...pedidosOperacionais], opcoes: opcoesPix, porPedido: pagamentosPorPedido(dados.pagamentosPix), resultados: resultadosPix }
           : PAGAMENTOS_PIX_INFORMATIVO ? { ativo: false, informativo: true, leituraFalhou: dados.falhas.includes("pagamentosPix"), porPedido: pagamentosPorPedido(dados.pagamentosPix) } : null };
@@ -331,7 +342,52 @@ export async function montarMeuPotala({ documento = document, janela = window } 
       `${renderizarCabecalho({ estado: atual, rota, dados })}${falhou}<div class="mp-vista" data-vista="${rota.nome}">${corpo}</div>`,
       { nome: rota.nome, origem },
     );
+    agendarRevisao();
   }
+
+  /*
+   * HOM-PROD-08B | Atualizacao depois do pagamento, SEM recarregar a pagina.
+   * Quando a tela espera algo que o servidor muda sozinho (Pix a pagar, pagamento a processar, confirmacao ou matricula a
+   * concluir), le o estado de novo a cada 20 s (ate 45 vezes) e quando a aba volta a ficar visivel (a pessoa pagou no app do
+   * banco e voltou). Nunca decide nada: so le o que o servidor gravou. Nao interrompe quem esta digitando, nao roda com a aba
+   * escondida, nao troca o que esta na tela por uma leitura que falhou e para sozinho quando o estado e definitivo.
+   */
+  let temporizadorDeRevisao = 0;
+  let revisoes = 0;
+  async function revalidarEstado() {
+    if (!dados || pedido || trocaEmCurso || !aguardaAtualizacaoDoServidor(dados)) return;
+    const foco = documento.activeElement;
+    if (foco && palco.contains(foco) && foco.matches?.("input, textarea, select")) return;
+    const antes = dados;
+    const donoAntes = dono;
+    revisoes += 1;
+    dados = null;
+    dono = null;
+    let novo = null;
+    try { novo = await carregarDados(); } catch { novo = null; }
+    if (!novo || novo.falhas.length > 0) {
+      /* Leitura falhou ou veio incompleta: mantem na tela o que a pessoa ja via (se a sessao ainda e a mesma pessoa). */
+      if (sessao.obter().usuario?.id === donoAntes) { dados = antes; dono = donoAntes; }
+      return;
+    }
+    await desenhar("atualizacao");
+  }
+  function agendarRevisao() {
+    if (temporizadorDeRevisao || revisoes >= MAXIMO_DE_REVISOES || !dados || !aguardaAtualizacaoDoServidor(dados)) return;
+    if (typeof janela.setTimeout !== "function") return;
+    temporizadorDeRevisao = janela.setTimeout(async () => {
+      temporizadorDeRevisao = 0;
+      if (documento.visibilityState !== "hidden") await revalidarEstado().catch(() => null);
+      agendarRevisao();
+    }, INTERVALO_DE_REVISAO_MS);
+  }
+  const aoVoltarParaAba = () => {
+    if (documento.visibilityState === "hidden" || !dados || !aguardaAtualizacaoDoServidor(dados)) return;
+    janela.clearTimeout?.(temporizadorDeRevisao);
+    temporizadorDeRevisao = 0;
+    revisoes = Math.min(revisoes, MAXIMO_DE_REVISOES - 1);
+    revalidarEstado().catch(() => null).finally(() => agendarRevisao());
+  };
 
   /* ------------------------------------------------------------------
    * Ações
@@ -752,6 +808,7 @@ export async function montarMeuPotala({ documento = document, janela = window } 
 
   const aoMudarAncora = () => revelarAncora(janela.location?.hash || "", { suave: true });
   janela.addEventListener?.("hashchange", aoMudarAncora);
+  documento.addEventListener("visibilitychange", aoVoltarParaAba);
   documento.addEventListener("keydown", aoTeclar, true);
   documento.addEventListener("pointerdown", aoApontar, true);
   palco.addEventListener("focusin", aoFocarAba);
@@ -767,6 +824,9 @@ export async function montarMeuPotala({ documento = document, janela = window } 
       desligarVista?.();
       desligarSessao();
       roteador.destroy();
+      janela.clearTimeout?.(temporizadorDeRevisao);
+      temporizadorDeRevisao = 0;
+      documento.removeEventListener("visibilitychange", aoVoltarParaAba);
       documento.removeEventListener("keydown", aoTeclar, true);
       janela.removeEventListener?.("hashchange", aoMudarAncora);
       documento.removeEventListener("pointerdown", aoApontar, true);

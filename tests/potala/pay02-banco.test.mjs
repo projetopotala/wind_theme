@@ -378,7 +378,8 @@ test("liberar reserva | com outra cobranca aberta para a mesma solicitacao, nao 
 
 /* ---------------- Migration ---------------- */
 test("migration | so objetos novos; PAY-01 intacta; reversao remove somente a PAY-02 e a PAY-02 pode ser reaplicada", () => tx(async () => {
-  const tabelas = async () => (await db.query("select table_name from information_schema.tables where table_schema='public' and table_name like 'pay\\_%' order by 1")).rows.map((r) => r.table_name);
+  // As tabelas da HOM-PROD-08 (pay_auto_confirm*) sao posteriores e tem rollback proprio; este teste olha so as objetos da PAY-02.
+  const tabelas = async () => (await db.query("select table_name from information_schema.tables where table_schema='public' and table_name like 'pay\\_%' and table_name not like 'pay\\_auto\\_confirm%' order by 1")).rows.map((r) => r.table_name);
   assert.deepEqual(await tabelas(), ["pay_offering_policies", "pay_payer_profiles", "pay_pilot_authorizations",
     "pay_reconcile_attempts", "pay_reconcile_lease", "pay_reconciliation_log", "pay_runtime_settings"]);
   assert.equal((await db.query("select count(*)::int n from public.pay_runtime_settings where charges_enabled")).rows[0].n, 0, "nasce desligada");

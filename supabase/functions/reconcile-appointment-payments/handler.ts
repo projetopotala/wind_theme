@@ -40,7 +40,7 @@ export type ReconciliadorDeps = {
   execucaoId?(): string;
   // Prazo do lease em segundos (30 a 1800). So existe para teste; em producao vale o padrao.
   leaseTtlSegundos?(): number;
-  adquirirLease?(holder: string, ttlSegundos: number): Promise<{ ok: boolean; ocupado?: boolean; ausente?: boolean; erro?: boolean }>;
+  adquirirLease?(holder: string, ttlSegundos: number): Promise<ResultadoLease>;
   // HOM-PROD-07C: ambas devem LANCAR quando o banco devolve erro; encerrarLease tambem lanca se quem chamou nao era mais o dono.
   encerrarLease?(holder: string): Promise<void>;
   registrarTentativa?(pagamentoId: string, ok: boolean, motivo: string | null): Promise<void>;
@@ -53,9 +53,23 @@ export type ReconciliadorDeps = {
   registrarCursoId?(pagamentoId: string, asaasId: string, qr: { copiaECola: string; expiraEm: string } | null): Promise<{ error?: unknown }>;
   aplicarCursoEvento?(e: EventoRecon): Promise<{ resultado?: string; error?: unknown }>;
   anotarCurso?(pagamentoId: string, ok: boolean, motivo: string | null): Promise<void>;
+  // HOM-PROD-08: recuperacao idempotente da liberacao automatica. NAO consulta o Asaas e NAO muda dinheiro: so chama as
+  // RPCs do banco (que ja conferem tudo de novo) para pagamentos JA recebidos e elegiveis. Com a chave de confirmacao
+  // automatica desligada o banco devolve lista vazia / 'desligado' e nada e gravado. Roda somente com o lease em maos.
+  listarAutoConfirmar?(limite: number): Promise<string[]>;
+  autoConfirmar?(pagamentoId: string): Promise<ResultadoAutoConfirmacao>;
+  listarMatriculasPendentes?(limite: number): Promise<string[]>;
+  retentarMatricula?(pagamentoId: string): Promise<ResultadoMatricula>;
 };
 
+// HOM-PROD-08: resultados fechados. rpc.ts so devolve um destes valores (qualquer outro e erro, nunca "sucesso").
+export type ResultadoAutoConfirmacao = "confirmado" | "ja_confirmado" | "aguardando_pagamento" | "bloqueado" | "tentar_novamente" | "desligado" | "inexistente";
+export type ResultadoMatricula = "matriculada" | "ja_matriculada" | "tentar_novamente" | "revisao" | "pagamento_tardio" | "nao_aplicavel" | "inexistente";
+// HOM-PROD-08: resposta do lease tipada para a validacao nativa do Edge (sem uniao implicita nos `.catch`).
+export type ResultadoLease = { ok: boolean; ocupado?: boolean; ausente?: boolean; erro?: boolean };
+
 const MAX_POR_EXECUCAO = 50;
+const MAX_RECUPERACAO = 20;
 // HOM-PROD-07: o vencimento da reserva nao prova que o Pix nao foi pago (o Asaas pode demorar a reconhecer e o webhook
 // pode atrasar). O passo B so age em reservas vencidas ha mais que esta carencia; antes disso, o proprio webhook e a
 // conferencia (passo A) tem tempo de trazer o pagamento. Nao e a protecao principal (essa e a reconsulta antes de cancelar).
@@ -108,10 +122,12 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
     const ttlS = Math.min(1800, Math.max(30, Math.trunc(deps.leaseTtlSegundos?.() ?? LEASE_TTL_S)));
     let leaseAte = 0, comLease = false, leasePerdido = false;
     if (deps.adquirirLease) {
-      const r = await deps.adquirirLease(execucaoId, ttlS).catch(() => ({ ok: false, erro: true }));
+      const r = await deps.adquirirLease(execucaoId, ttlS).catch((): ResultadoLease => ({ ok: false, erro: true }));
       if (r.ausente) {
-        // Banco sem a PAY-12: segue como antes, sem lease. A seguranca aqui continua sendo a idempotencia de cada escrita.
-        deps.log?.({ evento: "recon_sem_lease", motivo: "rpc_ausente" });
+        // HOM-PROD-08 (pendencia da 07D): FALHA FECHADA. Sem a RPC de lease nao ha como provar que esta execucao e a unica
+        // dona da rodada, entao NADA e processado (nem conferencia, nem evento, nem liberacao, nem confirmacao automatica).
+        deps.log?.({ evento: "recon_sem_lease", motivo: "rpc_ausente", execucaoId });
+        return responder(200, { ok: true, ambiente: config.ambiente, pulado: "lease_ausente" });
       } else if (!r.ok) {
         // Outra execucao esta na rodada (ou a RPC falhou): nao processa nada. Nao e erro, e a protecao funcionando.
         deps.log?.({ evento: "recon_pulado", motivo: r.ocupado ? "lease_ocupado" : "lease_indisponivel", execucaoId });
@@ -125,7 +141,7 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
     const aindaDono = async (): Promise<boolean> => {
       if (!comLease || leasePerdido) return !leasePerdido;
       if (Date.now() < leaseAte - LEASE_MARGEM_MS) return true;
-      const r = await deps.adquirirLease!(execucaoId, ttlS).catch(() => ({ ok: false, erro: true }));
+      const r = await deps.adquirirLease!(execucaoId, ttlS).catch((): ResultadoLease => ({ ok: false, erro: true }));
       if (r.ok) { leaseAte = Date.now() + ttlS * 1000; return true; }
       leasePerdido = true;
       deps.log?.({ evento: "recon_lease_perdido", execucaoId });
@@ -133,11 +149,14 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
     };
 
     const asaas = criarClienteAsaas({ baseUrl: config.baseUrl, apiKey: config.apiKey, fetch: deps.fetch, log: deps.log, permitirProducao: config.ambiente === "production" });
-    const n = { asaas_autenticado: false, vinculadas: 0, qr_recuperados: 0, eventos_aplicados: 0, cursos_conferidos: 0, cursos_com_falha: 0, revisoes_abertas: 0, revisoes_ja_abertas: 0, canceladas_no_asaas: 0, cancelamentos_evitados: 0, cancelamento_inconclusivo: 0, reservas_liberadas: 0, erros: 0, orfas: 0, tentativas_registradas: 0, interrompido: null as string | null, reservas_sem_cobranca_liberadas: null as number | null };
+    const n = { asaas_autenticado: false, vinculadas: 0, qr_recuperados: 0, eventos_aplicados: 0, cursos_conferidos: 0, cursos_com_falha: 0, revisoes_abertas: 0, revisoes_ja_abertas: 0, canceladas_no_asaas: 0, cancelamentos_evitados: 0, cancelamento_inconclusivo: 0, reservas_liberadas: 0, erros: 0, orfas: 0, tentativas_registradas: 0, auto_confirmadas: 0, auto_aguardando: 0, auto_bloqueadas: 0, auto_para_tentar_de_novo: 0, matriculas_recuperadas: 0, matriculas_para_tentar_de_novo: 0, matriculas_em_revisao: 0, interrompido: null as string | null, reservas_sem_cobranca_liberadas: null as number | null };
     // Sucesso = o item chegou a um desfecho automatico nesta rodada. Resposta inconclusiva do Asaas, erro de RPC e
     // item mandado para revisao contam como FALHA: entram no backoff e, no teto de 24 h, viram revisao propria.
     const anotar = async (pagamentoId: string, ok: boolean, motivo: string | null) => {
       if (!deps.registrarTentativa) return;
+      // HOM-PROD-08B: caminho residual (erro depois de consulta externa, divergencia, falha de RPC): nenhuma tentativa e
+      // gravada por quem ja perdeu o lease. A checagem fica AQUI, e nao so nos chamadores, para nao depender de cada ramo.
+      if (!(await seguirComoDono())) return;
       // HOM-PROD-07C: so conta a tentativa que o banco CONFIRMOU gravar. Falha (a RPC devolve error) nao e contada como
       // registro; o log leva apenas o id interno do pagamento e um codigo fixo, nunca a resposta do banco nem dados pessoais.
       await deps.registrarTentativa(pagamentoId, ok, motivo).then(() => { n.tentativas_registradas++; }).catch(() => {
@@ -148,6 +167,8 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
     // HOM-PROD-07C: so conta revisao que o banco CONFIRMOU gravar. 'false' = ja havia uma aberta (nao e gravacao nova);
     // erro de banco conta como erro e nunca como revisao registrada. Nada do detalhe vai para o log.
     const revisar = async (pagId: string | null, asaasId: string | null, tipo: TipoRevisao, detalhe: Record<string, unknown>) => {
+      // HOM-PROD-08B: revisao tambem so e aberta por quem ainda e o dono da rodada (ver anotar).
+      if (!(await seguirComoDono())) return;
       await deps.abrirRevisao(pagId, asaasId, tipo, detalhe)
         .then((nova) => { if (nova === false) n.revisoes_ja_abertas++; else n.revisoes_abertas++; })
         .catch(() => { n.erros++; deps.log?.({ evento: "recon_revisao_nao_registrada", tipo, pagamentoId: pagId }); });
@@ -162,6 +183,8 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
     // HOM-PROD-07B: referencia externa, valor e meio de pagamento enviados ao banco sao os que o PROVEDOR informou. O banco
     // os confere contra o que gravou (divergencia vira 'divergente' + revisao); valores locais nunca encobrem o provedor.
     const aplicar = async (c: CobrancaAsaas, evento: string) => {
+      // HOM-PROD-08B: evento financeiro derivado de consulta externa so e aplicado por quem ainda e o dono da rodada.
+      if (!(await seguirComoDono())) return null;
       const r = await deps.aplicarEvento({ eventId: `recon:${c.id}:${c.removida ? "DELETED" : c.status}`.slice(0, 120), evento, provedorId: c.id, referenciaExterna: c.referenciaExterna, valorCentavos: c.valorCentavos, statusAsaas: c.status, billingType: c.billingType ?? null }).catch(() => ({ error: true, resultado: undefined }));
       if (r.error) { n.erros++; return null; }
       if (r.resultado && r.resultado !== "duplicado" && r.resultado !== "sem_mudanca") n.eventos_aplicados++;
@@ -225,12 +248,16 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
     // Uma falha inconclusiva nunca provoca novo POST, cancelamento ou matricula local por suposicao.
     if (!n.interrompido && deps.listarCursosConferir && deps.registrarCursoId && deps.aplicarCursoEvento) {
       const cursos = (await deps.listarCursosConferir(10).catch(() => { n.erros++; return [] as LinhaConferir[]; })).slice(0, MAX_POR_EXECUCAO);
+      // HOM-PROD-08 (pendencia da 07D): os fluxos de cursos seguem a MESMA regra do passo A. Depois de qualquer consulta
+      // externa e ANTES de gravar (registrar id/QR, aplicar evento, anotar tentativa), confirma que o lease ainda e nosso;
+      // se perdeu, para sem nenhuma escrita (a rodada do novo dono conclui, de forma idempotente).
       for (const c of cursos) {
-        if (!(await aindaDono())) { n.interrompido = "lease_perdido"; break; }
+        if (!(await seguirComoDono())) break;
         let motivo: string | null = null;
         try {
           if (c.motivo === "sem_id") {
             const achadas = await asaas.listarCobrancasPorReferencia(c.external_reference);
+            if (!(await seguirComoDono())) break;
             if (achadas.length !== 1) { motivo = achadas.length ? "multiplas_no_provedor" : "sem_id_no_provedor"; }
             else {
               const a = achadas[0];
@@ -244,10 +271,12 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
           }
           if (!motivo && c.motivo === "sem_qr" && c.provider_payment_id) {
             const qr = await asaas.obterPixQrCode(c.provider_payment_id);
+            if (!(await seguirComoDono())) break;
             const reg = await deps.registrarCursoId(c.payment_id, c.provider_payment_id, { copiaECola: qr.copiaECola, expiraEm: qr.expiraEm });
             if (reg.error) motivo = "registro_qr_falhou"; else n.qr_recuperados++;
           } else if (!motivo && c.motivo === "conferir" && c.provider_payment_id) {
             const a = await asaas.obterCobranca(c.provider_payment_id);
+            if (!(await seguirComoDono())) break;
             if (a.id !== c.provider_payment_id || a.valorCentavos !== c.amount_cents || a.referenciaExterna !== c.external_reference || a.billingType !== "PIX") motivo = "divergencia_financeira";
             else {
               const estado = STATUS_ASAAS_PARA_ESTADO[a.status];
@@ -259,9 +288,42 @@ export function criarReconciliadorHandler(deps: ReconciliadorDeps) {
             }
           }
         } catch (e) { motivo = e instanceof AsaasErro ? e.tipo : "erro"; }
+        // Sem lease, nem a anotacao de tentativa e gravada.
+        if (!(await seguirComoDono())) break;
         if (motivo) { n.cursos_com_falha++; n.erros++; }
         else n.cursos_conferidos++;
         if (deps.anotarCurso) await deps.anotarCurso(c.payment_id, !motivo, motivo).catch(() => { n.erros++; });
+      }
+    }
+
+    // HOM-PROD-08: recuperacao idempotente da liberacao automatica (atendimentos) e da matricula automatica (cursos).
+    // Regras: (1) so roda COM lease em maos e enquanto ele for nosso (nunca em modo "sem lease"); (2) nao fala com o Asaas
+    // e nao altera dinheiro: cada RPC revalida tudo no banco; (3) com a chave desligada o banco devolve lista vazia ou
+    // 'desligado' e nada e gravado; (4) resultado desconhecido nunca vira sucesso (rpc.ts lanca); (5) falha de um item nao
+    // derruba os demais nem a execucao.
+    if (comLease && !n.interrompido && deps.listarAutoConfirmar && deps.autoConfirmar) {
+      const ids = (await deps.listarAutoConfirmar(MAX_RECUPERACAO).catch(() => { n.erros++; return [] as string[]; })).slice(0, MAX_RECUPERACAO);
+      for (const id of ids) {
+        if (!(await seguirComoDono())) break;
+        try {
+          const r = await deps.autoConfirmar(id);
+          if (r === "confirmado" || r === "ja_confirmado") n.auto_confirmadas++;
+          else if (r === "aguardando_pagamento") n.auto_aguardando++;
+          else if (r === "bloqueado") n.auto_bloqueadas++;
+          else if (r === "tentar_novamente") n.auto_para_tentar_de_novo++;
+        } catch { n.erros++; deps.log?.({ evento: "recon_auto_confirmacao_falhou", pagamentoId: id }); }
+      }
+    }
+    if (comLease && !n.interrompido && deps.listarMatriculasPendentes && deps.retentarMatricula) {
+      const ids = (await deps.listarMatriculasPendentes(MAX_RECUPERACAO).catch(() => { n.erros++; return [] as string[]; })).slice(0, MAX_RECUPERACAO);
+      for (const id of ids) {
+        if (!(await seguirComoDono())) break;
+        try {
+          const r = await deps.retentarMatricula(id);
+          if (r === "matriculada" || r === "ja_matriculada") n.matriculas_recuperadas++;
+          else if (r === "tentar_novamente") n.matriculas_para_tentar_de_novo++;
+          else if (r === "revisao" || r === "pagamento_tardio") n.matriculas_em_revisao++;
+        } catch { n.erros++; deps.log?.({ evento: "recon_matricula_falhou", pagamentoId: id }); }
       }
     }
 

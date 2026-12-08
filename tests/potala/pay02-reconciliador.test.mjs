@@ -560,12 +560,14 @@ test("PAY-12 | lease ocupado por outra execucao: nao processa nada e devolve 200
   assert.ok(m.logs.some((l) => l.evento === "recon_pulado"));
 });
 
-test("PAY-12 | banco sem a migration (RPC ausente): roda como antes, sem lease", async () => {
+test("HOM-PROD-08 | banco sem a RPC de lease (ausente): FALHA FECHADA, nada e processado nem gravado", async () => {
+  // Antes (PAY-12) a rodada seguia sem lease. Pendencia da 07D: sem provar que e a unica dona, a execucao nao faz nada.
   const m = montarLease({ lease: [{ ok: false, ausente: true }], conferir: [linha({ status: "vencido" })], rotas: { "GET /payments/pay_1": cob({ status: "RECEIVED", value: 150 }) } });
-  const r = await (await m.chamar()).json();
-  assert.equal(r.ok, true); assert.equal(r.com_lease, false);
-  assert.equal(r.eventos_aplicados, 1, "o item foi processado normalmente");
-  assert.deepEqual(m.soltos, [], "nao havia lease para soltar");
+  const resp = await m.chamar(); const r = await resp.json();
+  assert.equal(resp.status, 200); assert.equal(r.ok, true); assert.equal(r.pulado, "lease_ausente");
+  assert.equal(r.eventos_aplicados, undefined, "nenhum item foi processado");
+  assert.deepEqual(m.eventos, [], "nenhum evento financeiro aplicado");
+  assert.deepEqual(m.anotacoes, []); assert.deepEqual(m.soltos, [], "nao havia lease para soltar");
   assert.ok(m.logs.some((l) => l.evento === "recon_sem_lease"));
 });
 
@@ -576,11 +578,12 @@ test("PAY-12 | falha da RPC do lease (nao e ausencia): nao processa, por seguran
 });
 
 test("PAY-12 | perdeu o lease no meio: para, marca interrompido e nao solta a rodada de outro", async () => {
-  // ttl 30 s com margem de 60 s: renova a cada checagem (abrir, inicio do item 1, depois da consulta do item 1, inicio do item 2).
-  // A checagem do inicio do item 2 falha.
+  // ttl 30 s com margem de 60 s: renova a cada checagem (abrir, inicio do item 1, depois da consulta do item 1, e, desde a
+  // HOM-PROD-08B, tambem antes de aplicar o evento e antes de anotar a tentativa do item 1); a checagem do inicio do
+  // item 2 falha. Mesma regra de antes: so o item 1 e processado e quem perdeu o lease nao o solta.
   const m = montarLease({
     ttl: 30,
-    lease: [{ ok: true }, { ok: true }, { ok: true }, { ok: false, ocupado: true }],
+    lease: [{ ok: true }, { ok: true }, { ok: true }, { ok: true }, { ok: true }, { ok: false, ocupado: true }],
     conferir: [linha({ payment_id: "p1" }), linha({ payment_id: "p2" }), linha({ payment_id: "p3" })],
     rotas: { "GET /payments/pay_1": cob({ status: "RECEIVED", value: 150 }) },
   });

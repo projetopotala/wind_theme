@@ -29,7 +29,22 @@ Deno.serve((request: Request) => {
           p_external_reference: e.referenciaExterna, p_value_cents: e.valorCentavos, p_original_value_cents: e.valorOriginalCentavos,
           p_provider_status: e.statusAsaas, p_billing_type: e.metodo,
         });
-      return await chamada.then((r: { data: unknown; error: unknown }) => ({ data: r.data as { resultado: never } | null, error: r.error }));
+      const aplicado = await chamada.then((r: { data: unknown; error: unknown }) => ({ data: r.data as { resultado: never } | null, error: r.error }));
+      // HOM-PROD-08: depois que o evento financeiro de ATENDIMENTO foi gravado, tenta a confirmacao automatica. Fica FORA do
+      // caminho critico: qualquer falha (banco sem a migration, chave desligada, erro transitorio) e engolida aqui e o
+      // webhook continua respondendo pelo resultado do evento. A recuperacao e idempotente e vem do reconciliador
+      // (pay_auto_confirm_candidates). Com a chave desligada a RPC devolve 'desligado' e nao grava nada.
+      // HOM-PROD-08B: so o RECEBIMENTO legitimo (PAYMENT_RECEIVED aplicado ou repetido) dispara a tentativa. Eventos como
+      // CREATED/UPDATED/CONFIRMED/AUTHORIZED, estorno, contestacao ou eventos desconhecidos nunca chamam a confirmacao.
+      const resultadoEvento = (aplicado.data as { resultado?: string } | null)?.resultado;
+      if (!curso && !aplicado.error && e.evento === "PAYMENT_RECEIVED" && (resultadoEvento === "aplicado" || resultadoEvento === "duplicado")) {
+        try {
+          const r = await admin.rpc("pay_auto_confirm_by_provider", { p_provider_payment_id: e.pagamentoId });
+          if (r.error) console.log(JSON.stringify({ evento: "auto_confirm_indisponivel" }));
+          else console.log(JSON.stringify({ evento: "auto_confirm", resultado: (r.data as { resultado?: string } | null)?.resultado ?? null }));
+        } catch { console.log(JSON.stringify({ evento: "auto_confirm_excecao" })); }
+      }
+      return aplicado;
     },
   });
   return handler(request);

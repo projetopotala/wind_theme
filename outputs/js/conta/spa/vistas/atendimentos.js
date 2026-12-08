@@ -4,6 +4,7 @@ import { aulasDoProfessor as secaoAulasDoProfessor } from "./aulas-do-professor.
 import { pixDemonstrativoCompacto } from "../../pagamentos/pix-demonstracao.js";
 import { caminhoDaSala } from "../../../sala/estado-sala.js";
 import { jornadaDeAtendimento, renderizarJornada } from "../jornada-pedido.js";
+import { estadoDeLiberacao } from "../../pagamentos/liberacao.js";
 import { linhaDoVinculo, precoOficialDoVinculo } from "../vinculo-pedido.js";
 import { PROXIMOS_PASSOS_COM_HORARIO, PROXIMOS_PASSOS_SEM_HORARIO, ROTULO_REVISAR, VALOR_NAO_DEFINIDO } from "../revisao-solicitacao.js";
 import { painelPix, painelPixInformativo } from "../../pagamentos/painel-pix.js";
@@ -97,7 +98,7 @@ function jornadaDoPedido(pedido, tipo, pix) {
   const opcao = pix?.opcoes?.[pedido.id] ?? null;
   const pagamento = pix?.porPedido?.[pedido.id] ?? null;
   const pagamentoVisivel = pix?.ativo === true || pix?.informativo === true || Boolean(pix?.pedidosAutorizados?.includes(pedido.id)) || Boolean(pagamento) || Boolean(opcao);
-  return renderizarJornada(jornadaDeAtendimento({ pedido, pagamento, opcao, pagamentoVisivel }));
+  return renderizarJornada(jornadaDeAtendimento({ pedido, pagamento, opcao, pagamentoVisivel, liberacao: estadoDeLiberacao(pedido.liberacao) }));
 }
 
 /*

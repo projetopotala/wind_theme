@@ -259,6 +259,7 @@ export function criarDadosDemonstracao({
     async opcoesPagamentoPix() { return []; },
   async contextoPedidos() { return []; },
   async contextosSalaCliente() { return []; },
+  async estadosLiberacao() { return []; },
     async criarPagamentoPix() { return { mensagem: "O pagamento não está disponível na demonstração." }; },
 
     async cancelarAtendimento() {

@@ -16,7 +16,10 @@ const U = { A: "00000000-0000-0000-0000-0000000000a1", B: "00000000-0000-0000-00
   PRO: "00000000-0000-0000-0000-0000000000c1", OWNER_INATIVO: "00000000-0000-0000-0000-0000000000f2" };
 const OFERTA = "hp07-oferta";
 
-async function montar() {
+// ate: aplica as migrations somente ate essa versao (ex.: "202612070003"). Usado onde a posicao na cadeia importa: reaplicar uma
+// migration ANTIGA sobre uma cadeia que ja tem migrations POSTERIORES (HOM-PROD-08 amplia pay_reconciliation_log_kind_check) desfaria
+// a definicao posterior e o teste mediria a ordem de aplicacao, nao a idempotencia da propria migration.
+async function montar({ ate = null } = {}) {
   const db = new PGlite({ extensions: { pgcrypto } });
   await db.exec(`
     create role anon nologin; create role authenticated nologin; create role service_role nologin;
@@ -33,7 +36,7 @@ async function montar() {
     alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
     alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
   `);
-  for (const a of readdirSync(DIR).sort()) await db.exec(readFileSync(new URL(a, DIR), "utf8"));
+  for (const a of readdirSync(DIR).sort()) { if (ate && a.slice(0, 12) > ate) continue; await db.exec(readFileSync(new URL(a, DIR), "utf8")); }
   await db.exec("grant usage on schema public, auth to anon, authenticated, service_role; grant execute on function auth.uid() to anon, authenticated, service_role");
   for (const [k, e] of [["A", "a"], ["B", "b"], ["OWNER", "owner"]]) await db.query("insert into auth.users(id, email) values ($1,$2)", [U[k], `${e}@hp07.test`]);
   return db;
@@ -678,7 +681,7 @@ async function fotografia(b) {
 }
 
 test("reaplicacao | aplicar duas vezes e aplicar -> rollback -> aplicar de novo deixa o mesmo banco, preserva dados e privilegios", async () => {
-  const b = await montar();
+  const b = await montar({ ate: "202612070003" });
   try {
     const sql = readFileSync(MIGRATION, "utf8");
     const rb = readFileSync(ROLLBACK, "utf8");
