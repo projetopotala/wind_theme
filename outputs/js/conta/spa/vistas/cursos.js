@@ -15,7 +15,7 @@ import { STATUS_DE_INSCRICAO } from "../../modelos.js";
 import { barraDeProgresso, capa, e, leituraFalhou, secao, vazioOuFalha } from "./comum.js";
 import { aulasDoProfessor as secaoAulasDoProfessor, avisoDeSala } from "./aulas-do-professor.js";
 import { imagemQrDoCopiaECola } from "../../pagamentos/painel-pix.js";
-import { atributosPixDemonstrativo, painelPixDemonstrativo, valorOficial } from "../../pagamentos/pix-demonstracao.js";
+import { ambienteDeDemonstracao, atributosPixDemonstrativo, painelPixDemonstrativo, valorOficial } from "../../pagamentos/pix-demonstracao.js";
 import { acessoDisponivelDoCurso, situacaoDoPedidoDeCurso } from "../../pagamentos/liberacao.js";
 
 /*
@@ -134,9 +134,10 @@ export function pedidosDeInscricao(pedidos = []) {
 }
 
 export default {
-  renderizar({ inscricoes, progressos, agora, inscricoesCursos = [], cursosPublicos = [], aulasDoProfessor = [], falhas = [] }) {
+  renderizar({ inscricoes, progressos, agora, inscricoesCursos = [], cursosPublicos = [], aulasDoProfessor = [], falhas = [], estado = null }) {
     /* Turmas que a pessoa ministra vêm primeiro; não dependem de inscrição nem de pagamento. */
-    const catalogoDemonstrativo = catalogoDemonstrativoDeCursos(cursosPublicos);
+    /* FIN-PROD-10: QR e botoes de demonstracao so em ambiente de demonstracao; conta real nunca ve um QR ficticio. */
+    const catalogoDemonstrativo = ambienteDeDemonstracao(estado) ? catalogoDemonstrativoDeCursos(cursosPublicos) : "";
     const demonstracao = catalogoDemonstrativo ? `${catalogoDemonstrativo}${painelPixDemonstrativo("curso")}` : "";
     const pedidos = `${secaoAulasDoProfessor(aulasDoProfessor, agora)}${pedidosDeInscricao(inscricoesCursos)}${demonstracao}`;
     /* Com alguma leitura falha, o que chegou aparece, mas a lista não é dada como vazia. */

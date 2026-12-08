@@ -43,6 +43,7 @@ import { lerArtigosPublicados } from "../../blog/artigos-publicados.js";
 import { abrirPixDemonstrativo, fecharPixDemonstrativo } from "../pagamentos/pix-demonstracao.js";
 import { comVinculo } from "./vinculo-pedido.js";
 import { aguardaAtualizacaoDoServidor } from "../pagamentos/liberacao.js";
+import { restanteDoPrazo, textoDaContagem } from "../pagamentos/prazo-pix.js";
 
 /* HOM-PROD-08B: rever o estado de pagamento/matricula/confirmacao sem recarregar a pagina. Intervalo e teto fixos. */
 export const INTERVALO_DE_REVISAO_MS = 20_000;
@@ -343,6 +344,34 @@ export async function montarMeuPotala({ documento = document, janela = window } 
       { nome: rota.nome, origem },
     );
     agendarRevisao();
+    agendarContagem();
+  }
+
+  /*
+   * FIN-PROD-10 | Contagem regressiva do prazo da reserva do horario (somente apresentacao).
+   * O instante final e o prazo oficial gravado pelo servidor (data-prazo-ate); recarregar a pagina nao o reinicia.
+   * Ao chegar a zero a tela e redesenhada uma vez com os dados que ja tem (o painel passa a dizer que o prazo terminou).
+   * Nunca cancela, libera ou confirma nada: isso continua sendo do servidor.
+   */
+  let temporizadorDeContagem = 0;
+  function pararContagem() {
+    if (temporizadorDeContagem) janela.clearInterval?.(temporizadorDeContagem);
+    temporizadorDeContagem = 0;
+  }
+  function agendarContagem() {
+    pararContagem();
+    if (typeof janela.setInterval !== "function" || !palco.querySelector?.("[data-prazo-ate]")) return;
+    temporizadorDeContagem = janela.setInterval(() => {
+      const relogios = palco.querySelectorAll?.("[data-prazo-ate]") ?? [];
+      if (!relogios.length) { pararContagem(); return; }
+      let encerrou = false;
+      for (const relogio of relogios) {
+        const restante = restanteDoPrazo(relogio.getAttribute("data-prazo-ate"), new Date());
+        relogio.textContent = textoDaContagem(restante);
+        if (restante <= 0) encerrou = true;
+      }
+      if (encerrou) { pararContagem(); desenhar("atualizacao"); }
+    }, 1000);
   }
 
   /*

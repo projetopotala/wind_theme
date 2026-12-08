@@ -113,7 +113,7 @@ test("Pix demonstrativo compacto: aviso, valor oficial e nenhum código pagável
 });
 
 test("Pix demonstrativo aparece no contexto do pedido aguardando, ligado ao valor oficial, sem prometer cobrança", () => {
-  const html = render({ atendimentos: [PEDIDO], selecaoAtendimento: [SELECAO[0]], opcoesAtendimento: [OPCOES[0]] });
+  const html = render({ estado: { demonstracao: true }, atendimentos: [PEDIDO], selecaoAtendimento: [SELECAO[0]], opcoesAtendimento: [OPCOES[0]] });
   const pedido = html.split('<li class="mp-atendimento">')[1] || "";
   assert.match(pedido, /data-pix-demo-compacto/);
   assert.match(pedido.replace(/\u00a0/g, " "), /R\$ 150,00/);

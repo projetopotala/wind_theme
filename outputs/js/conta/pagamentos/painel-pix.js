@@ -6,6 +6,7 @@
 //   * Nunca desenha CPF/CNPJ de volta; o campo e sempre vazio e o valor digitado nao e guardado no painel.
 //   * Todo texto vindo de fora e escapado; a imagem do QR so entra se for base64 puro.
 import { formatarReais, situacaoFinanceira, textoParaCopiar } from "./apresentacao.js";
+import { horaDoPrazo, prazoOficial, restanteDoPrazo, textoDaContagem } from "./prazo-pix.js";
 
 const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" };
 const esc = (valor) => String(valor ?? "").replace(/[&<>"']/g, (c) => ESCAPES[c]);
@@ -18,26 +19,17 @@ export const AJUDA_EM_CASO_DE_ERRO = "Se algo não funcionar, não pague de novo
 export const AVISO_TENTATIVA_ENCERRADA = "A tentativa anterior foi encerrada sem gerar um Pix. Informe seus dados abaixo para gerar o Pix deste atendimento.";
 export const AVISO_PRAZO_ENCERRADO = "O prazo deste Pix terminou. Estamos aguardando a atualização da situação do pagamento. Se precisar de ajuda, entre em contato com o Instituto Potala.";
 
-function quandoExpira(valor) {
-  const data = valor ? new Date(valor) : null;
-  return data && !Number.isNaN(data.valueOf())
-    ? new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(data)
-    : "";
-}
-
+// FIN-PROD-10: o prazo para pagar e o da RESERVA do horario (hold_expires_at, gravado pelo servidor), nunca a validade do QR
+// no Asaas (pix_expires_at, ate 12 meses depois do vencimento). Sem prazo oficial valido, nada e dito sobre prazo.
 function pixAindaValido(pagamento, resultado) {
-  const valor = pagamento?.pix_expires_at || resultado?.pix?.expira_em;
-  if (!valor) return true;
-  const data = new Date(valor);
-  return !Number.isNaN(data.valueOf()) && data.valueOf() > Date.now();
+  const ate = prazoOficial(pagamento, resultado);
+  return !ate || ate.valueOf() > Date.now();
 }
 
-// Somente uma data valida e ja passada conta como prazo encerrado; data ilegivel nao autoriza dizer que o prazo terminou.
+// Somente um prazo oficial valido e ja passado conta como encerrado; dado ilegivel nao autoriza dizer que o prazo terminou.
 function prazoDoPixEncerrado(pagamento, resultado) {
-  const valor = pagamento?.pix_expires_at || resultado?.pix?.expira_em;
-  if (!valor) return false;
-  const data = new Date(valor);
-  return !Number.isNaN(data.valueOf()) && data.valueOf() <= Date.now();
+  const ate = prazoOficial(pagamento, resultado);
+  return Boolean(ate) && ate.valueOf() <= Date.now();
 }
 
 // Imagem do QR: so base64 puro e de tamanho razoavel; qualquer outra coisa e ignorada (o Copia e Cola continua valendo).
@@ -74,14 +66,14 @@ function blocoDoPix(pagamento, resultado) {
   const copia = textoParaCopiar(pagamento) ?? (typeof resultado?.pix?.copia_e_cola === "string" && resultado.pix.copia_e_cola ? resultado.pix.copia_e_cola : null);
   if (!copia || !pixAindaValido(pagamento, resultado)) return "";
   const imagem = imagemDoQr(resultado?.pix?.imagem_base64) ?? imagemQrDoCopiaECola(copia);
-  const expira = quandoExpira(pagamento?.pix_expires_at || resultado?.pix?.expira_em);
+  const ate = prazoOficial(pagamento, resultado);
   return `<div class="mp-pix" data-pix>
     ${imagem ? `<img class="mp-pix-qr" src="${esc(imagem)}" alt="QR Code do Pix para pagar o atendimento" width="200" height="200">` : ""}
     <label>Pix Copia e Cola
       <textarea class="mp-pix-codigo" readonly rows="4" data-pix-codigo>${esc(copia)}</textarea>
     </label>
     <button class="mp-botao" type="button" data-acao="copiar-pix" data-id="${esc(pagamento?.request_id || "")}">Copiar código Pix</button>
-    ${expira ? `<p class="mp-nota">Pague até ${esc(expira)}. Depois disso o horário volta a ficar disponível.</p>` : ""}
+    ${ate ? `<p class="mp-nota" data-prazo-pix>Pague até ${esc(horaDoPrazo(ate))} (restam <strong><time data-prazo-ate="${esc(ate.toISOString())}">${esc(textoDaContagem(restanteDoPrazo(ate)))}</time></strong>). Sem o pagamento nesse prazo, a reserva termina e o horário pode voltar a ficar disponível.</p>` : ""}
   </div>`;
 }
 
@@ -125,7 +117,7 @@ export function painelPix({ pedido, pagamento = null, resultado = undefined, per
   const formulario = permitirCriacao && podeGerar && !prazoEncerrado ? `<form class="mp-form mp-pix-form" data-form="pagar-pix" data-pedido="${esc(pedidoId)}" novalidate>
     ${pedeDados ? formularioDoPagador(pedidoId, resultado?.payerInvalid) : ""}
     <p class="mp-form-status" data-form-status role="status"></p>
-    <button class="mp-botao" type="submit"${carregando ? " disabled aria-busy=\"true\"" : ""}>${pedeDados ? "Gerar Pix" : "Pagar com Pix"}</button>
+    <button class="mp-botao" type="submit"${carregando ? " disabled aria-busy=\"true\"" : ""}>${carregando ? "Gerando Pix…" : pedeDados ? "Gerar Pix" : "Pagar com Pix"}</button>
   </form>` : "";
 
   return `<section class="mp-pagamento" data-pagamento-pix data-status="${esc(estado || "nenhum")}" aria-label="Pagamento por Pix">
@@ -156,7 +148,10 @@ export function corpoDoPedidoDePagamento({ pedidoId, idempotencia, nome, documen
 // Traduz a resposta do servidor no estado exibido; nunca promove "pago" a partir de algo que o servidor nao gravou.
 export function resultadoDaResposta(status, corpo) {
   const b = corpo && typeof corpo === "object" ? corpo : {};
-  if (status === 200 && b.pix_ready === true && b.pix && typeof b.pix.copia_e_cola === "string") return { pix: b.pix, estado: b.status };
+  if (status === 200 && b.pix_ready === true && b.pix && typeof b.pix.copia_e_cola === "string") {
+    /* FIN-PROD-10: o prazo oficial da reserva volta junto, para a contagem nao depender de recarregar. */
+    return { pix: b.pix, estado: b.status, ...(typeof b.hold_expires_at === "string" ? { hold_expires_at: b.hold_expires_at } : {}) };
+  }
   if (status === 200) return { estado: b.status, mensagem: "O Pix ainda está sendo preparado. Aguarde alguns instantes e atualize a página." };
   if (status === 422 && b.needs_payer) return { needsPayer: true };
   if (status === 422 && b.payer_invalid) return { payerInvalid: true };

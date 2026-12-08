@@ -47,7 +47,7 @@ const OPCOES_B = [{ id: "med-a", service: "Meditação", modality: "online" }];
 const SELECAO_B = [{ offering_id: "med-a", professionals: [{ id: "p1", name: "Ana" }], price_cents: 15000, currency: "BRL" }];
 const AGORA_B = new Date("2026-12-02T12:00:00Z");
 const PEDIDO_B = { id: ID, servico: "Meditação", modalidade: "online", status: "recebida", dataPreferida: "2099-01-10", periodoPreferido: "manha", horarioId: null, inicio: null, reservaId: null };
-const telaCompleta = (vinculo) => vista.renderizar({ atendimentoDisponivel: true, opcoesAtendimento: OPCOES_B, horariosAtendimento: [], selecaoAtendimento: SELECAO_B, agora: AGORA_B, atendimentos: [vinculo === undefined ? PEDIDO_B : { ...PEDIDO_B, vinculo }] });
+const telaCompleta = (vinculo, estado = { demonstracao: true }) => vista.renderizar({ estado, atendimentoDisponivel: true, opcoesAtendimento: OPCOES_B, horariosAtendimento: [], selecaoAtendimento: SELECAO_B, agora: AGORA_B, atendimentos: [vinculo === undefined ? PEDIDO_B : { ...PEDIDO_B, vinculo }] });
 const tela = (v) => ((telaCompleta(v).split('<li class="mp-atendimento">')[1] || '').split('</section>')[0]);
 
 test("sem contexto oficial o fallback legado do catalogo continua (previa demonstrativa)", () => {

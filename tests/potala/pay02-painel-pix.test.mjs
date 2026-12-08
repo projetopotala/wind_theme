@@ -12,7 +12,7 @@ const ID = "11111111-1111-4111-8111-111111111111";
 const PEDIDO = { id: ID, servico: "Atendimento teste", horario: "quarta-feira, 26 de novembro de 2026 às 10:00" };
 /* Prazo deliberadamente distante: estes testes exercitam o painel, não o calendário da máquina. */
 const PIX = { copia_e_cola: "00020126580014br.gov.bcb.pix0136TESTE", imagem_base64: "aW1hZ2Vt", expira_em: "2099-12-01 10:00:00" };
-const PAGO = { request_id: ID, status: "aguardando_pagamento", amount_cents: 15000, pix_copy_paste: "00020126580014br.gov.bcb.pix0136TESTE", pix_expires_at: "2099-12-01T13:00:00Z" };
+const PAGO = { request_id: ID, status: "aguardando_pagamento", amount_cents: 15000, pix_copy_paste: "00020126580014br.gov.bcb.pix0136TESTE", pix_expires_at: "2099-12-01T13:00:00Z", hold_expires_at: "2099-12-01T13:00:00Z" };
 
 test("chave de exibicao: DESLIGADA por padrao e a pagina nao a ativa sozinha", () => {
   assert.equal(PAGAMENTOS_PIX_ATIVO, false);
@@ -57,7 +57,7 @@ test("painel | depois de recarregar, Copia e Cola e QR sao recompostos localment
 });
 
 test("painel | Pix com prazo vencido nao reaparece como QR ou Copia e Cola valido", () => {
-  const h = painelPix({ pedido: PEDIDO, pagamento: { ...PAGO, pix_expires_at: "2020-01-01T00:00:00Z" } });
+  const h = painelPix({ pedido: PEDIDO, pagamento: { ...PAGO, hold_expires_at: "2020-01-01T00:00:00Z" } });
   assert.equal(h.includes("data-pix>"), false);
   assert.equal(h.includes("data-pix-codigo"), false);
   assert.equal(h.includes("mp-pix-qr"), false);
@@ -70,7 +70,7 @@ const FUTURO = "2099-01-01T00:00:00Z";
 const INSTRUCAO_DE_PAGAR = /Pague pelo QR Code|Pague até|antes do prazo/;
 
 test("painel | prazo encerrado com status aguardando: sem QR, sem codigo, sem instrucao de pagar; avisa que o prazo terminou", () => {
-  const h = painelPix({ pedido: PEDIDO, pagamento: { ...PAGO, pix_expires_at: PASSADO } });
+  const h = painelPix({ pedido: PEDIDO, pagamento: { ...PAGO, hold_expires_at: PASSADO } });
   for (const ausente of ["data-pix>", "data-pix-codigo", "mp-pix-qr", "copiar-pix", "pagar-pix", "<img", "<textarea"]) assert.equal(h.includes(ausente), false, ausente);
   assert.equal(INSTRUCAO_DE_PAGAR.test(h), false, "nao orienta a pagar por codigo expirado");
   assert.ok(h.includes(AVISO_PRAZO_ENCERRADO));
@@ -81,14 +81,14 @@ test("painel | prazo encerrado com status aguardando: sem QR, sem codigo, sem in
 });
 
 test("painel | prazo encerrado vindo da resposta da tentativa (sem linha no banco) tambem nao orienta a pagar", () => {
-  const h = painelPix({ pedido: PEDIDO, resultado: { pix: { ...PIX, expira_em: PASSADO } } });
+  const h = painelPix({ pedido: PEDIDO, resultado: { pix: PIX, hold_expires_at: PASSADO } });
   assert.ok(h.includes(AVISO_PRAZO_ENCERRADO));
   assert.equal(INSTRUCAO_DE_PAGAR.test(h), false);
   assert.equal(h.includes("mp-pix-qr"), false);
 });
 
 test("painel | Pix dentro do prazo: QR, codigo, copiar e instrucoes seguem iguais; nenhum aviso de prazo encerrado", () => {
-  const h = painelPix({ pedido: PEDIDO, pagamento: { ...PAGO, pix_expires_at: FUTURO }, resultado: { pix: PIX } });
+  const h = painelPix({ pedido: PEDIDO, pagamento: { ...PAGO, hold_expires_at: FUTURO }, resultado: { pix: PIX } });
   assert.match(h, /mp-pix-qr/); assert.match(h, /data-pix-codigo/); assert.match(h, /data-acao="copiar-pix"/);
   assert.match(h, /Pague pelo QR Code/); assert.match(h, /Pague até/);
   assert.equal(h.includes("data-pix-prazo-encerrado"), false);
@@ -96,16 +96,16 @@ test("painel | Pix dentro do prazo: QR, codigo, copiar e instrucoes seguem iguai
 });
 
 test("painel | Pix valido sem prazo informado ou com data ilegivel nao e tratado como encerrado", () => {
-  const semPrazo = { ...PAGO, pix_expires_at: null };
+  const semPrazo = { ...PAGO, hold_expires_at: null, pix_expires_at: PASSADO };
   assert.equal(painelPix({ pedido: PEDIDO, pagamento: semPrazo }).includes("data-pix-prazo-encerrado"), false);
-  assert.equal(painelPix({ pedido: PEDIDO, pagamento: { ...PAGO, pix_expires_at: "nao-e-data" } }).includes("data-pix-prazo-encerrado"), false);
+  assert.equal(painelPix({ pedido: PEDIDO, pagamento: { ...PAGO, hold_expires_at: "nao-e-data", pix_expires_at: PASSADO } }).includes("data-pix-prazo-encerrado"), false);
 });
 
 test("painel | vencido/recebido pelo servidor: continuam com o texto do status, sem o aviso de prazo do navegador", () => {
-  const vencido = painelPix({ pedido: PEDIDO, pagamento: { ...PAGO, status: "vencido", pix_expires_at: PASSADO } });
+  const vencido = painelPix({ pedido: PEDIDO, pagamento: { ...PAGO, status: "vencido", hold_expires_at: PASSADO } });
   assert.match(vencido, /Pagamento vencido/); assert.match(vencido, /O prazo para pagar terminou/);
   assert.equal(vencido.includes("data-pix-prazo-encerrado"), false);
-  const recebido = painelPix({ pedido: PEDIDO, pagamento: { ...PAGO, status: "recebido", pix_expires_at: PASSADO } });
+  const recebido = painelPix({ pedido: PEDIDO, pagamento: { ...PAGO, status: "recebido", hold_expires_at: PASSADO } });
   assert.match(recebido, /Pagamento recebido/); assert.match(recebido, /O valor foi recebido pelo Instituto/);
   assert.equal(recebido.includes("data-pix-prazo-encerrado"), false);
   assert.equal(recebido.includes("mp-pix-qr"), false);
@@ -115,22 +115,22 @@ test("painel | reload com QR ainda valido recompoe o QR localmente; apos o prazo
   const fabrica = () => ({ addData() {}, make() {}, createDataURL: () => "data:image/gif;base64,aW1hZ2Vt" });
   const anterior = globalThis.qrcode; globalThis.qrcode = fabrica;
   try {
-    const valido = painelPix({ pedido: PEDIDO, pagamento: { ...PAGO, pix_expires_at: FUTURO } });
+    const valido = painelPix({ pedido: PEDIDO, pagamento: { ...PAGO, hold_expires_at: FUTURO } });
     assert.match(valido, /<img[^>]+data:image\/gif;base64,aW1hZ2Vt/); assert.equal(valido.includes("data-pix-prazo-encerrado"), false);
-    const vencido = painelPix({ pedido: PEDIDO, pagamento: { ...PAGO, pix_expires_at: PASSADO } });
+    const vencido = painelPix({ pedido: PEDIDO, pagamento: { ...PAGO, hold_expires_at: PASSADO } });
     assert.equal(vencido.includes("<img"), false); assert.ok(vencido.includes("data-pix-prazo-encerrado"));
   } finally { globalThis.qrcode = anterior; }
 });
 
 test("painel | prazo encerrado SEM codigo salvo: nao oferece 'Pagar com Pix'; so o aviso (o servidor ainda ve a cobranca aberta)", () => {
-  const h = painelPix({ pedido: PEDIDO, pagamento: { ...PAGO, pix_copy_paste: null, pix_expires_at: PASSADO } });
+  const h = painelPix({ pedido: PEDIDO, pagamento: { ...PAGO, pix_copy_paste: null, hold_expires_at: PASSADO } });
   assert.ok(h.includes(AVISO_PRAZO_ENCERRADO));
   for (const ausente of ["pagar-pix", "Pagar com Pix", "Gerar Pix", "<form", "<button", "mp-pix-qr", "data-pix-codigo"]) assert.equal(h.includes(ausente), false, ausente);
   assert.match(h, /data-status="aguardando_pagamento"/, "o navegador nao decide que a cobranca foi cancelada");
 });
 
 test("painel | recuperacao legitima preservada: aguardando sem codigo e sem prazo vencido continua oferecendo a mesma tentativa", () => {
-  for (const pagamento of [{ ...PAGO, pix_copy_paste: null, pix_expires_at: null }, { ...PAGO, pix_copy_paste: null, pix_expires_at: FUTURO }]) {
+  for (const pagamento of [{ ...PAGO, pix_copy_paste: null, hold_expires_at: null }, { ...PAGO, pix_copy_paste: null, hold_expires_at: FUTURO }]) {
     const h = painelPix({ pedido: PEDIDO, pagamento });
     assert.match(h, /data-form="pagar-pix"/); assert.match(h, /Pagar com Pix/);
     assert.equal(h.includes("data-pix-prazo-encerrado"), false);
@@ -138,7 +138,7 @@ test("painel | recuperacao legitima preservada: aguardando sem codigo e sem praz
 });
 
 test("painel | aviso de prazo encerrado nao cria botao de novo Pix e usa apenas o estilo de aviso ja responsivo do Portal", () => {
-  const h = painelPix({ pedido: PEDIDO, pagamento: { ...PAGO, pix_expires_at: PASSADO } });
+  const h = painelPix({ pedido: PEDIDO, pagamento: { ...PAGO, hold_expires_at: PASSADO } });
   assert.equal(/<button/.test(h), false, "sem botao: gerar outro Pix exige prova de seguranca no backend");
   const css = readFileSync(new URL("../../outputs/css/conta.css", import.meta.url), "utf8");
   assert.match(css, /\.mp-aviso\b/);
