@@ -956,6 +956,10 @@
 .mp-cartao-professor .mp-cartao-titulo { font-size: 1.3rem; line-height: 1.2; overflow-wrap: anywhere; }
 .mp-cartao-professor .mp-cartao-detalhe { font-size: .9rem; line-height: 1.4; }
 .mp-cartao-professor .mp-aula-quando { color: var(--conta-tinta); }
+/* HOM-PROD-08B: pedidos de inscricao (cartao sem capa) pelo mesmo motivo do cartao do professor: o corpo ocupa a largura toda. */
+.mp-cartao-curso[data-inscricao-curso] { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 0; }
+.mp-cartao-curso[data-inscricao-curso] .mp-cartao-corpo { gap: 6px; }
+.mp-cartao-curso[data-inscricao-curso] .mp-cartao-titulo { overflow-wrap: anywhere; }
 .mp-cartao-professor .mp-aviso-aula {
   margin-top: 8px;
   padding: 9px 12px;
