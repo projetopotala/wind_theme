@@ -641,8 +641,18 @@ begin
     if target='recebido' then
       select * into r from public.course_enrollment_requests where id=pay.request_id for update;
       begin
-        if r.status='aguardando_pagamento' then
+        if pay.enrollment_outcome='revisao' then
+          null; -- HOM-PROD-08B: impedimento financeiro anterior (reembolso/contestacao/divergencia, mesmo fora de ordem): nao matricula.
+        elsif not found then
+          update public.course_pix_payments set enrollment_outcome='revisao',reconcile_issue='inscricao_inexistente' where id=pay.id;
+        elsif r.user_id is distinct from pay.user_id or r.offering_id is distinct from pay.offering_id then
+          update public.course_pix_payments set enrollment_outcome='revisao',reconcile_issue='inscricao_divergente' where id=pay.id;
+        elsif r.status='aguardando_pagamento' and (r.price_cents is distinct from pay.amount_cents or pay.currency is distinct from 'BRL') then
+          update public.course_pix_payments set enrollment_outcome='revisao',reconcile_issue='valor_divergente' where id=pay.id;
+        elsif r.status='aguardando_pagamento' then
           perform public.confirm_course_enrollment_payment(r.id,pay.amount_cents);
+          -- HOM-PROD-08B: so declara sucesso depois de provar que a matricula materializada existe (aluno e oferta certos, sem duplicata).
+          if not public.course_pix_enrollment_proven(r.id) then raise exception 'Matricula nao comprovada apos a confirmacao.' using errcode='PT410'; end if;
           update public.course_pix_payments set enrollment_outcome='matriculada' where id=pay.id;
         else update public.course_pix_payments set enrollment_outcome='pagamento_tardio' where id=pay.id; end if;
       exception when others then
@@ -662,6 +672,13 @@ begin
         values(r.id,null,'servidor','matriculada','aguardando_pagamento');
       end if;
     end if;
+  end if;
+  -- HOM-PROD-08B: reembolso em andamento (ou negado) nao muda o estado financeiro, mas tira o pagamento da recuperacao automatica da
+  -- matricula: vai para revisao do Owner. Matricula ja concluida nao e desfeita aqui (decisao do Owner), como nos atendimentos.
+  if p_event in ('PAYMENT_REFUND_IN_PROGRESS','PAYMENT_REFUND_DENIED') and outc='sem_mudanca'
+     and pay.enrollment_outcome in ('pendente','matricula_pendente','pagamento_tardio') then
+    update public.course_pix_payments set enrollment_outcome='revisao',last_event_at=now() where id=pay.id;
+    outc:='aplicado';
   end if;
   insert into public.course_pix_events(provider_event_id,payment_id,provider_payment_id,event,outcome,from_status,to_status)
   values(p_event_id,pay.id,p_provider,p_event,outc,pay.status,target);
@@ -955,25 +972,88 @@ alter table public.course_pix_payments drop constraint if exists course_pix_paym
 alter table public.course_pix_payments add constraint course_pix_payments_enrollment_outcome_check
   check (enrollment_outcome in ('pendente', 'matriculada', 'pagamento_tardio', 'revisao', 'matricula_pendente'));
 
+-- HOM-PROD-08B | Cursos: seguranca financeira da recuperacao da matricula.
+-- 1) Prova de que a matricula MATERIALIZADA existe e e do aluno certo: pedido 'matriculada' com op_enrollment_id apontando para
+--    uma matricula operacional ativa/concluida do MESMO perfil do aluno e da MESMA oferta, e sem duplicata (uma so ativa por
+--    perfil+oferta). Matricula manual legitima ja existente e vinculada (nao duplicada) pelo proprio materialize.
+create or replace function public.course_pix_enrollment_proven(p_request uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1
+    from public.course_enrollment_requests r
+    join public.appointment_profile_accounts a on a.user_id = r.user_id
+    join public.op_records e on e.collection = 'enrollments' and e.id = r.op_enrollment_id
+    where r.id = p_request and r.status = 'matriculada' and r.op_enrollment_id is not null
+      and e.document ->> 'offering_id' = r.offering_id
+      and e.document ->> 'profile_id' = a.profile_id
+      and coalesce(e.document ->> 'status', 'active') in ('active', 'completed')
+      and (select count(*) from public.op_records d
+            where d.collection = 'enrollments' and d.document ->> 'profile_id' = a.profile_id and d.document ->> 'offering_id' = r.offering_id
+              and coalesce(d.document ->> 'status', 'active') in ('active', 'completed')) = 1)
+$$;
+
+-- 2) Impedimento financeiro: reembolso em andamento/negado, estorno, contestacao, recebimento desfeito ou divergencia ja
+--    registrados no historico do pagamento (qualquer ordem de chegada), ou ausencia de PAYMENT_RECEIVED aplicado.
+create or replace function public.course_pix_financial_issue(p_payment uuid) returns text
+language sql stable security definer set search_path = '' as $$
+  select case
+    when exists (select 1 from public.course_pix_events e where e.payment_id = p_payment
+                  and (e.event in ('PAYMENT_REFUND_IN_PROGRESS', 'PAYMENT_REFUND_DENIED', 'PAYMENT_REFUNDED', 'PAYMENT_PARTIALLY_REFUNDED',
+                                   'PAYMENT_CHARGEBACK_REQUESTED', 'PAYMENT_CHARGEBACK_DISPUTE', 'PAYMENT_AWAITING_CHARGEBACK_REVERSAL',
+                                   'PAYMENT_RECEIVED_IN_CASH_UNDONE')
+                       or e.outcome = 'divergencia')) then 'revisao_financeira'
+    when not exists (select 1 from public.course_pix_events e where e.payment_id = p_payment
+                      and e.event = 'PAYMENT_RECEIVED' and e.outcome = 'aplicado' and e.to_status = 'recebido') then 'recebimento_nao_comprovado'
+  end
+$$;
+
+-- 3) Recuperacao idempotente da matricula. Nunca matricula durante revisao financeira; nunca declara sucesso sem provar que a
+--    matricula existe; nunca duplica; preserva matricula manual legitima (o materialize a vincula em vez de criar outra).
 create or replace function public.course_pix_retry_enrollment(p_payment_id uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare pay public.course_pix_payments; r public.course_enrollment_requests; v_state text;
+declare pay public.course_pix_payments; r public.course_enrollment_requests; v_state text; v_issue text;
 begin
   select * into pay from public.course_pix_payments where id = p_payment_id for update;
   if not found then return jsonb_build_object('resultado', 'inexistente'); end if;
   if pay.status <> 'recebido' then return jsonb_build_object('resultado', 'nao_aplicavel', 'motivo', 'pagamento_nao_recebido'); end if;
-  if pay.enrollment_outcome = 'matriculada' then return jsonb_build_object('resultado', 'ja_matriculada'); end if;
+  if pay.enrollment_outcome = 'matriculada' then
+    if public.course_pix_enrollment_proven(pay.request_id) then return jsonb_build_object('resultado', 'ja_matriculada'); end if;
+    update public.course_pix_payments set enrollment_outcome = 'revisao', reconcile_issue = 'matricula_nao_comprovada' where id = pay.id;
+    return jsonb_build_object('resultado', 'revisao', 'motivo', 'matricula_nao_comprovada');
+  end if;
   if pay.enrollment_outcome <> 'matricula_pendente' then
     return jsonb_build_object('resultado', 'nao_aplicavel', 'motivo', 'desfecho_' || pay.enrollment_outcome);
   end if;
-  select * into r from public.course_enrollment_requests where id = pay.request_id for update;
-  if not found or r.user_id <> pay.user_id then
-    update public.course_pix_payments set enrollment_outcome = 'revisao', reconcile_issue = 'inscricao_inexistente' where id = pay.id;
-    return jsonb_build_object('resultado', 'revisao');
+  v_issue := public.course_pix_financial_issue(pay.id);
+  if v_issue is not null then
+    update public.course_pix_payments set enrollment_outcome = 'revisao', reconcile_issue = left(v_issue, 100) where id = pay.id;
+    return jsonb_build_object('resultado', 'revisao', 'motivo', v_issue);
   end if;
-  if r.status in ('pagamento_confirmado', 'matriculada') then
-    update public.course_pix_payments set enrollment_outcome = 'matriculada' where id = pay.id;
-    return jsonb_build_object('resultado', 'matriculada', 'replayed', true);
+  select * into r from public.course_enrollment_requests where id = pay.request_id for update;
+  if not found then
+    update public.course_pix_payments set enrollment_outcome = 'revisao', reconcile_issue = 'inscricao_inexistente' where id = pay.id;
+    return jsonb_build_object('resultado', 'revisao', 'motivo', 'inscricao_inexistente');
+  end if;
+  if r.user_id <> pay.user_id or r.offering_id <> pay.offering_id then
+    update public.course_pix_payments set enrollment_outcome = 'revisao', reconcile_issue = 'inscricao_divergente' where id = pay.id;
+    return jsonb_build_object('resultado', 'revisao', 'motivo', 'inscricao_divergente');
+  end if;
+  if r.price_cents is distinct from pay.amount_cents or pay.currency is distinct from 'BRL' then
+    update public.course_pix_payments set enrollment_outcome = 'revisao', reconcile_issue = 'valor_divergente' where id = pay.id;
+    return jsonb_build_object('resultado', 'revisao', 'motivo', 'valor_divergente');
+  end if;
+  if r.status = 'matriculada' then
+    if public.course_pix_enrollment_proven(r.id) then
+      update public.course_pix_payments set enrollment_outcome = 'matriculada', reconcile_issue = null where id = pay.id;
+      return jsonb_build_object('resultado', 'matriculada', 'replayed', true);
+    end if;
+    update public.course_pix_payments set enrollment_outcome = 'revisao', reconcile_issue = 'matricula_nao_comprovada' where id = pay.id;
+    return jsonb_build_object('resultado', 'revisao', 'motivo', 'matricula_nao_comprovada');
+  end if;
+  if r.status = 'pagamento_confirmado' then
+    -- Pagamento reconhecido sem matricula materializada: decisao do Owner (nao e recuperavel automaticamente).
+    update public.course_pix_payments set enrollment_outcome = 'revisao', reconcile_issue = 'pagamento_confirmado_sem_matricula' where id = pay.id;
+    return jsonb_build_object('resultado', 'revisao', 'motivo', 'pagamento_confirmado_sem_matricula');
   end if;
   if r.status <> 'aguardando_pagamento' then
     update public.course_pix_payments set enrollment_outcome = 'pagamento_tardio' where id = pay.id;
@@ -981,6 +1061,9 @@ begin
   end if;
   begin
     perform public.confirm_course_enrollment_payment(r.id, pay.amount_cents);
+    if not public.course_pix_enrollment_proven(r.id) then
+      raise exception 'Matricula nao comprovada apos a confirmacao.' using errcode = 'PT410';
+    end if;
     update public.course_pix_payments set enrollment_outcome = 'matriculada', reconcile_issue = null where id = pay.id;
     return jsonb_build_object('resultado', 'matriculada');
   exception when others then
@@ -1011,6 +1094,8 @@ revoke all on function public.pay_auto_confirm_reservation(uuid) from public, an
 revoke all on function public.pay_auto_confirm_by_provider(text) from public, anon, authenticated;
 revoke all on function public.pay_auto_confirm_candidates(integer) from public, anon, authenticated;
 revoke all on function public.my_appointment_release_state(uuid) from public, anon, authenticated;
+revoke all on function public.course_pix_enrollment_proven(uuid) from public, anon, authenticated;
+revoke all on function public.course_pix_financial_issue(uuid) from public, anon, authenticated;
 revoke all on function public.course_pix_retry_enrollment(uuid) from public, anon, authenticated;
 revoke all on function public.course_pix_pending_enrollments(integer) from public, anon, authenticated;
 revoke all on function public.course_pix_apply_event(text, text, text, text, integer, text) from public, anon, authenticated;
@@ -1028,6 +1113,8 @@ begin
     -- Internas: nem service_role as chama (a Supabase concede EXECUTE a service_role por padrao em funcoes novas).
     execute 'revoke all on function public.pay_auto_confirm_note(uuid, uuid, text, text, text, boolean) from service_role';
     execute 'revoke all on function public.pay_auto_confirm_is_system(uuid) from service_role';
+    execute 'revoke all on function public.course_pix_enrollment_proven(uuid) from service_role';
+    execute 'revoke all on function public.course_pix_financial_issue(uuid) from service_role';
     -- Tabelas novas: nem a chave de servico liga a liberacao, forja o marcador do ator de sistema ou edita o andamento. Somente as
     -- funcoes definer e o Owner (SQL Editor) tocam nelas. (BYPASSRLS nao dispensa privilegio de tabela.)
     execute 'revoke all on table public.pay_auto_confirm_settings from service_role';

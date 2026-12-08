@@ -568,6 +568,8 @@ alter table public.pay_reconciliation_log add constraint pay_reconciliation_log_
 drop function if exists public.my_appointment_release_state(uuid);
 drop function if exists public.course_pix_pending_enrollments(integer);
 drop function if exists public.course_pix_retry_enrollment(uuid);
+drop function if exists public.course_pix_financial_issue(uuid);
+drop function if exists public.course_pix_enrollment_proven(uuid);
 drop function if exists public.pay_auto_confirm_candidates(integer);
 drop function if exists public.pay_auto_confirm_by_provider(text);
 drop function if exists public.pay_auto_confirm_reservation(uuid);
