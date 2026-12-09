@@ -1,4 +1,6 @@
 /* PAY-06 + PAY-10: acompanhamento financeiro, precos e piloto Pix na mesma Central. Todas as escritas usam RPCs Owner-only. */
+import { renderizarOperacaoComercial, mensagemComercial, MOTIVO_PADRAO } from "./operacao-comercial-admin.js";
+
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const e = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
 
@@ -176,13 +178,13 @@ export function renderizarCursosPix(cursos = null, { ocupado = false, aberto = "
   </section>`;
 }
 
-export function renderizarPainel({ carregando = false, erro = "", acaoErro = "", mensagem = "", ocupado = false, visao = null, lista = [], precos = [], candidatos = [], cursos = null, cursosErro = "", cursoAberto = "", cursoEventos = null, filtro = "", aberto = "", historico = null, historicoErro = "" } = {}) {
+export function renderizarPainel({ carregando = false, erro = "", acaoErro = "", mensagem = "", ocupado = false, visao = null, lista = [], precos = [], candidatos = [], cursos = null, cursosErro = "", cursoAberto = "", cursoEventos = null, filtro = "", aberto = "", historico = null, historicoErro = "", comercial = null, comercialErro = "", comercialInstalado = true } = {}) {
   const topo = `<header class="pg-cabecalho"><h3 id="pg-titulo">Pagamentos por Pix</h3>
-    <p class="op-muted">Acompanhe pagamentos e prepare preços e autorizações individuais. Nenhuma ação desta tela abre a trava geral ou gera cobrança.</p></header>`;
+    <p class="op-muted">Acompanhe pagamentos e prepare preços e autorizações. Cobranças só são abertas pelo botão da seção Operação comercial, depois de os requisitos serem verificados; nenhuma outra ação desta tela gera cobrança.</p></header>`;
   if (carregando) return `${topo}<p class="pg-carregando" role="status">Carregando pagamentos…</p>`;
   if (erro) return `${topo}<p class="pg-erro" role="alert">${e(erro)}</p><button type="button" class="op-button" data-pg-recarregar>Tentar de novo</button>`;
   return `${topo}${acaoErro ? `<p class="pg-erro" role="alert">${e(acaoErro)}</p>` : ""}${mensagem ? `<p class="pg-sucesso" role="status">${e(mensagem)}</p>` : ""}
-    ${renderizarResumo(visao)}${renderizarPrecos(precos, ocupado)}${renderizarPiloto(candidatos, ocupado)}${renderizarCursosPix(cursos, { ocupado, aberto: cursoAberto, eventos: cursoEventos, erro: cursosErro })}
+    ${renderizarOperacaoComercial(comercial, { ocupado, erro: comercialErro, instalado: comercialInstalado })}${renderizarResumo(visao)}${renderizarPrecos(precos, ocupado)}${renderizarPiloto(candidatos, ocupado)}${renderizarCursosPix(cursos, { ocupado, aberto: cursoAberto, eventos: cursoEventos, erro: cursosErro })}
     <section class="pg-config" aria-labelledby="pg-historico-titulo"><header><h4 id="pg-historico-titulo">Histórico de pagamentos</h4><p class="op-muted">Somente leitura; o estado financeiro muda apenas pelo servidor.</p></header>
     ${renderizarLista(lista, { filtro, aberto, historico, historicoErro })}</section><button type="button" class="op-button" data-pg-recarregar>Atualizar</button>`;
 }
@@ -190,7 +192,7 @@ export function renderizarPainel({ carregando = false, erro = "", acaoErro = "",
 /* Liga o painel a um elemento. So chama RPCs de leitura; recusa montar sem cliente. */
 export function createPagamentosPixAdmin({ root, client, confirmar = (texto) => globalThis.confirm?.(texto) === true } = {}) {
   if (!root || !client?.rpc) return null;
-  let estado = { carregando: false, ocupado: false, erro: "", acaoErro: "", mensagem: "", visao: null, lista: [], precos: [], candidatos: [], cursos: null, cursosErro: "", cursoAberto: "", cursoEventos: null, filtro: "", aberto: "", historico: null, historicoErro: "" };
+  let estado = { carregando: false, ocupado: false, erro: "", acaoErro: "", mensagem: "", visao: null, lista: [], precos: [], candidatos: [], cursos: null, cursosErro: "", cursoAberto: "", cursoEventos: null, filtro: "", aberto: "", historico: null, historicoErro: "", comercial: null, comercialErro: "", comercialInstalado: true };
   let geracao = 0;
   let carregou = false;
   const desenhar = () => { root.innerHTML = renderizarPainel(estado); };
@@ -199,12 +201,13 @@ export function createPagamentosPixAdmin({ root, client, confirmar = (texto) => 
     const minha = ++geracao;
     estado = { ...estado, carregando: true, erro: "" }; desenhar();
     try {
-      const [v, l, p, c, cursos] = await Promise.all([
+      const [v, l, p, c, cursos, com] = await Promise.all([
         client.rpc("admin_pay_overview"),
         client.rpc("admin_list_appointment_payments", { p_status: estado.filtro || null, p_limit: 50 }),
         client.rpc("admin_list_appointment_service_prices"),
         client.rpc("admin_list_pay_pilot_candidates"),
         client.rpc("admin_list_course_pix"),
+        Promise.resolve().then(() => client.rpc("admin_pay_commercial_status")).catch((erro) => ({ data: null, error: erro })),
       ]);
       if (v.error) throw v.error;
       if (l.error) throw l.error;
@@ -213,7 +216,9 @@ export function createPagamentosPixAdmin({ root, client, confirmar = (texto) => 
       if (minha !== geracao) return;
       estado = { ...estado, carregando: false, ocupado: false, visao: v.data, lista: Array.isArray(l.data) ? l.data : [], precos: Array.isArray(p.data) ? p.data : [], candidatos: Array.isArray(c.data) ? c.data : [],
         cursos: cursos.error ? null : cursos.data, cursosErro: cursos.error?.code === "PGRST202" ? "Pix dos cursos ainda não instalado." : cursos.error ? mensagemDeErro(cursos.error) : "",
-        cursoAberto: "", cursoEventos: null, aberto: "", historico: null, historicoErro: "" };
+        cursoAberto: "", cursoEventos: null, aberto: "", historico: null, historicoErro: "",
+        comercial: com?.error ? null : (com?.data ?? null), comercialInstalado: com?.error?.code !== "PGRST202",
+        comercialErro: com?.error && com.error.code !== "PGRST202" ? mensagemComercial(com.error) : "" };
     } catch (erro) {
       if (minha !== geracao) return;
       estado = { ...estado, carregando: false, erro: mensagemDeErro(erro) };
@@ -230,6 +235,19 @@ export function createPagamentosPixAdmin({ root, client, confirmar = (texto) => 
       await carregar();
     } catch (erro) {
       estado = { ...estado, ocupado: false, acaoErro: mensagemDeErro(erro) }; desenhar();
+    }
+  }
+
+  async function executarComercial(acao, mensagem) {
+    estado = { ...estado, ocupado: true, acaoErro: "", mensagem: "" }; desenhar();
+    try {
+      const { error } = await acao();
+      if (error) throw error;
+      estado = { ...estado, mensagem };
+      await carregar();
+    } catch (erro) {
+      estado = { ...estado, ocupado: false, acaoErro: mensagemComercial(erro) };
+      await carregar();
     }
   }
 
@@ -261,6 +279,36 @@ export function createPagamentosPixAdmin({ root, client, confirmar = (texto) => 
 
   root.addEventListener("click", (evento) => {
     if (evento.target.closest?.("[data-pg-recarregar]")) { void carregar(); return; }
+    if (evento.target.closest?.("[data-oc-ativar]")) {
+      const motivo = String(root.querySelector("[data-oc-motivo]")?.value || "").trim() || MOTIVO_PADRAO;
+      if (!confirmar("Ativar a operação comercial? A partir de agora, clientes poderão pedir e pagar Pix nos serviços habilitados, sem a sua autorização individual. A confirmação automática será ligada.")) return;
+      void executarComercial(() => client.rpc("admin_pay_commercial_enable", { p_reason: motivo }), "Operação comercial ativada.");
+      return;
+    }
+    if (evento.target.closest?.("[data-oc-pausar]")) {
+      if (!confirmar("Bloquear novas cobranças agora? Nada é cancelado ou liberado; recebimentos, confirmações e a auditoria continuam funcionando.")) return;
+      void executarComercial(() => client.rpc("admin_pay_commercial_pause", { p_reason: "Bloqueio de emergência pela Central Financeira" }), "Novas cobranças bloqueadas. Pagamentos existentes continuam sendo acompanhados.");
+      return;
+    }
+    const auto = evento.target.closest?.("[data-oc-auto]");
+    if (auto) {
+      const ligar = auto.getAttribute("data-oc-auto") === "true";
+      const motivo = String(root.querySelector("[data-oc-motivo-avancado]")?.value || "").trim();
+      if (motivo.length < 10) { estado = { ...estado, acaoErro: "Informe o motivo da mudança (10 a 300 caracteres)." }; desenhar(); return; }
+      if (!confirmar(ligar ? "Ligar a confirmação automática?" : "Desligar a confirmação automática? Pagamentos recebidos deixam de confirmar o atendimento sozinhos.")) return;
+      void executarComercial(() => client.rpc("admin_pay_set_auto_confirm", { p_enabled: ligar, p_reason: motivo }), ligar ? "Confirmação automática ligada." : "Confirmação automática desligada.");
+      return;
+    }
+    const cron = evento.target.closest?.("[data-oc-cron]");
+    if (cron) {
+      const ligar = cron.getAttribute("data-oc-cron") === "true";
+      const motivo = String(root.querySelector("[data-oc-motivo-avancado]")?.value || "").trim();
+      const candidatos = Number(cron.getAttribute("data-oc-candidatos")) || 0;
+      if (motivo.length < 10) { estado = { ...estado, acaoErro: "Informe o motivo da mudança (10 a 300 caracteres)." }; desenhar(); return; }
+      if (!confirmar(ligar ? `Ligar o reconciliador? Ele vai conferir ${candidatos} cobrança(s) vencida(s) no Asaas antes de agir; pagamentos em quarentena não são tocados.` : "Pausar o reconciliador? Reservas vencidas deixam de ser liberadas sozinhas.")) return;
+      void executarComercial(() => client.rpc("admin_pay_set_reconcile_cron", { p_active: ligar, p_reason: motivo, p_expected_candidates: ligar ? candidatos : null }), ligar ? "Reconciliador ligado." : "Reconciliador pausado.");
+      return;
+    }
     const cursoEventos = evento.target.closest?.("[data-pg-course-events]");
     if (cursoEventos) { void abrirHistoricoCurso(cursoEventos.getAttribute("data-pg-course-events")); return; }
     const cursoPolitica = evento.target.closest?.("[data-pg-course-toggle]");
