@@ -50,7 +50,7 @@ test("tela: valor e disponibilidade aparecem SEM nenhum horario aberto", () => {
   assert.match(q, /Meditação guiada[\s\S]*?R\$\s150,00/);
   assert.match(q, /data-servico-id="of-b"[^>]*data-servico-valor="indefinido"[\s\S]*?Valor ainda não definido/);
   assert.doesNotMatch(q, /gratuit/i);
-  assert.match(q, /Nenhuma cobrança é criada/);
+  assert.match(q, /cobrança por Pix só é criada depois que você confirma/);
   assert.match(html, /data-form="atendimento-sem-horario"/, "pedido sem horario continua disponivel para o que tem profissional");
   assert.match(html, /<option value="of-a"[^>]*>Meditação guiada · Online · R\$\s150,00<\/option>/);
   assert.match(html, /<option value="of-b"[^>]*>Reiki · Presencial<\/option>/, "sem valor oficial: o rotulo nao ganha valor nem 'gratis'");

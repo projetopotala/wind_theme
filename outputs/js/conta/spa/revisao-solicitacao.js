@@ -13,7 +13,7 @@ export const SEM_PROFISSIONAL_DEFINIDO = "A equipe escolhe";
 export const SEM_HORARIO_DEFINIDO = "A equipe define";
 export const VALOR_NAO_DEFINIDO = "Valor ainda não definido";
 
-export const PROXIMOS_PASSOS_COM_HORARIO = "Ao confirmar, enviamos seu pedido de horário à equipe. A consulta só entra na Agenda depois da confirmação da equipe. Solicitar não é pagar: nenhuma cobrança é criada agora.";
+export const PROXIMOS_PASSOS_COM_HORARIO = "Ao confirmar, reservamos o horário e enviamos seu pedido à equipe. Se este atendimento tiver pagamento por Pix, preparamos agora o Pix com o valor oficial do serviço (o Valor acima): você terá o prazo mostrado na tela para pagar, e sem pagamento a reserva é liberada. A consulta só entra na Agenda depois da confirmação.";
 export const PROXIMOS_PASSOS_SEM_HORARIO = "Ao confirmar, a equipe recebe seu pedido e responde com profissional e horário. Isto não é uma consulta marcada nem um pagamento: nenhuma cobrança é criada agora.";
 
 const ESCAPES = Object.freeze({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" });
