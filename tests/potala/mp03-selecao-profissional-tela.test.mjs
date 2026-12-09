@@ -104,7 +104,7 @@ test("tela: passos Atendimento -> Profissional -> Horario -> Resumo, com os cinc
   assert.match(html, /<strong>Dora<\/strong> <small>Sem horários abertos agora<\/small>/);
   assert.match(html, /name="profissionalId" value="p-dora" disabled/, "profissional sem horario nao e selecionavel");
   assert.match(html, /name="horarioId"/, "o envio continua pelo horarioId de sempre");
-  assert.match(html, /Nenhuma cobrança é criada ao solicitar/);
+  assert.match(html, /Pix com o valor oficial é preparado logo após a confirmação/);
   assert.doesNotMatch(html, /Pagar agora|Confirmar pagamento|Já paguei|data-form="pagar-pix"/);
   /* PAG-UX-03: o link e o painel solto de Pix saíram da seleção; a demonstração só aparece no contexto de um pedido. */
   assert.doesNotMatch(html, /Visualizar pagamento Pix/);
