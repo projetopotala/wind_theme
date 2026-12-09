@@ -46,6 +46,7 @@ import { aguardaAtualizacaoDoServidor } from "../pagamentos/liberacao.js";
 import { agoraOficial, ajustarRelogio, relogioConfiavel, restanteDoPrazo, textoDaContagem } from "../pagamentos/prazo-pix.js";
 import { AVISO_PRAZO_ENCERRADO, AVISO_PRAZO_INDISPONIVEL } from "../pagamentos/painel-pix.js";
 import { esconderPixVencido, painelDoPedido } from "../pagamentos/condutor-pix.js";
+import { iniciarPixAutomatico } from "../pagamentos/pix-automatico.js";
 
 /* HOM-PROD-08B: rever o estado de pagamento/matricula/confirmacao sem recarregar a pagina. Intervalo e teto fixos. */
 export const INTERVALO_DE_REVISAO_MS = 20_000;
@@ -267,15 +268,21 @@ export async function montarMeuPotala({ documento = document, janela = window } 
    * (foco e rolagem no painel). Nao cria cobranca: o Pix so nasce no clique de "Pagar com Pix". Sem painel, nada acontece.
    */
   let conduzirAoPagamento = null; /* id do pedido recem-criado (nunca o de um pagamento anterior) */
+  /* FIN-PROD-12A: o MESMO id, so para a confirmacao que acabou de acontecer. Aciona o envio ja existente do painel uma unica vez;
+   * abrir ou recarregar a pagina nunca preenche isto. */
+  let pixAutomaticoPara = null;
   function conduzirAoPainelDePagamento() {
     if (!conduzirAoPagamento) return false;
     const pedidoId = conduzirAoPagamento;
     conduzirAoPagamento = null;
+    const automatico = pixAutomaticoPara === pedidoId;
+    pixAutomaticoPara = null;
     const painel = painelDoPedido(palco, pedidoId);
     if (!painel) return false;
     painel.focus?.({ preventScroll: true });
     const topo = (painel.getBoundingClientRect?.().top ?? 0) + (globalThis.scrollY ?? 0) - 12;
     globalThis.scrollTo?.({ top: Math.max(0, topo), behavior: reduzido() ? "auto" : "smooth" });
+    if (automatico) iniciarPixAutomatico(palco, pedidoId);
     return true;
   }
 
@@ -722,6 +729,10 @@ export async function montarMeuPotala({ documento = document, janela = window } 
       const pedidoId = pagarPix.getAttribute("data-pedido") || "";
       const campos = Object.fromEntries(new FormData(pagarPix));
       const aviso = pagarPix.querySelector("[data-form-status]");
+      /* FIN-PROD-12A: envio acionado pelo app logo apos a confirmacao (mesmo caminho do clique). Marca de uso unico. */
+      const automatico = pagarPix.getAttribute("data-automatico") === "true";
+      pagarPix.removeAttribute("data-automatico");
+      if (automatico && aviso) aviso.textContent = "Preparando seu Pix\u2026";
       if (!globalThis.crypto?.randomUUID) { aviso.textContent = "Seu navegador não oferece a proteção necessária para pagar agora."; return; }
       if (pagarPix.querySelector("[name='documento']") && (!String(campos.nome || "").trim() || !String(campos.documento || "").trim())) { aviso.textContent = "Informe o nome completo e o CPF ou CNPJ."; return; }
       if (pagarPix.querySelector("[type='submit']")?.getAttribute("aria-busy") === "true") return; // envio em andamento: nao gera outra chave
@@ -813,7 +824,7 @@ export async function montarMeuPotala({ documento = document, janela = window } 
         dados = null;
         dono = null;
         return recibo?.id ?? null;
-      }, "Solicitação recebida. Ela ainda não é uma consulta confirmada.", null, (idDoPedido) => { conduzirAoPagamento = typeof idDoPedido === "string" && idDoPedido ? idDoPedido : null; });
+      }, "Solicitação recebida. Ela ainda não é uma consulta confirmada.", null, (idDoPedido) => { conduzirAoPagamento = typeof idDoPedido === "string" && idDoPedido ? idDoPedido : null; pixAutomaticoPara = conduzirAoPagamento; });
       return;
     }
     const form = evento.target.closest?.("[data-form='compromisso']");

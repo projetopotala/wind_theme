@@ -133,10 +133,14 @@ export function painelPix({ pedido, pagamento = null, resultado = undefined, per
     <button class="mp-botao" type="submit"${carregando ? " disabled aria-busy=\"true\"" : ""}>${carregando ? "Gerando Pix…" : pedeDados ? "Gerar Pix" : "Pagar com Pix"}</button>
   </form>` : "";
 
+  // FIN-PROD-12A: cobranca ja aberta no servidor, mas sem Pix salvo (fechou a pagina ou a rede falhou durante a geracao). O mesmo botao
+  // apenas RECUPERA essa cobranca: o servidor nunca cria outra para o mesmo pedido.
+  const recuperacao = formulario && ESTADOS_ABERTOS.has(estado) && !copiaDisponivel && !pedeDados
+    ? `<p class="mp-nota" data-pix-recuperacao>Seu Pix ainda est\u00e1 sendo preparado. Toque em \u201cPagar com Pix\u201d para recuper\u00e1-lo; nenhuma segunda cobran\u00e7a ser\u00e1 criada.</p>` : "";
   return `<section class="mp-pagamento" data-pagamento-pix data-pedido="${esc(pedidoId)}" tabindex="-1" data-status="${esc(estado || "nenhum")}" aria-label="Pagamento por Pix">
     <h4>Pagamento</h4>
     <ul class="mp-pagamento-resumo">${linhas}</ul>
-    ${explicacao}${pix}${erro}${formulario}
+    ${explicacao}${pix}${erro}${recuperacao}${formulario}
     <p class="mp-nota">${esc(AJUDA_EM_CASO_DE_ERRO)}</p>
   </section>`;
 }
