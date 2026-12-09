@@ -91,7 +91,7 @@ test("conta que nao e Owner (area oculta): nenhuma chamada ao banco", async () =
 test("Owner: carrega uma vez as leituras de atendimentos e cursos e desenha a lista", async () => {
   const cliente = clienteFalso(OK); const raiz = raizFalsa(); const p = createPagamentosPixAdmin({ root: raiz, client: cliente });
   await p.iniciar(); await p.iniciar();
-  assert.deepEqual(cliente.chamadas.map((c) => c[0]).sort(), ["admin_list_appointment_payments", "admin_list_appointment_service_prices", "admin_list_course_pix", "admin_list_pay_pilot_candidates", "admin_pay_overview"]);
+  assert.deepEqual(cliente.chamadas.map((c) => c[0]).sort(), ["admin_list_appointment_payments", "admin_list_appointment_service_prices", "admin_list_course_pix", "admin_list_pay_pilot_candidates", "admin_pay_commercial_status", "admin_pay_overview", "admin_pay_quarantine_list"]);
   assert.match(raiz.innerHTML, /Atendimento teste/);
   assert.deepEqual(cliente.chamadas.find((c) => c[0] === "admin_list_appointment_payments")[1], { p_status: null, p_limit: 50 });
 });
@@ -128,7 +128,7 @@ test("historico com erro nao derruba a lista", async () => {
 test("integracao: area exclusiva do Owner, sem acesso direto a tabelas e carregamento ao aplicar Financeiro", () => {
   const fonte = readFileSync(new URL("../../outputs/js/admin/pagamentos-pix-admin.js", import.meta.url), "utf8");
   const rpcs = [...fonte.matchAll(/rpc\("([a-z_]+)"/g)].map((m) => m[1]);
-  assert.deepEqual([...new Set(rpcs)].sort(), ["admin_list_appointment_payment_events", "admin_list_appointment_payments", "admin_list_appointment_service_prices", "admin_list_course_pix", "admin_list_course_pix_events", "admin_list_pay_pilot_candidates", "admin_pay_overview", "admin_set_appointment_service_price", "admin_set_course_pix_policy", "admin_set_pay_offering_policy", "admin_set_pay_pilot_authorization_for_request"]);
+  assert.deepEqual([...new Set(rpcs)].sort(), ["admin_list_appointment_payment_events", "admin_list_appointment_payments", "admin_list_appointment_service_prices", "admin_list_course_pix", "admin_list_course_pix_events", "admin_list_pay_pilot_candidates", "admin_pay_commercial_enable", "admin_pay_commercial_pause", "admin_pay_commercial_status", "admin_pay_overview", "admin_pay_quarantine_close", "admin_pay_quarantine_list", "admin_pay_quarantine_review", "admin_pay_set_auto_confirm", "admin_pay_set_reconcile_cron", "admin_pay_verify_dependency", "admin_set_appointment_service_price", "admin_set_course_pix_policy", "admin_set_pay_offering_policy", "admin_set_pay_pilot_authorization_for_request"]);
   for (const proibido of [".from(", ".insert(", ".update(", ".delete(", ".upsert(", "functions.invoke", "create-appointment-payment", "fetch("]) assert.equal(fonte.includes(proibido), false, proibido);
   const html = readFileSync(new URL("../../outputs/admin.html", import.meta.url), "utf8");
   const bloco = html.match(/<section[^>]*data-pagamentos-pix-admin[^>]*>/)?.[0] || "";
