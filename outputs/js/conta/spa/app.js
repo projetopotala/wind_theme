@@ -739,7 +739,14 @@ export async function montarMeuPotala({ documento = document, janela = window } 
       const chaveDoEnvio = chaveDeEnvio(chavesPix, pedidoId, pagarPix.closest("[data-pagamento-pix]")?.dataset.status, () => globalThis.crypto.randomUUID());
       /* Feedback imediato: o botao fica desabilitado e passa a dizer "Gerando Pix…" durante a requisicao real. */
       agir(pagarPix.querySelector("[type='submit']"), async () => {
-        const resposta = await sessao.criarPagamentoPix({ pedidoId, idempotencia: chaveDoEnvio, nome: campos.nome, documento: campos.documento });
+        let resposta;
+        try {
+          resposta = await sessao.criarPagamentoPix({ pedidoId, idempotencia: chaveDoEnvio, nome: campos.nome, documento: campos.documento });
+        } catch (erro) {
+          /* FIN-PROD-12A: "Preparando seu Pix\u2026" nao pode ficar parado depois de uma falha. A mesma chave recupera a cobranca ja aberta. */
+          if (automatico && aviso?.isConnected) aviso.textContent = "N\u00e3o foi poss\u00edvel preparar o Pix agora. Toque em \u201cPagar com Pix\u201d para tentar de novo; nenhuma segunda cobran\u00e7a ser\u00e1 criada.";
+          throw erro;
+        }
         /* O documento digitado nunca fica na tela nem em memoria: so o resultado volta. */
         resultadosPix[pedidoId] = resposta;
         /* needs_payer: o servidor ja encerrou aquela chave como "cancelado"; o proximo envio (com os dados) usa chave nova. */

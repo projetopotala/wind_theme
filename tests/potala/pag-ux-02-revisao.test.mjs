@@ -129,12 +129,21 @@ test("formulário sem horário: opções carregam data-valor oficial ou 'Valor a
   assert.doesNotMatch(form, /congelad|garantid|gratuit/i);
 });
 
-test("próximos passos: solicitar não é pagar nem horário confirmado; sem promessa de preço congelado", () => {
-  for (const t of [PROXIMOS_PASSOS_COM_HORARIO, PROXIMOS_PASSOS_SEM_HORARIO]) {
-    assert.match(t, /nenhuma cobrança é criada agora/i);
-    assert.match(t, /não é (uma consulta marcada nem um pagamento|pagar)|só entra na Agenda/i);
-    assert.doesNotMatch(t, /congelad|garantid|pago|confirmad[ao] com sucesso/i);
-  }
+test("próximos passos (sem horário): não é pagamento nem horário confirmado; sem promessa de preço congelado", () => {
+  const t = PROXIMOS_PASSOS_SEM_HORARIO;
+  assert.match(t, /nenhuma cobrança é criada agora/i);
+  assert.match(t, /não é uma consulta marcada nem um pagamento/i);
+  assert.doesNotMatch(t, /congelad|garantid|pago|confirmad[ao] com sucesso/i);
+});
+
+test("FIN-PROD-12A | revisão com horário avisa ANTES que um Pix com o valor oficial será preparado e não diz que nenhuma cobrança é criada", () => {
+  const t = PROXIMOS_PASSOS_COM_HORARIO;
+  assert.match(t, /Pix com o valor oficial/);
+  assert.match(t, /prazo mostrado na tela/);
+  assert.match(t, /reserva é liberada/);
+  assert.match(t, /só entra na Agenda depois da confirmação/);
+  assert.doesNotMatch(t, /nenhuma cobrança/i);
+  assert.doesNotMatch(t, /congelad|garantid|confirmad[ao] com sucesso/i);
 });
 
 test("entrar e voltar: esconde só o que estava visível, restaura sem perder a seleção e troca os rótulos", () => {

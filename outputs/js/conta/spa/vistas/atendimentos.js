@@ -292,7 +292,7 @@ function formularioHorario(opcoes, horarios, ofertaEscolhida = null, selecao = n
       <dl>${linha("Atendimento", "servico")}${linha("Profissional", "profissional")}${linha("Quando", "quando")}${linha("Duração", "duracao")}${linha("Modalidade", "modalidade")}${linha("Valor", "preco")}</dl>
     </div>
     <p class="mp-nota" data-revisao hidden>${e(PROXIMOS_PASSOS_COM_HORARIO)}</p>
-    <p class="mp-nota" data-oculta-na-revisao>O horário fica reservado para análise. A consulta só entra na Agenda depois da confirmação da equipe. Nenhuma cobrança é criada ao solicitar.</p>
+    <p class="mp-nota" data-oculta-na-revisao>Ao confirmar, o horário fica reservado para você. A consulta só entra na Agenda depois da confirmação. Se o atendimento tiver pagamento por Pix, o Pix com o valor oficial é preparado logo após a confirmação.</p>
     <p class="mp-form-status" data-form-status role="alert"></p>
     <div class="mp-revisao-acoes">
       <button class="mp-botao mp-botao-secundario" type="button" data-revisao-voltar hidden>Voltar</button>
@@ -437,7 +437,7 @@ function quadroDeServicos(catalogo, ofertaEscolhida = null) {
     <h3 class="mp-catalogo-titulo" id="mp-catalogo-titulo">${TITULO_CATALOGO}</h3>
     <p class="mp-nota">${SUBTITULO_CATALOGO}</p>
     ${corpo}
-    <p class="mp-nota">O valor é o oficial do Instituto. Nenhuma cobrança é criada ao solicitar um atendimento.</p>
+    <p class="mp-nota">O valor é o oficial do Instituto. A cobrança por Pix só é criada depois que você confirma a solicitação de um horário.</p>
   </section>`;
 }
 

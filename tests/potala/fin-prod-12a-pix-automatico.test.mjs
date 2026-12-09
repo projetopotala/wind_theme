@@ -228,3 +228,10 @@ test("prazo vencido | o QR some e nao ha formulario para gerar outro", () => {
 test("atendimento gratuito | sem painel de pagamento nao ha o que acionar", () => {
   assert.equal(iniciarPixAutomatico(raiz(), PEDIDO), false);
 });
+
+test("falha de rede no envio automatico: 'Preparando seu Pix' nao fica parado e a mesma chave recupera (nenhuma segunda cobranca)", () => {
+  const app = readFileSync(new URL("../../outputs/js/conta/spa/app.js", import.meta.url), "utf8");
+  assert.match(app, /catch \(erro\) \{[\s\S]{0,260}if \(automatico && aviso\?\.isConnected\) aviso\.textContent = /, "o catch do envio troca o texto de preparo quando e automatico");
+  assert.match(app, /nenhuma segunda cobran\\u00e7a ser\\u00e1 criada/, "a mensagem diz que nenhuma segunda cobranca sera criada");
+  assert.equal((app.match(/criarPagamentoPix\(/g) || []).length, 1, "continua existindo uma unica chamada de criacao");
+});
