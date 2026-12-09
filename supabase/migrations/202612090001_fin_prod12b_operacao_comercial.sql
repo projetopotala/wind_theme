@@ -57,11 +57,11 @@ $$;
 create table public.pay_config_history (
   id uuid primary key default gen_random_uuid(),
   seq bigint generated always as identity,
-  setting text not null check (setting in ('charges_enabled', 'pilot_only', 'auto_confirm', 'reconcile_cron')),
+  setting text not null check (setting in ('charges_enabled', 'pilot_only', 'auto_confirm', 'reconcile_cron', 'provider_api', 'webhook_delivery', 'reconciler_execution')),
   old_value boolean,
   new_value boolean,
   source text not null check (source in ('owner_rpc', 'sql')),
-  action text check (action is null or action in ('ativar_comercial', 'bloqueio_emergencia', 'chave_avancada')),
+  action text check (action is null or action in ('ativar_comercial', 'bloqueio_emergencia', 'chave_avancada', 'homologacao')),
   reason text check (reason is null or char_length(reason) <= 300),
   actor uuid,
   detail jsonb,
@@ -145,6 +145,15 @@ begin
 end;
 $$;
 
+-- Identidade dos candidatos, nao apenas contagem. Somente a RPC Owner divulga esta revisao.
+create function public.pay_reconcile_candidates_snapshot() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('total', jsonb_array_length(x.items), 'revisao', md5(x.items::text), 'itens', x.items)
+  from (select coalesce(jsonb_agg(jsonb_build_object('payment_id', p.payment_id, 'request_id', p.request_id,
+       'status', p.status, 'amount_cents', p.amount_cents) order by p.payment_id), '[]'::jsonb) items
+       from public.pay_list_expired_unpaid(now()) p) x
+$$;
+
 -- Liga/desliga SOMENTE o job do reconciliador de pagamentos. Interna.
 create function public.pay_reconcile_cron_set(p_active boolean) returns void
 language plpgsql volatile security definer set search_path = '' as $$
@@ -205,10 +214,19 @@ begin
     public.pay_pf_item('reconciliador_ativo', coalesce((v_cron ->> 'ativo')::boolean, false), true,
       case when coalesce((v_cron ->> 'ativo')::boolean, false) then 'Reconciliador ativo'
            else 'Reconciliador pausado: ative-o nos controles avancados depois da chamada manual autenticada' end),
-    public.pay_pf_item('segredo_reconciliador', coalesce(v_secret, true), true,
+    public.pay_pf_item('segredo_reconciliador', coalesce(v_secret, false), true,
       case when v_secret is null then 'Cofre indisponivel para conferencia aqui'
-           when v_secret then 'Segredo do reconciliador presente'
+           when v_secret then 'Segredo do reconciliador cadastrado; funcionamento requer homologacao supervisionada'
            else 'Segredo do reconciliador ausente no cofre' end),
+    public.pay_pf_item('asaas_homologado', exists (select 1 from public.pay_config_history h
+      where h.setting = 'provider_api' and h.action = 'homologacao' and h.created_at > now() - interval '30 days'), true,
+      'Autenticacao real com o provedor deve ter evidencia registrada pelo Owner'),
+    public.pay_pf_item('webhook_homologado', exists (select 1 from public.pay_config_history h
+      where h.setting = 'webhook_delivery' and h.action = 'homologacao' and h.created_at > now() - interval '30 days'), true,
+      'Entrega real de evento do webhook deve ter evidencia registrada pelo Owner'),
+    public.pay_pf_item('reconciliador_homologado', exists (select 1 from public.pay_config_history h
+      where h.setting = 'reconciler_execution' and h.action = 'homologacao' and h.created_at > now() - interval '30 days'), true,
+      'Execucao supervisionada do reconciliador deve ter evidencia registrada pelo Owner'),
     public.pay_pf_item('sem_revisao_critica_aberta', v_criticas = 0, true,
       case when v_criticas = 0 then 'Nenhuma revisao financeira critica aberta'
            else v_criticas || ' revisao(oes) financeira(s) critica(s) aberta(s)' end),
@@ -247,16 +265,20 @@ begin
     'estado', v_estado,
     'chaves', jsonb_build_object('cobrancas_ligadas', v_charges, 'modo_piloto', v_pilot,
       'confirmacao_automatica', v_auto, 'reconciliador', v_cron),
-    'ofertas_com_pix', coalesce((select jsonb_agg(jsonb_build_object('offering_id', po.offering_id, 'amount_cents', sp.amount_cents)
+    'ofertas_com_pix', coalesce((select jsonb_agg(jsonb_build_object('offering_id', po.offering_id,
+                 'title', coalesce(nullif(btrim(o.document ->> 'title'), ''), nullif(btrim(d.document ->> 'title'), ''), po.offering_id),
+                 'amount_cents', sp.amount_cents)
                                                     order by po.offering_id)
         from public.pay_offering_policies po
         join public.op_records o on o.collection = 'activity_offerings' and o.id = po.offering_id
              and coalesce((o.document ->> 'active')::boolean, true)
+        left join public.op_records d on d.collection = 'activity_definitions' and d.id = o.document ->> 'definition_id'
         join public.appointment_service_prices sp on sp.offering_id = po.offering_id and sp.active
        where po.enabled and po.require_prepayment), '[]'::jsonb),
     'preflight', public.pay_commercial_preflight(),
     'saude_reconciliacao', public.pay_reconcile_health(),
-    'candidatos_reconciliador', (select count(*) from public.pay_list_expired_unpaid(now())),
+    'candidatos_reconciliador', (public.pay_reconcile_candidates_snapshot() ->> 'total')::integer,
+    'revisao_reconciliador', public.pay_reconcile_candidates_snapshot(),
     'quarentenas_ativas', (select count(*) from public.appointment_payment_quarantines q where q.status = 'ativa'),
     'cobrancas_abertas', (select count(*) from public.appointment_payments p where p.status in ('criando', 'aguardando_pagamento')),
     'ultimo_evento_em', (select max(received_at) from public.appointment_payment_events),
@@ -279,6 +301,23 @@ begin
             'para', h.new_value, 'origem', h.source, 'acao', h.action, 'motivo', h.reason, 'autor', h.actor, 'detalhe', h.detail)
             order by h.seq desc)
     from (select * from public.pay_config_history order by seq desc limit greatest(1, least(coalesce(p_limit, 50), 200))) h), '[]'::jsonb);
+end;
+$$;
+
+-- Marca a origem/acao/motivo da transacao para o gatilho de auditoria.
+create function public.admin_pay_verify_dependency(p_key text, p_evidence text) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  if not public.course_payment_is_owner() then
+    raise exception 'Somente o Owner registra a homologacao financeira.' using errcode = '42501';
+  end if;
+  if p_key not in ('provider_api', 'webhook_delivery', 'reconciler_execution')
+     or char_length(btrim(coalesce(p_evidence, ''))) not between 10 and 300 then
+    raise exception 'Informe a dependencia e uma referencia de evidencia (10 a 300 caracteres).' using errcode = '22023';
+  end if;
+  insert into public.pay_config_history(setting, new_value, source, action, reason, actor)
+  values (p_key, true, 'owner_rpc', 'homologacao', btrim(p_evidence), (select auth.uid()));
+  return public.admin_pay_commercial_status();
 end;
 $$;
 
@@ -347,7 +386,8 @@ begin
   if not found then raise exception 'Configuracao financeira ausente.' using errcode = 'PT409'; end if;
   perform public.pay_cfg_mark('bloqueio_emergencia', v_reason);
   update public.pay_runtime_settings set charges_enabled = false where singleton and charges_enabled;
-  return public.admin_pay_commercial_status();
+  -- O bloqueio nao depende de consultas auxiliares (cron, Vault, saude ou eventos).
+  return jsonb_build_object('estado', 'fechado', 'chaves', jsonb_build_object('cobrancas_ligadas', false));
 end;
 $$;
 
@@ -378,7 +418,7 @@ $$;
 
 create function public.admin_pay_set_auto_confirm(p_enabled boolean, p_reason text) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
-declare v_reason text;
+declare v_reason text; v_charges boolean; v_pilot boolean;
 begin
   if not public.course_payment_is_owner() then
     raise exception 'Somente o Owner altera a confirmacao automatica.' using errcode = '42501';
@@ -386,6 +426,11 @@ begin
   if p_enabled is null then raise exception 'Valor invalido.' using errcode = '22023'; end if;
   v_reason := public.pay_cfg_reason(p_reason, true, null);
   perform pg_catalog.pg_advisory_xact_lock(8713001);
+  select charges_enabled, pilot_only into v_charges, v_pilot from public.pay_runtime_settings where singleton for update;
+  if not found then raise exception 'Configuracao financeira ausente.' using errcode = 'PT409'; end if;
+  if not p_enabled and v_charges and not v_pilot then
+    raise exception 'Bloqueie novas cobrancas antes de desligar a confirmacao automatica.' using errcode = 'PT409';
+  end if;
   perform 1 from public.pay_auto_confirm_settings where singleton for update;
   if not found then raise exception 'Configuracao da confirmacao automatica ausente.' using errcode = 'PT409'; end if;
   perform public.pay_cfg_mark('chave_avancada', v_reason);
@@ -396,9 +441,10 @@ $$;
 
 -- Ligar o reconciliador exige que o Owner declare quantos candidatos ele viu (p_expected_candidates): se o cenario mudou,
 -- recusa. O reconciliador SEMPRE confirma o estado no Asaas antes de agir; o numero e so para a decisao ser consciente.
-create function public.admin_pay_set_reconcile_cron(p_active boolean, p_reason text, p_expected_candidates integer default null)
+create function public.admin_pay_set_reconcile_cron(p_active boolean, p_reason text, p_expected_candidates integer default null,
+  p_expected_revision text default null)
 returns jsonb language plpgsql volatile security definer set search_path = '' as $$
-declare v_reason text; v_before jsonb; v_now integer;
+declare v_reason text; v_before jsonb; v_snapshot jsonb; v_now integer; v_charges boolean; v_pilot boolean;
 begin
   if not public.course_payment_is_owner() then
     raise exception 'Somente o Owner altera o reconciliador financeiro.' using errcode = '42501';
@@ -406,21 +452,28 @@ begin
   if p_active is null then raise exception 'Valor invalido.' using errcode = '22023'; end if;
   v_reason := public.pay_cfg_reason(p_reason, true, null);
   perform pg_catalog.pg_advisory_xact_lock(8713001);
+  select charges_enabled, pilot_only into v_charges, v_pilot from public.pay_runtime_settings where singleton for update;
+  if not found then raise exception 'Configuracao financeira ausente.' using errcode = 'PT409'; end if;
+  if not p_active and v_charges and not v_pilot then
+    raise exception 'Bloqueie novas cobrancas antes de pausar o reconciliador.' using errcode = 'PT409';
+  end if;
   v_before := public.pay_reconcile_cron_state();
   if not coalesce((v_before ->> 'existe')::boolean, false) then
     raise exception 'Job do reconciliador financeiro nao esta agendado.' using errcode = 'P0002';
   end if;
-  select count(*)::integer into v_now from public.pay_list_expired_unpaid(now());
+  v_snapshot := public.pay_reconcile_candidates_snapshot();
+  v_now := (v_snapshot ->> 'total')::integer;
   if p_active then
-    if p_expected_candidates is null or p_expected_candidates is distinct from v_now then
-      raise exception 'O cenario mudou: % candidato(s) agora. Confira e confirme de novo.', v_now using errcode = 'PT409';
+    if p_expected_candidates is null or p_expected_candidates is distinct from v_now
+       or p_expected_revision is distinct from (v_snapshot ->> 'revisao') then
+      raise exception 'O cenario mudou: revisao dos candidatos diferente. Confira e confirme de novo.' using errcode = 'PT409';
     end if;
   end if;
   if (v_before ->> 'ativo')::boolean is distinct from p_active then
     perform public.pay_reconcile_cron_set(p_active);
     insert into public.pay_config_history(setting, old_value, new_value, source, action, reason, actor, detail)
     values ('reconcile_cron', (v_before ->> 'ativo')::boolean, p_active, 'owner_rpc', 'chave_avancada', v_reason,
-            (select auth.uid()), jsonb_build_object('candidatos', v_now));
+            (select auth.uid()), v_snapshot);
   end if;
   return public.admin_pay_commercial_status();
 end;
@@ -438,18 +491,21 @@ revoke all on function public.pay_cfg_mark(text, text) from public, anon, authen
 revoke all on function public.pay_cfg_reason(text, boolean, text) from public, anon, authenticated;
 revoke all on function public.admin_pay_commercial_status() from public, anon;
 revoke all on function public.admin_pay_config_history(integer) from public, anon;
+revoke all on function public.admin_pay_verify_dependency(text, text) from public, anon;
 revoke all on function public.admin_pay_commercial_enable(text) from public, anon;
 revoke all on function public.admin_pay_commercial_pause(text) from public, anon;
 revoke all on function public.admin_pay_set_charges_enabled(boolean, text) from public, anon;
 revoke all on function public.admin_pay_set_auto_confirm(boolean, text) from public, anon;
-revoke all on function public.admin_pay_set_reconcile_cron(boolean, text, integer) from public, anon;
+revoke all on function public.admin_pay_set_reconcile_cron(boolean, text, integer, text) from public, anon;
+revoke all on function public.pay_reconcile_candidates_snapshot() from public, anon, authenticated;
 grant execute on function public.admin_pay_commercial_status() to authenticated;
 grant execute on function public.admin_pay_config_history(integer) to authenticated;
+grant execute on function public.admin_pay_verify_dependency(text, text) to authenticated;
 grant execute on function public.admin_pay_commercial_enable(text) to authenticated;
 grant execute on function public.admin_pay_commercial_pause(text) to authenticated;
 grant execute on function public.admin_pay_set_charges_enabled(boolean, text) to authenticated;
 grant execute on function public.admin_pay_set_auto_confirm(boolean, text) to authenticated;
-grant execute on function public.admin_pay_set_reconcile_cron(boolean, text, integer) to authenticated;
+grant execute on function public.admin_pay_set_reconcile_cron(boolean, text, integer, text) to authenticated;
 do $$ begin
   if exists (select 1 from pg_roles where rolname = 'service_role') then
     execute 'grant execute on function public.pay_reconcile_cron_state() to service_role';
@@ -460,7 +516,7 @@ do $$ begin
     execute 'grant execute on function public.admin_pay_commercial_pause(text) to service_role';
     execute 'grant execute on function public.admin_pay_set_charges_enabled(boolean, text) to service_role';
     execute 'grant execute on function public.admin_pay_set_auto_confirm(boolean, text) to service_role';
-    execute 'grant execute on function public.admin_pay_set_reconcile_cron(boolean, text, integer) to service_role';
+    execute 'grant execute on function public.admin_pay_set_reconcile_cron(boolean, text, integer, text) to service_role';
   end if;
 end $$;
 

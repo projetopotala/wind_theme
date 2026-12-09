@@ -133,6 +133,18 @@ export function renderizarPiloto(candidatos = [], ocupado = false) {
     <p class="pg-aviso">Autorizar um pedido não gera cobrança e não substitui a trava financeira geral. Pagamentos permanecem bloqueados.</p></header>${corpo}</section>`;
 }
 
+export function renderizarQuarentenas(quarentenas = [], erro = "", ocupado = false) {
+  const lista = Array.isArray(quarentenas) ? quarentenas : [];
+  return `<section class="pg-config" aria-labelledby="pg-quarentenas-titulo"><h4 id="pg-quarentenas-titulo">Exceções e quarentenas</h4>
+    <p class="op-muted">Pagamentos protegidos permanecem fora do cancelamento automático. Revise o estado no provedor antes de encerrar uma proteção.</p>
+    ${erro ? `<p class="pg-erro" role="alert">${e(erro)}</p>` : !lista.length ? '<p class="pg-vazio">Nenhuma quarentena registrada.</p>' : `<ul class="pg-config-lista">${lista.map((q) => `<li class="pg-config-item" data-pg-quarantine="${e(q.quarantine_id)}"><h5>Pedido ${e(curto(q.request_id))} · ${e(reais(q.amount_cents))}</h5>
+      <p>${e(q.status === "ativa" ? "Proteção ativa" : "Encerrada")} · pagamento ${e(SITUACOES_DE_PAGAMENTO[q.payment_status] || q.payment_status)} · ${e(quando(q.opened_at))}</p>
+      <p class="pg-detalhe">Motivo: ${e(q.reason)}</p>
+      ${q.status === "ativa" ? `<label>Nota de revisão<input data-pg-quarantine-note maxlength="500" ${ocupado ? "disabled" : ""}></label>
+        <button type="button" class="op-button" data-pg-quarantine-review ${ocupado ? "disabled" : ""}>Registrar revisão</button>
+        <button type="button" class="op-button" data-pg-quarantine-keep ${ocupado ? "disabled" : ""}>Encerrar mantendo a proteção</button>` : `<p>Decisão: ${e(q.closing_decision || "—")}</p>`}</li>`).join("")}</ul>`}</section>`;
+}
+
 /*
  * Motivo pelo qual a turma nao pode habilitar Pix. Prefere o 'blocker' do servidor; sem ele (banco anterior a
  * 202612070001) recai nas verificacoes que a lista antiga permitia, para nao oferecer acao impossivel.
@@ -178,13 +190,13 @@ export function renderizarCursosPix(cursos = null, { ocupado = false, aberto = "
   </section>`;
 }
 
-export function renderizarPainel({ carregando = false, erro = "", acaoErro = "", mensagem = "", ocupado = false, visao = null, lista = [], precos = [], candidatos = [], cursos = null, cursosErro = "", cursoAberto = "", cursoEventos = null, filtro = "", aberto = "", historico = null, historicoErro = "", comercial = null, comercialErro = "", comercialInstalado = true } = {}) {
+export function renderizarPainel({ carregando = false, erro = "", acaoErro = "", mensagem = "", ocupado = false, visao = null, lista = [], precos = [], candidatos = [], quarentenas = [], quarentenasErro = "", cursos = null, cursosErro = "", cursoAberto = "", cursoEventos = null, filtro = "", aberto = "", historico = null, historicoErro = "", comercial = null, comercialErro = "", comercialInstalado = true } = {}) {
   const topo = `<header class="pg-cabecalho"><h3 id="pg-titulo">Pagamentos por Pix</h3>
     <p class="op-muted">Acompanhe pagamentos e prepare preços e autorizações. Cobranças só são abertas pelo botão da seção Operação comercial, depois de os requisitos serem verificados; nenhuma outra ação desta tela gera cobrança.</p></header>`;
   if (carregando) return `${topo}<p class="pg-carregando" role="status">Carregando pagamentos…</p>`;
   if (erro) return `${topo}<p class="pg-erro" role="alert">${e(erro)}</p><button type="button" class="op-button" data-pg-recarregar>Tentar de novo</button>`;
   return `${topo}${acaoErro ? `<p class="pg-erro" role="alert">${e(acaoErro)}</p>` : ""}${mensagem ? `<p class="pg-sucesso" role="status">${e(mensagem)}</p>` : ""}
-    ${renderizarOperacaoComercial(comercial, { ocupado, erro: comercialErro, instalado: comercialInstalado })}${renderizarResumo(visao)}${renderizarPrecos(precos, ocupado)}${renderizarPiloto(candidatos, ocupado)}${renderizarCursosPix(cursos, { ocupado, aberto: cursoAberto, eventos: cursoEventos, erro: cursosErro })}
+    ${renderizarOperacaoComercial(comercial, { ocupado, erro: comercialErro, instalado: comercialInstalado })}${renderizarResumo(visao)}${renderizarPrecos(precos, ocupado)}${renderizarPiloto(candidatos, ocupado)}${renderizarQuarentenas(quarentenas, quarentenasErro, ocupado)}${renderizarCursosPix(cursos, { ocupado, aberto: cursoAberto, eventos: cursoEventos, erro: cursosErro })}
     <section class="pg-config" aria-labelledby="pg-historico-titulo"><header><h4 id="pg-historico-titulo">Histórico de pagamentos</h4><p class="op-muted">Somente leitura; o estado financeiro muda apenas pelo servidor.</p></header>
     ${renderizarLista(lista, { filtro, aberto, historico, historicoErro })}</section><button type="button" class="op-button" data-pg-recarregar>Atualizar</button>`;
 }
@@ -192,7 +204,7 @@ export function renderizarPainel({ carregando = false, erro = "", acaoErro = "",
 /* Liga o painel a um elemento. So chama RPCs de leitura; recusa montar sem cliente. */
 export function createPagamentosPixAdmin({ root, client, confirmar = (texto) => globalThis.confirm?.(texto) === true } = {}) {
   if (!root || !client?.rpc) return null;
-  let estado = { carregando: false, ocupado: false, erro: "", acaoErro: "", mensagem: "", visao: null, lista: [], precos: [], candidatos: [], cursos: null, cursosErro: "", cursoAberto: "", cursoEventos: null, filtro: "", aberto: "", historico: null, historicoErro: "", comercial: null, comercialErro: "", comercialInstalado: true };
+  let estado = { carregando: false, ocupado: false, erro: "", acaoErro: "", mensagem: "", visao: null, lista: [], precos: [], candidatos: [], quarentenas: [], quarentenasErro: "", cursos: null, cursosErro: "", cursoAberto: "", cursoEventos: null, filtro: "", aberto: "", historico: null, historicoErro: "", comercial: null, comercialErro: "", comercialInstalado: true };
   let geracao = 0;
   let carregou = false;
   const desenhar = () => { root.innerHTML = renderizarPainel(estado); };
@@ -201,13 +213,14 @@ export function createPagamentosPixAdmin({ root, client, confirmar = (texto) => 
     const minha = ++geracao;
     estado = { ...estado, carregando: true, erro: "" }; desenhar();
     try {
-      const [v, l, p, c, cursos, com] = await Promise.all([
+      const [v, l, p, c, cursos, com, q] = await Promise.all([
         client.rpc("admin_pay_overview"),
         client.rpc("admin_list_appointment_payments", { p_status: estado.filtro || null, p_limit: 50 }),
         client.rpc("admin_list_appointment_service_prices"),
         client.rpc("admin_list_pay_pilot_candidates"),
         client.rpc("admin_list_course_pix"),
         Promise.resolve().then(() => client.rpc("admin_pay_commercial_status")).catch((erro) => ({ data: null, error: erro })),
+        Promise.resolve().then(() => client.rpc("admin_pay_quarantine_list")).catch((erro) => ({ data: null, error: erro })),
       ]);
       if (v.error) throw v.error;
       if (l.error) throw l.error;
@@ -215,6 +228,7 @@ export function createPagamentosPixAdmin({ root, client, confirmar = (texto) => 
       if (c.error) throw c.error;
       if (minha !== geracao) return;
       estado = { ...estado, carregando: false, ocupado: false, visao: v.data, lista: Array.isArray(l.data) ? l.data : [], precos: Array.isArray(p.data) ? p.data : [], candidatos: Array.isArray(c.data) ? c.data : [],
+        quarentenas: Array.isArray(q?.data) ? q.data : [], quarentenasErro: q?.error ? mensagemDeErro(q.error) : "",
         cursos: cursos.error ? null : cursos.data, cursosErro: cursos.error?.code === "PGRST202" ? "Pix dos cursos ainda não instalado." : cursos.error ? mensagemDeErro(cursos.error) : "",
         cursoAberto: "", cursoEventos: null, aberto: "", historico: null, historicoErro: "",
         comercial: com?.error ? null : (com?.data ?? null), comercialInstalado: com?.error?.code !== "PGRST202",
@@ -304,9 +318,32 @@ export function createPagamentosPixAdmin({ root, client, confirmar = (texto) => 
       const ligar = cron.getAttribute("data-oc-cron") === "true";
       const motivo = String(root.querySelector("[data-oc-motivo-avancado]")?.value || "").trim();
       const candidatos = Number(cron.getAttribute("data-oc-candidatos")) || 0;
+      const revisao = cron.getAttribute("data-oc-revisao") || "";
       if (motivo.length < 10) { estado = { ...estado, acaoErro: "Informe o motivo da mudança (10 a 300 caracteres)." }; desenhar(); return; }
       if (!confirmar(ligar ? `Ligar o reconciliador? Ele vai conferir ${candidatos} cobrança(s) vencida(s) no Asaas antes de agir; pagamentos em quarentena não são tocados.` : "Pausar o reconciliador? Reservas vencidas deixam de ser liberadas sozinhas.")) return;
-      void executarComercial(() => client.rpc("admin_pay_set_reconcile_cron", { p_active: ligar, p_reason: motivo, p_expected_candidates: ligar ? candidatos : null }), ligar ? "Reconciliador ligado." : "Reconciliador pausado.");
+      void executarComercial(() => client.rpc("admin_pay_set_reconcile_cron", { p_active: ligar, p_reason: motivo, p_expected_candidates: ligar ? candidatos : null, p_expected_revision: ligar ? revisao : null }), ligar ? "Reconciliador ligado." : "Reconciliador pausado.");
+      return;
+    }
+    const verificar = evento.target.closest?.("[data-oc-verificar]");
+    if (verificar) {
+      const evidencia = String(root.querySelector("[data-oc-evidencia]")?.value || "").trim();
+      if (evidencia.length < 10) { estado = { ...estado, acaoErro: "Informe uma referência de evidência com pelo menos 10 caracteres." }; desenhar(); return; }
+      if (!confirmar("Registrar a homologação desta dependência? Confirme apenas após verificar a execução real; não informe segredos ou dados pessoais.")) return;
+      void executarComercial(() => client.rpc("admin_pay_verify_dependency", { p_key: verificar.getAttribute("data-oc-verificar"), p_evidence: evidencia }), "Homologação registrada no histórico.");
+      return;
+    }
+    const quarentena = evento.target.closest?.("[data-pg-quarantine-review], [data-pg-quarantine-keep]");
+    if (quarentena) {
+      const item = quarentena.closest?.("[data-pg-quarantine]");
+      const id = item?.getAttribute("data-pg-quarantine");
+      const nota = String(item?.querySelector("[data-pg-quarantine-note]")?.value || "").trim();
+      if (!id || nota.length < 10) { estado = { ...estado, acaoErro: "Informe uma nota de revisão com pelo menos 10 caracteres." }; desenhar(); return; }
+      const encerrar = quarentena.hasAttribute?.("data-pg-quarantine-keep");
+      if (!confirmar(encerrar ? "Encerrar a quarentena mantendo o pagamento protegido? A proteção contra cancelamento automático continuará." : "Registrar revisão desta quarentena?")) return;
+      void executar(() => encerrar
+        ? client.rpc("admin_pay_quarantine_close", { p_quarantine_id: id, p_decision: "manter_pagamento", p_note: nota })
+        : client.rpc("admin_pay_quarantine_review", { p_quarantine_id: id, p_note: nota }),
+      encerrar ? "Quarentena encerrada com proteção mantida." : "Revisão registrada.");
       return;
     }
     const cursoEventos = evento.target.closest?.("[data-pg-course-events]");

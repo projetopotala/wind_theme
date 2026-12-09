@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createPagamentosPixAdmin, renderizarPainel } from "../../outputs/js/admin/pagamentos-pix-admin.js";
+import { createPagamentosPixAdmin, renderizarPainel, renderizarQuarentenas } from "../../outputs/js/admin/pagamentos-pix-admin.js";
 import { renderizarOperacaoComercial, mensagemComercial, ESTADOS_COMERCIAIS, ROTULOS_DE_REQUISITO } from "../../outputs/js/admin/operacao-comercial-admin.js";
 
 /* FIN-PROD-12B | Secao "Operacao comercial" da Central Financeira: estados, requisitos, acoes e erros. Sem rede, sem banco. */
@@ -11,9 +11,11 @@ const PRONTO = [item("ofertas_com_pix", true), item("politicas_coerentes", true)
 const base = (extra = {}) => ({
   estado: "fechado",
   chaves: { cobrancas_ligadas: false, modo_piloto: false, confirmacao_automatica: false, reconciliador: { disponivel: true, existe: true, ativo: true } },
-  ofertas_com_pix: [{ offering_id: "off-1", amount_cents: 15000 }],
+  ofertas_com_pix: [{ offering_id: "off-1", title: "Meditação", amount_cents: 15000 }],
   preflight: { ready: true, bloqueios: [], itens: PRONTO },
-  saude_reconciliacao: { revisoes_abertas: 0 }, candidatos_reconciliador: 3, quarentenas_ativas: 1, cobrancas_abertas: 2, ultimo_evento_em: null,
+  saude_reconciliacao: { revisoes_abertas: 0 }, candidatos_reconciliador: 3,
+  revisao_reconciliador: { total: 3, revisao: "abc123", itens: [] },
+  quarentenas_ativas: 1, cobrancas_abertas: 2, ultimo_evento_em: null,
   dependencias_externas: { verificadas_no_banco: false, itens: ["Funcao do webhook publicada e com segredo do Asaas"] },
   historico: [], ...extra });
 
@@ -22,10 +24,19 @@ test("estado fechado e pronto: um botao de ativar habilitado, motivo padrao, req
   assert.match(h, /data-oc-badge="fechado"/); assert.match(h, /Fechado/);
   assert.match(h, /data-oc-ativar(?![^>]*disabled)[^>]*>Ativar operação comercial/);
   assert.match(h, /data-oc-motivo[^>]*value="Abertura comercial do Instituto"/);
-  assert.match(h, /off-1/); assert.match(h, /R\$\s?150,00/);
+  assert.match(h, /Meditação/); assert.doesNotMatch(h, /<span>off-1<\/span>/); assert.match(h, /R\$\s?150,00/);
   assert.equal((h.match(/data-oc-req="/g) || []).length, PRONTO.length);
   assert.equal(h.includes("data-oc-pausar"), false, "fechado: nao ha botao de bloqueio");
   assert.match(h, /Fora do banco/);
+});
+
+test("quarentenas ficam visiveis e a Central oferece revisao sem liberar cancelamento automatico", () => {
+  const h = renderizarQuarentenas([{ quarantine_id: "q-1", request_id: "r-1", amount_cents: 500,
+    status: "ativa", payment_status: "aguardando_pagamento", reason: "Revisao financeira", opened_at: "2026-12-09T10:00:00Z" }]);
+  assert.match(h, /Proteção ativa/);
+  assert.match(h, /Registrar revisão/);
+  assert.match(h, /Encerrar mantendo a proteção/);
+  assert.doesNotMatch(h, /retomar_conciliacao_normal/);
 });
 
 test("requisito pendente: botao desabilitado e a lista mostra qual item falta", () => {
@@ -145,14 +156,22 @@ test("avancados: motivo obrigatorio; reconciliador envia o numero de candidatos 
   assert.deepEqual(gravacoes(curto.cliente), []); assert.match(curto.raiz.innerHTML, /Informe o motivo/);
   const campos = { "[data-oc-motivo-avancado]": { value: "Reconciliador depois da chamada manual" } };
   const ligar = await montar({ admin_pay_set_reconcile_cron: { data: base(), error: null } }, () => true, campos);
-  await ligar.raiz.disparar("click", botao("data-oc-cron", "true", { "data-oc-candidatos": "3" })); await tick(); await tick();
-  assert.deepEqual(gravacoes(ligar.cliente), [["admin_pay_set_reconcile_cron", { p_active: true, p_reason: "Reconciliador depois da chamada manual", p_expected_candidates: 3 }]]);
+  await ligar.raiz.disparar("click", botao("data-oc-cron", "true", { "data-oc-candidatos": "3", "data-oc-revisao": "abc123" })); await tick(); await tick();
+  assert.deepEqual(gravacoes(ligar.cliente), [["admin_pay_set_reconcile_cron", { p_active: true, p_reason: "Reconciliador depois da chamada manual", p_expected_candidates: 3, p_expected_revision: "abc123" }]]);
   const desligar = await montar({ admin_pay_set_reconcile_cron: { data: base(), error: null } }, () => true, campos);
   await desligar.raiz.disparar("click", botao("data-oc-cron", "false", { "data-oc-candidatos": "3" })); await tick(); await tick();
-  assert.deepEqual(gravacoes(desligar.cliente), [["admin_pay_set_reconcile_cron", { p_active: false, p_reason: "Reconciliador depois da chamada manual", p_expected_candidates: null }]]);
+  assert.deepEqual(gravacoes(desligar.cliente), [["admin_pay_set_reconcile_cron", { p_active: false, p_reason: "Reconciliador depois da chamada manual", p_expected_candidates: null, p_expected_revision: null }]]);
   const auto = await montar({ admin_pay_set_auto_confirm: { data: base(), error: null } }, () => true, campos);
   await auto.raiz.disparar("click", botao("data-oc-auto", "false")); await tick(); await tick();
   assert.deepEqual(gravacoes(auto.cliente), [["admin_pay_set_auto_confirm", { p_enabled: false, p_reason: "Reconciliador depois da chamada manual" }]]);
+});
+
+test("homologacao externa exige referencia e usa apenas a RPC Owner", async () => {
+  const campos = { "[data-oc-evidencia]": { value: "Execucao supervisionada com registro 123" } };
+  const { cliente, raiz } = await montar({ admin_pay_verify_dependency: { data: base(), error: null } }, () => true, campos);
+  await raiz.disparar("click", botao("data-oc-verificar", "reconciler_execution")); await tick(); await tick();
+  assert.ok(cliente.chamadas.some(([nome, args]) => nome === "admin_pay_verify_dependency"
+    && args.p_key === "reconciler_execution" && args.p_evidence === campos["[data-oc-evidencia]"].value));
 });
 
 test("fonte | so RPCs do Owner, nenhuma escrita direta, nenhum segredo e a descricao do painel nao promete 'nenhuma cobranca'", () => {

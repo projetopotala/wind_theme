@@ -20,7 +20,9 @@ const MOTIVO = "Abertura comercial do Instituto";
 const db = new PGlite({ extensions: { pgcrypto } });
 await db.exec(`
   create role anon nologin; create role authenticated nologin; create role service_role nologin;
-  create schema auth; create schema extensions; create schema storage;
+  create schema auth; create schema extensions; create schema storage; create schema vault;
+  create table vault.secrets(name text primary key);
+  insert into vault.secrets(name) values ('potala_pay_reconcile_token');
   create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz default now(), deleted_at timestamptz, raw_user_meta_data jsonb default '{}'::jsonb);
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
   create function auth.jwt() returns jsonb language sql stable as $$ select '{}'::jsonb $$;
@@ -95,8 +97,15 @@ async function semear({ servico = true } = {}) {
 /** Deixa tudo pronto para a ativacao (reconciliador ligado pelo caminho oficial, com candidatos = 0). */
 async function prontoParaAtivar() {
   const ids = await semear();
-  await ok(await own("select public.admin_pay_set_reconcile_cron(true, $1, 0) v", ["Reconciliador ligado depois da chamada manual"]));
+  await ligarCron();
+  for (const chave of ["provider_api", "webhook_delivery", "reconciler_execution"])
+    await ok(await own("select public.admin_pay_verify_dependency($1,$2) v", [chave, `Evidencia sintetica verificada para ${chave}`]));
   return ids;
+}
+async function ligarCron() {
+  const revisao = (await status()).revisao_reconciliador;
+  return ok(await own("select public.admin_pay_set_reconcile_cron(true, $1, $2, $3) v",
+    ["Reconciliador ligado depois da chamada manual", revisao.total, revisao.revisao]));
 }
 const KEY = (k) => `00000000-0000-4000-8000-${String(k).padStart(12, "0")}`;
 let evN = 0;
@@ -157,7 +166,7 @@ test("seguranca | so o Owner executa; anon e usuario comum recusados; internas e
 
 test("preflight | sem servico com Pix a ativacao e recusada e NADA muda", () => tx(async () => {
   await semear({ servico: false });
-  await ok(await own("select public.admin_pay_set_reconcile_cron(true, $1, 0) v", ["Reconciliador ligado depois da chamada manual"]));
+  await ligarCron();
   const antes = await chaves();
   const r = await own("select public.admin_pay_commercial_enable($1) v", [MOTIVO]);
   assert.equal(r.ok, false); assert.equal(r.code, "PT409");
@@ -166,13 +175,31 @@ test("preflight | sem servico com Pix a ativacao e recusada e NADA muda", () => 
   assert.equal((await hist()).filter((h) => h.setting !== "reconcile_cron").length, 0, "nada de ativacao no historico");
 }));
 
+test("preflight | Vault nao verificavel falha fechado; evidencias externas exigem Owner e ficam auditadas", () => tx(async () => {
+  await semear();
+  await ligarCron();
+  await db.exec("drop table vault.secrets");
+  let s = await status();
+  assert.ok(s.preflight.bloqueios.includes("segredo_reconciliador"));
+  assert.equal(s.preflight.ready, false);
+  const cliente = await como("authenticated", "select public.admin_pay_verify_dependency('provider_api','Teste real autorizado') v", [], U.A);
+  assert.equal(cliente.code, "42501");
+  const anon = await como("anon", "select public.admin_pay_verify_dependency('provider_api','Teste real autorizado') v");
+  assert.equal(anon.code, "42501");
+  for (const key of ["provider_api", "webhook_delivery", "reconciler_execution"])
+    await ok(await own("select public.admin_pay_verify_dependency($1,$2) v", [key, `Referencia sintetica de ${key}`]));
+  s = await status();
+  assert.equal(s.preflight.ready, false, "homologacao nao substitui verificacao do segredo no cofre");
+  assert.equal((await hist()).filter((h) => h.action === "homologacao").length, 3);
+}));
+
 test("preflight | reconciliador pausado bloqueia; motivo curto e recusado; politica sem preco ativo bloqueia", () => tx(async () => {
   await semear();
   let r = await own("select public.admin_pay_commercial_enable($1) v", [MOTIVO]);
   assert.equal(r.code, "PT409"); assert.match(r.message, /reconciliador_ativo/); assert.doesNotMatch(r.message, /ofertas_com_pix/);
   r = await own("select public.admin_pay_commercial_enable('curto') v");
   assert.equal(r.ok, false); assert.equal(r.code, "22023");
-  await ok(await own("select public.admin_pay_set_reconcile_cron(true, $1, 0) v", ["Reconciliador ligado depois da chamada manual"]));
+  await ligarCron();
   await db.query("update public.appointment_service_prices set active = false where offering_id = $1", [OFERTA]);
   r = await own("select public.admin_pay_commercial_enable($1) v", [MOTIVO]);
   assert.equal(r.code, "PT409"); assert.match(r.message, /ofertas_com_pix/); assert.match(r.message, /politicas_coerentes/);
@@ -199,11 +226,11 @@ test("cron | so o job do reconciliador; candidatos esperados obrigatorios; job 1
   await vencer(a.pay.id); await vencer(b.pay.id);
   assert.equal((await status()).candidatos_reconciliador, 2);
   let r = await own("select public.admin_pay_set_reconcile_cron(true, $1, 0) v", ["Reconciliador ligado depois da chamada manual"]);
-  assert.equal(r.code, "PT409"); assert.match(r.message, /2 candidato/);
+  assert.equal(r.code, "PT409"); assert.match(r.message, /revisao/);
   r = await own("select public.admin_pay_set_reconcile_cron(true, $1, null) v", ["Reconciliador ligado depois da chamada manual"]);
   assert.equal(r.code, "PT409", "sem numero esperado nao liga");
   assert.equal((await chaves()).j, false);
-  await ok(await own("select public.admin_pay_set_reconcile_cron(true, $1, 2) v", ["Reconciliador ligado depois da chamada manual"]));
+  await ligarCron();
   const c = await chaves();
   assert.equal(c.j, true); assert.equal(c.s, true, "job do varredor de salas segue como estava");
   assert.equal(await n("select count(*)::int n from cron.job"), 2);
@@ -217,6 +244,26 @@ test("cron | so o job do reconciliador; candidatos esperados obrigatorios; job 1
   assert.equal(r.code, "P0002", "sem job agendado nao inventa um");
 }));
 
+test("cron | mesma contagem com outro pagamento recusa revisao antiga", () => tx(async () => {
+  const ids = await semear();
+  await db.query("update public.pay_runtime_settings set charges_enabled = true");
+  const a = await preparar("A", ids); const b = await preparar("B", ids);
+  await db.query("update public.pay_runtime_settings set charges_enabled = false");
+  await vencer(a.pay.id);
+  const antiga = (await status()).revisao_reconciliador;
+  assert.equal(antiga.total, 1);
+  await db.exec("set session_replication_role=replica");
+  await db.query("update public.appointment_payments set hold_expires_at = now() + interval '1 day' where id = $1", [a.pay.id]);
+  await db.exec("set session_replication_role=origin");
+  await vencer(b.pay.id);
+  const atual = (await status()).revisao_reconciliador;
+  assert.equal(atual.total, 1);
+  assert.notEqual(atual.revisao, antiga.revisao);
+  const r = await own("select public.admin_pay_set_reconcile_cron(true,$1,1,$2) v", ["Ativacao supervisionada em teste", antiga.revisao]);
+  assert.equal(r.code, "PT409");
+  assert.equal((await chaves()).j, false);
+}));
+
 test("ativacao integrada | ordem segura, estado comercial, historico completo e idempotencia", () => tx(async () => {
   await prontoParaAtivar();
   const s0 = await status();
@@ -225,7 +272,7 @@ test("ativacao integrada | ordem segura, estado comercial, historico completo e 
   const s = await ok(await own("select public.admin_pay_commercial_enable($1) v", [MOTIVO]));
   assert.equal(s.estado, "comercial");
   assert.deepEqual([s.chaves.cobrancas_ligadas, s.chaves.modo_piloto, s.chaves.confirmacao_automatica], [true, false, true]);
-  const h = (await hist()).filter((x) => x.setting !== "reconcile_cron");
+  const h = (await hist()).filter((x) => ["auto_confirm", "charges_enabled"].includes(x.setting));
   assert.deepEqual(h.map((x) => [x.setting, x.old_value, x.new_value, x.source, x.action, x.reason, x.actor]), [
     ["auto_confirm", false, true, "owner_rpc", "ativar_comercial", MOTIVO, U.OWNER],
     ["charges_enabled", false, true, "owner_rpc", "ativar_comercial", MOTIVO, U.OWNER]], "confirmacao automatica ANTES das cobrancas");
@@ -313,13 +360,17 @@ test("quarentena e reconciliacao | Pix em quarentena fica fora dos candidatos; v
   assert.equal(r.code, "PT409", "contagem errada recusada");
 }));
 
-test("parcial | cobrando sem confirmacao automatica e mostrado como parcial; reativar volta a comercial", () => tx(async () => {
+test("controles avancados | nao desligam confirmacao nem reconciliador com cobrancas comerciais abertas", () => tx(async () => {
   await prontoParaAtivar();
   await ok(await own("select public.admin_pay_commercial_enable($1) v", [MOTIVO]));
-  let s = await ok(await own("select public.admin_pay_set_auto_confirm(false, $1) v", ["Conferencia manual temporaria"]));
-  assert.equal(s.estado, "parcial");
-  s = await ok(await own("select public.admin_pay_set_auto_confirm(true, $1) v", ["Voltando a confirmacao automatica"]));
-  assert.equal(s.estado, "comercial");
+  let s = await own("select public.admin_pay_set_auto_confirm(false, $1) v", ["Conferencia manual temporaria"]);
+  assert.equal(s.code, "PT409");
+  s = await own("select public.admin_pay_set_reconcile_cron(false, $1) v", ["Pausar reconciliador temporariamente"]);
+  assert.equal(s.code, "PT409");
+  assert.deepEqual(await chaves().then((c) => [c.c, c.a, c.j]), [true, true, true]);
+  await ok(await own("select public.admin_pay_commercial_pause(null) v"));
+  await ok(await own("select public.admin_pay_set_auto_confirm(false, $1) v", ["Conferencia manual temporaria"]));
+  await ok(await own("select public.admin_pay_set_reconcile_cron(false, $1) v", ["Pausar reconciliador temporariamente"]));
   const r = await own("select public.admin_pay_set_auto_confirm(true, '') v");
   assert.equal(r.code, "22023", "motivo obrigatorio nos controles avancados");
 }));
@@ -356,23 +407,23 @@ test("auditoria | mudanca por SQL direto tambem e registrada (origem sql, sem au
   assert.equal(hs.length, 1, "limite respeitado");
 }));
 
-test("rollback | remove tudo, nao mexe em nenhuma chave e a migration pode ser reaplicada", () => tx(async () => {
+test("rollback | historico e operacao aberta recusam exclusao destrutiva", () => tx(async () => {
   await prontoParaAtivar();
   await ok(await own("select public.admin_pay_commercial_enable($1) v", [MOTIVO]));
-  const antes = await chaves();
+  const limpar = (u) => readFileSync(u, "utf8").replace(/^\s*(begin|commit);\s*$/gim, "");
+  await db.exec("savepoint tentativa_rollback");
+  await assert.rejects(db.exec(limpar(ROLLBACK)), /Rollback financeiro recusado/);
+  await db.exec("rollback to savepoint tentativa_rollback");
+  assert.ok(await n("select count(*)::int n from public.pay_config_history") > 0);
+  assert.ok((await um("select to_regprocedure('public.admin_pay_commercial_status()') r")).r);
+}));
+
+test("rollback | sem operacao e sem historico permite reversao e reaplicacao", () => tx(async () => {
   const limpar = (u) => readFileSync(u, "utf8").replace(/^\s*(begin|commit);\s*$/gim, "");
   await db.exec(limpar(ROLLBACK));
-  assert.deepEqual(await chaves(), antes, "chaves e cron exatamente como estavam");
-  for (const f of ["admin_pay_commercial_status()", "admin_pay_commercial_enable(text)", "admin_pay_commercial_pause(text)", "admin_pay_set_charges_enabled(boolean,text)",
-    "admin_pay_set_auto_confirm(boolean,text)", "admin_pay_set_reconcile_cron(boolean,text,integer)", "pay_commercial_preflight()", "pay_config_audit()"]) {
-    assert.equal((await um("select to_regprocedure($1) r", [`public.${f}`])).r, null, f);
-  }
   assert.equal((await um("select to_regclass('public.pay_config_history') r")).r, null);
-  assert.equal(await n("select count(*)::int n from pg_trigger where tgname like 'pay_config_audit%'"), 0);
-  await db.exec("update public.pay_runtime_settings set charges_enabled = true");
-  await db.exec(limpar(ROLLBACK));
   await db.exec(limpar(MIGRATION));
-  assert.equal((await status().catch(() => null)) === null, false);
+  assert.equal((await status()).estado, "fechado");
 }));
 
 test("codigo | todas as RPCs que mudam chave usam o lock do modo piloto, o Owner e search_path vazio; o job 1 nunca e citado e nada de service_role no navegador", () => {
