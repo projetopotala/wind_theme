@@ -98,11 +98,12 @@ async function semear({ servico = true } = {}) {
 async function prontoParaAtivar() {
   const ids = await semear();
   await ligarCron();
-  for (const chave of ["provider_api", "webhook_delivery", "reconciler_execution"])
+  for (const chave of ["provider_api", "webhook_delivery"])
     await ok(await own("select public.admin_pay_verify_dependency($1,$2) v", [chave, `Evidencia sintetica verificada para ${chave}`]));
   return ids;
 }
 async function ligarCron() {
+  await ok(await own("select public.admin_pay_verify_dependency('reconciler_execution',$1) v", ["Execucao supervisionada sintetica do reconciliador"]));
   const revisao = (await status()).revisao_reconciliador;
   return ok(await own("select public.admin_pay_set_reconcile_cron(true, $1, $2, $3) v",
     ["Reconciliador ligado depois da chamada manual", revisao.total, revisao.revisao]));
@@ -172,7 +173,7 @@ test("preflight | sem servico com Pix a ativacao e recusada e NADA muda", () => 
   assert.equal(r.ok, false); assert.equal(r.code, "PT409");
   assert.match(r.message, /ofertas_com_pix/);
   assert.deepEqual(await chaves(), antes, "nenhuma chave mudou");
-  assert.equal((await hist()).filter((h) => h.setting !== "reconcile_cron").length, 0, "nada de ativacao no historico");
+  assert.equal((await hist()).filter((h) => h.action === "ativar_comercial").length, 0, "nada de ativacao no historico");
 }));
 
 test("preflight | Vault nao verificavel falha fechado; evidencias externas exigem Owner e ficam auditadas", () => tx(async () => {
@@ -186,7 +187,7 @@ test("preflight | Vault nao verificavel falha fechado; evidencias externas exige
   assert.equal(cliente.code, "42501");
   const anon = await como("anon", "select public.admin_pay_verify_dependency('provider_api','Teste real autorizado') v");
   assert.equal(anon.code, "42501");
-  for (const key of ["provider_api", "webhook_delivery", "reconciler_execution"])
+  for (const key of ["provider_api", "webhook_delivery"])
     await ok(await own("select public.admin_pay_verify_dependency($1,$2) v", [key, `Referencia sintetica de ${key}`]));
   s = await status();
   assert.equal(s.preflight.ready, false, "homologacao nao substitui verificacao do segredo no cofre");
@@ -225,6 +226,7 @@ test("cron | so o job do reconciliador; candidatos esperados obrigatorios; job 1
   await db.query("update public.pay_runtime_settings set charges_enabled = false");
   await vencer(a.pay.id); await vencer(b.pay.id);
   assert.equal((await status()).candidatos_reconciliador, 2);
+  await ok(await own("select public.admin_pay_verify_dependency('reconciler_execution',$1) v", ["Execucao supervisionada sintetica do reconciliador"]));
   let r = await own("select public.admin_pay_set_reconcile_cron(true, $1, 0) v", ["Reconciliador ligado depois da chamada manual"]);
   assert.equal(r.code, "PT409"); assert.match(r.message, /revisao/);
   r = await own("select public.admin_pay_set_reconcile_cron(true, $1, null) v", ["Reconciliador ligado depois da chamada manual"]);
@@ -244,8 +246,26 @@ test("cron | so o job do reconciliador; candidatos esperados obrigatorios; job 1
   assert.equal(r.code, "P0002", "sem job agendado nao inventa um");
 }));
 
+test("cron | nao liga sem evidencia supervisionada e segredo verificavel, mesmo com candidatos revisados", () => tx(async () => {
+  await semear();
+  const revisao = (await status()).revisao_reconciliador;
+  const args = ["Ativacao supervisionada em teste", revisao.total, revisao.revisao];
+  let r = await own("select public.admin_pay_set_reconcile_cron(true,$1,$2,$3) v", args);
+  assert.equal(r.code, "PT409"); assert.match(r.message, /Homologacao supervisionada/);
+  assert.equal((await chaves()).j, false);
+  await ok(await own("select public.admin_pay_verify_dependency('reconciler_execution',$1) v", ["Execucao supervisionada sintetica do reconciliador"]));
+  await db.query("delete from vault.secrets where name = 'potala_pay_reconcile_token'");
+  r = await own("select public.admin_pay_set_reconcile_cron(true,$1,$2,$3) v", args);
+  assert.equal(r.code, "PT409"); assert.match(r.message, /Segredo/);
+  assert.equal((await chaves()).j, false);
+  await db.query("insert into vault.secrets(name) values ('potala_pay_reconcile_token')");
+  await ok(await own("select public.admin_pay_set_reconcile_cron(true,$1,$2,$3) v", args));
+  assert.equal((await chaves()).j, true);
+}));
+
 test("cron | mesma contagem com outro pagamento recusa revisao antiga", () => tx(async () => {
   const ids = await semear();
+  await ok(await own("select public.admin_pay_verify_dependency('reconciler_execution',$1) v", ["Execucao supervisionada sintetica do reconciliador"]));
   await db.query("update public.pay_runtime_settings set charges_enabled = true");
   const a = await preparar("A", ids); const b = await preparar("B", ids);
   await db.query("update public.pay_runtime_settings set charges_enabled = false");
@@ -377,6 +397,7 @@ test("controles avancados | nao desligam confirmacao nem reconciliador com cobra
 
 test("controle avancado de cobrancas | abrir fora do piloto passa pelo mesmo preflight; no piloto e fechar seguem possiveis", () => tx(async () => {
   await semear({ servico: false });
+  await ok(await own("select public.admin_pay_set_auto_confirm(true,$1) v", [MOTIVO]));
   let r = await own("select public.admin_pay_set_charges_enabled(true, $1) v", [MOTIVO]);
   assert.equal(r.code, "PT409"); assert.match(r.message, /ofertas_com_pix/);
   assert.equal((await chaves()).c, false);
@@ -387,6 +408,20 @@ test("controle avancado de cobrancas | abrir fora do piloto passa pelo mesmo pre
   assert.equal((await chaves()).c, false);
   r = await own("select public.admin_pay_set_charges_enabled(true) v");
   assert.equal(r.code, "22023", "abrir exige motivo");
+}));
+
+test("controle avancado | preflight aprovado e cron ativo nao abrem cobrancas comerciais sem auto-confirmacao", () => tx(async () => {
+  await prontoParaAtivar();
+  assert.equal((await status()).preflight.ready, true);
+  assert.deepEqual(await chaves().then((c) => [c.c, c.p, c.a, c.j]), [false, false, false, true]);
+  const antes = await n("select count(*)::int n from public.pay_config_history");
+  const r = await own("select public.admin_pay_set_charges_enabled(true,$1) v", [MOTIVO]);
+  assert.equal(r.code, "PT409"); assert.match(r.message, /confirmacao automatica/);
+  assert.deepEqual(await chaves().then((c) => [c.c, c.p, c.a, c.j]), [false, false, false, true]);
+  assert.equal(await n("select count(*)::int n from public.pay_config_history"), antes, "recusa nao altera configuracao nem historico");
+  await ok(await own("select public.admin_pay_set_auto_confirm(true,$1) v", [MOTIVO]));
+  await ok(await own("select public.admin_pay_set_charges_enabled(true,$1) v", [MOTIVO]));
+  assert.equal((await chaves()).c, true);
 }));
 
 test("auditoria | mudanca por SQL direto tambem e registrada (origem sql, sem autor); historico e somente de acrescimo", () => tx(async () => {

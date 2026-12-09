@@ -119,6 +119,17 @@ test("migration ainda nao instalada (PGRST202): secao avisa e o resto do painel 
 test("falha ao ler o estado comercial nao derruba o painel e mostra aviso", async () => {
   const { raiz } = await montar({ admin_pay_commercial_status: { data: null, error: { code: "42501" } } });
   assert.match(raiz.innerHTML, /Somente o Owner ativo altera a operação comercial/); assert.match(raiz.innerHTML, /Pagamentos por Pix/);
+  assert.match(raiz.innerHTML, /data-oc-pausar/, "bloqueio emergencial continua acessivel apesar da falha de leitura");
+});
+
+test("falha de leitura do status nao impede o Owner de chamar o bloqueio emergencial", async () => {
+  const { cliente, raiz } = await montar({
+    admin_pay_commercial_status: { data: null, error: { code: "XX" } },
+    admin_pay_commercial_pause: { data: { estado: "fechado" }, error: null },
+  });
+  await raiz.disparar("click", botao("data-oc-pausar")); await tick(); await tick();
+  assert.deepEqual(gravacoes(cliente).map(([n]) => n), ["admin_pay_commercial_pause"]);
+  assert.match(raiz.innerHTML, /data-oc-pausar/);
 });
 
 test("ativar: pede confirmacao, envia o motivo e relê o estado; recusa do usuario nao chama o banco", async () => {

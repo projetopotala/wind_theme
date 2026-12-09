@@ -58,7 +58,9 @@ export function renderizarOperacaoComercial(c, { ocupado = false, erro = "", ins
   const cab = `<header><h4 id="oc-titulo">Operação comercial</h4>
     <p class="op-muted">Ative o Pix para os serviços e o Instituto opera sozinho. Cada mudança fica registrada no histórico.</p></header>`;
   if (!instalado) return `<section class="pg-config oc" aria-labelledby="oc-titulo" data-oc-instalado="false">${cab}<p class="op-muted" role="status">A operação comercial integrada ainda não foi instalada neste ambiente.</p></section>`;
-  if (erro) return `<section class="pg-config oc" aria-labelledby="oc-titulo">${cab}<p class="pg-erro" role="alert">${e(erro)}</p></section>`;
+  if (erro) return `<section class="pg-config oc" aria-labelledby="oc-titulo">${cab}<p class="pg-erro" role="alert">${e(erro)}</p>
+    <p class="op-muted">Se houver dúvida sobre o estado das cobranças, bloqueie novas cobranças agora. Esta ação não cancela pagamentos existentes.</p>
+    <button type="button" class="op-button op-button-danger" data-oc-pausar ${ocupado ? "disabled" : ""}>Bloquear novas cobranças agora</button></section>`;
   if (!c || typeof c !== "object") return `<section class="pg-config oc" aria-labelledby="oc-titulo">${cab}<p class="op-muted" role="status">Carregando…</p></section>`;
   const est = ESTADOS_COMERCIAIS[c.estado] || ESTADOS_COMERCIAIS.fechado;
   const k = c.chaves || {};

@@ -405,6 +405,10 @@ begin
   select pilot_only into v_pilot from public.pay_runtime_settings where singleton for update;
   if not found then raise exception 'Configuracao financeira ausente.' using errcode = 'PT409'; end if;
   if p_enabled and not v_pilot then
+    perform 1 from public.pay_auto_confirm_settings where singleton and enabled for update;
+    if not found then
+      raise exception 'Ligue a confirmacao automatica antes de abrir cobrancas comerciais.' using errcode = 'PT409';
+    end if;
     v_pf := public.pay_commercial_preflight();
     if not (v_pf ->> 'ready')::boolean then
       raise exception 'Preflight comercial reprovado: %', (v_pf -> 'bloqueios')::text using errcode = 'PT409', hint = v_pf::text;
@@ -464,6 +468,14 @@ begin
   v_snapshot := public.pay_reconcile_candidates_snapshot();
   v_now := (v_snapshot ->> 'total')::integer;
   if p_active then
+    if not coalesce(public.pay_reconcile_secret_present(), false) then
+      raise exception 'Segredo do reconciliador nao verificavel.' using errcode = 'PT409';
+    end if;
+    if not exists (select 1 from public.pay_config_history h
+                   where h.setting = 'reconciler_execution' and h.action = 'homologacao'
+                     and h.created_at > now() - interval '30 days') then
+      raise exception 'Homologacao supervisionada do reconciliador pendente.' using errcode = 'PT409';
+    end if;
     if p_expected_candidates is null or p_expected_candidates is distinct from v_now
        or p_expected_revision is distinct from (v_snapshot ->> 'revisao') then
       raise exception 'O cenario mudou: revisao dos candidatos diferente. Confira e confirme de novo.' using errcode = 'PT409';
