@@ -37,8 +37,9 @@ test("frases completas encontram práticas reais do elenco e orientações exist
 test("a Praça oferece descoberta publicada antes da busca", () => {
   const descoberta = html.indexOf('class="care-descoberta-publicada"');
   assert.ok(descoberta > 0 && descoberta < html.indexOf('data-care-directory-search'));
-  assert.match(html.slice(descoberta, html.indexOf('data-care-directory-search')), /artigo\.html\?post=oraculo-de-hoje/);
-  assert.match(html.slice(descoberta, html.indexOf('data-care-directory-search')), /escritor\.html\?nome=nucleo-de-oraculos/);
+  assert.match(html.slice(descoberta, html.indexOf('data-care-directory-search')), /data-care-discovery-list/);
+  assert.match(html, /js\/atendimentos\/descoberta-publicada\.js/);
+  assert.match(html.slice(descoberta, html.indexOf('data-care-directory-search')), /data-care-discovery-fallback/);
 });
 
 test("intenção vaga não vira recomendação e negação não oferece a prática recusada", () => {

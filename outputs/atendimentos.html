@@ -17,6 +17,7 @@
   <script type="module" src="js/secoes.js"></script>
   <script type="module" src="js/sections/resource-hero.js"></script>
   <script type="module" src="js/atendimentos/diretorio.js"></script>
+  <script type="module" src="js/atendimentos/descoberta-publicada.js"></script>
   <script type="module" src="js/sections/movimento.js"></script>
   <script type="module" src="js/atendimentos/atendimentos-hero-vivo.js"></script>
   <script type="module" src="js/atendimentos/praca-local.js"></script>
@@ -224,10 +225,11 @@
         <p>O elenco institucional está inteiro nesta página. Conhecer uma técnica não significa que exista oferta, profissional ou horário disponível. Consulte as ofertas publicadas ou converse com a Recepção.</p>
       </div>
       <nav class="care-diretorio-entradas" aria-label="Caminhos de descoberta"><a href="#tecnicas">Percorrer o elenco completo</a><a href="oraculos.html">Entrar no território dos Oráculos</a><a href="#astrologias">Conhecer Astrologias</a><a href="#catalogo">Consultar ofertas publicadas</a></nav>
-      <aside class="care-descoberta-publicada" aria-labelledby="care-descoberta-titulo">
+      <aside class="care-descoberta-publicada" aria-labelledby="care-descoberta-titulo" data-care-discovery>
         <h3 id="care-descoberta-titulo">Para explorar agora</h3>
-        <p>Além do elenco, você pode conhecer leituras já publicadas pelo Instituto:</p>
-        <ul><li><a href="artigo.html?post=oraculo-de-hoje">Oráculo de hoje: a carta da Ponte</a>, no Blog.</li><li><a href="escritor.html?nome=nucleo-de-oraculos">Textos do Núcleo de Oráculos</a>.</li></ul>
+        <p>Leituras do Instituto para conhecer caminhos de cuidado. A disponibilidade de atendimentos é consultada separadamente.</p>
+        <ul data-care-discovery-list hidden></ul>
+        <p data-care-discovery-fallback><a href="#tecnicas">Percorrer o elenco</a> ou <a href="recepcao.html#fale-conosco">conversar com a Recepção</a>.</p>
       </aside>
       <div class="care-diretorio-busca" data-care-directory-search hidden>
         <label for="care-directory-query">Buscar técnicas, oráculos e astrologias</label>
