@@ -66,6 +66,7 @@ test("parcial e piloto tem texto proprio; avancados mostram candidatos e o alvo 
   assert.match(ESTADOS_COMERCIAIS.parcial.texto, /falta confirmação automática ou reconciliador/);
   const h = renderizarOperacaoComercial(base({ estado: "parcial", chaves: { cobrancas_ligadas: true, modo_piloto: false, confirmacao_automatica: false, reconciliador: { existe: true, ativo: false } } }));
   assert.match(h, /Configuração parcial/);
+  assert.match(h, /role="alert"><strong>Pendências críticas:<\/strong>/);
   assert.match(h, /data-oc-auto="true"[^>]*>Ligar/); assert.match(h, /data-oc-cron="true" data-oc-candidatos="3"/);
   assert.match(h, /3 cobrança\(s\) vencida\(s\) a conferir no Asaas/);
 });

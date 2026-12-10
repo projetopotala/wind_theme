@@ -68,6 +68,7 @@ export function renderizarOperacaoComercial(c, { ocupado = false, erro = "", ins
   const itens = Array.isArray(c.preflight?.itens) ? c.preflight.itens : [];
   const pronto = c.preflight?.ready === true;
   const pendencias = itens.filter((i) => !i.ok && i.bloqueante);
+  const configuracaoParcial = c.estado === "parcial";
   const resumoRequisitos = pronto
     ? "Requisitos operacionais atendidos"
     : pendencias.length
@@ -116,7 +117,7 @@ export function renderizarOperacaoComercial(c, { ocupado = false, erro = "", ins
     <p class="op-muted">${e(c.cobrancas_abertas ?? 0)} cobrança(s) aguardando pagamento · ${e(c.quarentenas_ativas ?? 0)} em quarentena · ${e(c.saude_reconciliacao?.revisoes_abertas ?? 0)} revisão(ões) aberta(s) · último evento do Asaas: ${e(quando(c.ultimo_evento_em))}</p>
     <h5>Serviços com Pix</h5>${servicos}
     <p class="oc-resumo" role="status" data-oc-resumo="${pronto ? "ok" : "pendente"}">${e(resumoRequisitos)}</p>
-    ${pendencias.length ? `<div class="pg-erro oc-alertas" role="alert"><strong>Pendências críticas:</strong><ul>${pendencias.map((i) => `<li>${e(ROTULOS_DE_REQUISITO[i.chave] || i.chave)}: ${e(i.detalhe)}</li>`).join("")}</ul></div>` : ""}
+    ${pendencias.length || configuracaoParcial ? `<div class="pg-erro oc-alertas" role="alert"><strong>Pendências críticas:</strong><ul>${configuracaoParcial ? "<li>Configuração comercial parcial. Confira confirmação automática e reconciliador.</li>" : ""}${pendencias.map((i) => `<li>${e(ROTULOS_DE_REQUISITO[i.chave] || i.chave)}: ${e(i.detalhe)}</li>`).join("")}</ul></div>` : ""}
     <div class="oc-acao">${acao}</div>${avancado}
     <details class="oc-detalhes"><summary>Diagnóstico e segurança</summary><ul class="oc-requisitos">${lista}</ul>
       ${externas.length ? `<p class="op-muted" data-oc-externas>Fora do banco (confira no roteiro de publicação): ${externas.map(e).join("; ")}.</p>` : ""}</details>
