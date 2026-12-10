@@ -2,6 +2,19 @@ import { encontrarOfertasExatas } from "./catalogo-publico.js";
 import { montarCarrossel } from "./carrossel-oraculos.js";
 import { ASTROLOGIAS, EXPERIENCIAS_ORACULARES, FONTES, TECNICAS } from "./conteudo-especialidades.js";
 
+// Fotografias do acervo público de Astrologias do Instituto, na ordem do elenco editorial.
+const IMAGENS_ASTROLOGIAS = [
+  "01-astrocartografia.jpg", "02-cabalistica.jpg", "03-chinesa-da-yun.jpg",
+  "04-relacional.jpg", "05-vocacional.jpg", "06-vedica.png",
+  "07-chinesa-ming-shu.jpg", "08-cigana.jpg", "09-investimento.jpg",
+  "10-eletiva.jpg", "11-esoterica.jpg", "12-humanista.jpg",
+  "13-medica.jpg", "14-preditiva.jpg", "15-transpessoal.jpg",
+  "16-arquetipica.jpg", "17-carmica.jpg", "18-chinesa-ming-gua.jpg",
+  "19-chinesa-zi-ping.jpg", "20-classica.jpg", "21-draconiana.jpg",
+  "22-empresarial.jpg", "23-horaria.jpg", "24-infantil.jpg",
+  "25-moderna.jpg", "26-pre-natal.jpg", "27-tradicional.jpg"
+];
+
 const FICHAS_ORACULARES = new URL("../../oraculos.html", import.meta.url);
 const ORIENTACAO = "Leve ao encontro a pergunta que deseja explorar e confirme com o profissional como a sessão é conduzida.";
 const FICHAS_INSTITUCIONAIS = {
@@ -153,7 +166,7 @@ export function montarEspecialidades(diretorio, secoes) {
 
   for (const { id, itens } of secoes) {
     if (id === "lista-oraculos") continue;
-    for (const { item } of itens) {
+    for (const [indice, { item }] of itens.entries()) {
       const nome = item.textContent.trim();
       const entrada = { nome, fonte: FICHAS_INSTITUCIONAIS[nome] || FONTES[id] };
       if (id === "tecnicas") {
@@ -164,14 +177,27 @@ export function montarEspecialidades(diretorio, secoes) {
         entrada.resumo = tecnica?.resumo;
         entrada.experiencia = tecnica?.experiencia || ORIENTACAO;
       } else {
-        entrada.imagem = "media/atendimentos-ilustracoes/astrologia.svg";
+        entrada.imagem = `media/astrologias/${IMAGENS_ASTROLOGIAS[indice]}`;
         entrada.categoria = "Astrologias";
         [entrada.resumo, entrada.experiencia] = ASTROLOGIAS[nome] || ["", ORIENTACAO];
       }
       const botao = document.createElement("button");
       botao.type = "button";
       botao.className = "care-elenco-detalhe";
-      botao.textContent = nome;
+      if (id === "astrologias") {
+        const imagem = document.createElement("img");
+        imagem.src = entrada.imagem;
+        imagem.alt = "";
+        imagem.width = 76;
+        imagem.height = 60;
+        imagem.loading = "lazy";
+        botao.append(imagem);
+        const rotulo = document.createElement("span");
+        rotulo.textContent = nome;
+        botao.append(rotulo);
+      } else {
+        botao.textContent = nome;
+      }
       botao.addEventListener("click", () => abrirFicha(entrada, botao));
       item.replaceChildren(botao);
     }

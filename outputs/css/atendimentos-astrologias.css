@@ -1,0 +1,133 @@
+#astrologias .care-astro-abertura {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, .75fr);
+  align-items: center;
+  gap: clamp(24px, 5vw, 80px);
+  min-height: 310px;
+}
+
+#astrologias .care-astro-abertura__texto { max-width: 37rem; }
+#astrologias .care-astro-abertura__texto h3 { margin: .3rem 0 .8rem; }
+#astrologias .care-astro-abertura__texto > p:last-child { max-width: 50ch; line-height: 1.65; }
+
+.care-astro-orbita {
+  position: relative;
+  width: min(100%, 470px);
+  height: 280px;
+  margin-inline: auto;
+  isolation: isolate;
+  pointer-events: none;
+}
+
+.care-astro-orbita__caminho {
+  position: absolute;
+  inset: 19% 5%;
+  border: 1px solid rgb(128 107 73 / .5);
+  border-radius: 50%;
+  transform: rotate(-8deg);
+}
+
+.care-astro-orbita__caminho::before,
+.care-astro-orbita__caminho::after {
+  position: absolute;
+  inset: 14%;
+  border: 1px solid rgb(128 107 73 / .14);
+  border-radius: 50%;
+  content: "";
+}
+.care-astro-orbita__caminho::after { inset: 28%; }
+
+.care-astro-orbita__centro {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  width: 120px;
+  height: 120px;
+  place-items: center;
+  border: 1px solid rgb(128 107 73 / .3);
+  border-radius: 50%;
+  background: #f7f0e3;
+  box-shadow: 0 14px 38px rgb(61 46 30 / .13);
+  transform: translate(-50%, -50%);
+}
+.care-astro-orbita__centro img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+
+#astrologias .care-elenco-lista {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 clamp(1rem, 2.5vw, 2.5rem);
+  columns: auto;
+}
+#astrologias .care-elenco-lista li { min-width: 0; padding: 0; }
+#astrologias .care-elenco-detalhe {
+  display: flex;
+  align-items: center;
+  gap: .8rem;
+  width: 100%;
+  min-height: 76px;
+  padding: .45rem 0;
+  text-decoration: none;
+  cursor: pointer;
+}
+#astrologias .care-elenco-detalhe img {
+  position: relative;
+  flex: 0 0 76px;
+  width: 76px;
+  height: 60px;
+  border-radius: .5rem;
+  object-fit: cover;
+  transition: transform .28s ease, box-shadow .28s ease;
+}
+#astrologias .care-elenco-detalhe img:hover,
+#astrologias .care-elenco-detalhe:focus-visible img {
+  z-index: 1;
+  transform: scale(1.13);
+  box-shadow: 0 10px 22px rgb(32 29 21 / .24);
+}
+#astrologias .care-elenco-detalhe span { flex: 1; font-weight: 600; line-height: 1.35; }
+#astrologias .care-elenco-detalhe::after { content: "↗"; font-size: 1.2rem; }
+#astrologias .care-elenco-detalhe:hover span { text-decoration: underline; text-underline-offset: .2em; }
+
+.care-astro-orbita__item {
+  position: absolute;
+  inset: 0;
+  offset-path: ellipse(44% 31% at 50% 50%);
+  offset-rotate: 0deg;
+  offset-distance: var(--inicio);
+  width: 54px;
+  height: 54px;
+  margin: -27px;
+  animation: care-astro-girar 30s linear infinite;
+}
+.care-astro-orbita__item > span {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  border: 1px solid rgb(128 107 73 / .5);
+  border-radius: 50%;
+  background: #faf5e9;
+  color: #695331;
+  box-shadow: 0 9px 24px rgb(61 46 30 / .13);
+  font: 1.8rem/1 Georgia, serif;
+}
+.care-astro-orbita__item:nth-of-type(even) > span { background: #e9dfcb; }
+
+@keyframes care-astro-girar {
+  from { offset-distance: var(--inicio); }
+  to { offset-distance: calc(var(--inicio) + 100%); }
+}
+
+@media (max-width: 760px) {
+  #astrologias .care-astro-abertura { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  #astrologias .care-elenco-lista { grid-template-columns: minmax(0, 1fr); }
+  .care-astro-orbita { width: min(100%, 430px); height: 240px; }
+  .care-astro-orbita__item { width: 44px; height: 44px; margin: -22px; }
+  .care-astro-orbita__item > span { font-size: 1.5rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .care-astro-orbita__item { animation: none; }
+  #astrologias .care-elenco-detalhe img { transition: none; }
+}

@@ -410,7 +410,7 @@ export default Object.freeze({
    "tipo": "botao",
    "secao": "Você não precisa escolher sozinho",
    "rotulo": "Botão: Solicitar um atendimento",
-   "seletor": "#primeiro-passo > div:nth-child(3) > div:nth-child(3) > a:nth-child(1)",
+   "seletor": "#primeiro-passo .care-closing-actions > a:nth-child(1)",
    "original": {
     "text": "Solicitar um atendimento",
     "href": "/meu-potala/atendimentos"
@@ -424,7 +424,7 @@ export default Object.freeze({
    "tipo": "botao",
    "secao": "Você não precisa escolher sozinho",
    "rotulo": "Botão: Falar com a Recepção",
-   "seletor": "#primeiro-passo > div:nth-child(3) > div:nth-child(3) > a:nth-child(2)",
+   "seletor": "#primeiro-passo .care-closing-actions > a:nth-child(2)",
    "original": {
     "text": "Falar com a Recepção",
     "href": "recepcao.html"
@@ -435,7 +435,7 @@ export default Object.freeze({
    "tipo": "imagem",
    "secao": "Outras partes da página",
    "rotulo": "Imagem: Pessoas conversam em um jardim e compart",
-   "seletor": "[data-section-closing-trigger] > figure > img",
+   "seletor": ".care-encontro > figure > img",
    "original": {
     "src": "media/profissionais-encontro.webp",
     "alt": "Pessoas conversam em um jardim e compartilham experiências"
