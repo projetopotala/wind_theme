@@ -26,6 +26,10 @@ test("estado fechado e pronto: um botao de ativar habilitado, motivo padrao, req
   assert.match(h, /data-oc-motivo[^>]*value="Abertura comercial do Instituto"/);
   assert.match(h, /Meditação/); assert.doesNotMatch(h, /<span>off-1<\/span>/); assert.match(h, /R\$\s?150,00/);
   assert.equal((h.match(/data-oc-req="/g) || []).length, PRONTO.length);
+  assert.match(h, /Requisitos operacionais atendidos/);
+  assert.match(h, /<details class="oc-detalhes"><summary>Diagnóstico e segurança<\/summary>/);
+  assert.match(h, /<details class="oc-detalhes"><summary>Histórico de mudanças<\/summary>/);
+  assert.doesNotMatch(h, /<details class="oc-detalhes" open/);
   assert.equal(h.includes("data-oc-pausar"), false, "fechado: nao ha botao de bloqueio");
   assert.match(h, /Fora do banco/);
 });
@@ -44,6 +48,8 @@ test("requisito pendente: botao desabilitado e a lista mostra qual item falta", 
   const h = renderizarOperacaoComercial(base({ preflight: { ready: false, bloqueios: ["reconciliador_ativo"], itens } }));
   assert.match(h, /data-oc-ativar[^>]*disabled/);
   assert.match(h, /data-oc-req="reconciliador_ativo" data-oc-req-estado="pendente"/);
+  assert.match(h, /role="alert"><strong>Pendências críticas:<\/strong>/);
+  assert.match(h, /Reconciliador pausado/);
   assert.match(h, /data-oc-bloqueado/);
   assert.match(h, /data-oc-req="quarentenas_ativas" data-oc-req-estado="ok"/);
 });
@@ -60,13 +66,14 @@ test("parcial e piloto tem texto proprio; avancados mostram candidatos e o alvo 
   assert.match(ESTADOS_COMERCIAIS.parcial.texto, /falta confirmação automática ou reconciliador/);
   const h = renderizarOperacaoComercial(base({ estado: "parcial", chaves: { cobrancas_ligadas: true, modo_piloto: false, confirmacao_automatica: false, reconciliador: { existe: true, ativo: false } } }));
   assert.match(h, /Configuração parcial/);
+  assert.match(h, /role="alert"><strong>Pendências críticas:<\/strong>/);
   assert.match(h, /data-oc-auto="true"[^>]*>Ligar/); assert.match(h, /data-oc-cron="true" data-oc-candidatos="3"/);
   assert.match(h, /3 cobrança\(s\) vencida\(s\) a conferir no Asaas/);
 });
 
 test("historico, nao instalado, erro e carregando", () => {
   const h = renderizarOperacaoComercial(base({ historico: [{ quando: "2026-12-09T13:00:00Z", chave: "charges_enabled", de: false, para: true, motivo: "Abertura <b>comercial</b>", origem: "owner_rpc" }] }));
-  assert.match(h, /Cobranças: desligado → <strong>ligado/); assert.match(h, /Central/); assert.equal(h.includes("<b>"), false, "motivo escapado");
+  assert.match(h, /Cobranças<\/strong>: desligado → <strong>ligado/); assert.match(h, /Central/); assert.equal(h.includes("<b>"), false, "motivo escapado");
   assert.match(renderizarOperacaoComercial(null, { instalado: false }), /ainda não foi instalada/);
   assert.match(renderizarOperacaoComercial(null, { erro: "Falhou" }), /role="alert"/);
   assert.match(renderizarOperacaoComercial(null), /Carregando/);
