@@ -164,6 +164,7 @@
   border-top: 1px solid rgb(255 248 237 / .5);
 }
 .care-encontro.care-closing > .care-encontro__legenda > span { font-size: clamp(1.5rem, 2.5vw, 2.5rem); }
+.care-encontro__legenda small { display: block; margin-top: .45rem; font: 600 .85rem/1.4 Arial, Helvetica, sans-serif; letter-spacing: .04em; }
 
 .care-encontro__folhas {
   position: absolute;
