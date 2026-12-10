@@ -1,7 +1,7 @@
 import { lerArtigosPublicados } from "../blog/artigos-publicados.js";
 import { normalizeResourceQuery } from "../home/section-resources.js";
 
-const PAGINAS_DE_CUIDADO = new Set(["atendimentos.html", "oraculos.html", "recepcao.html"]);
+const PAGINAS_DE_CUIDADO = new Set(["atendimentos.html", "oraculos.html"]);
 const CATEGORIAS_DE_CUIDADO = new Set(["terapias", "oraculos", "praticas"]);
 
 function familia(post) {

@@ -26,7 +26,7 @@ test("fonte vazia ou indisponível não confirma conteúdo", () => {
 
 test("vínculo externo, duplicação e link genérico não forçam relação editorial", () => {
   const posts = [post("externo", "cultura", { relatedPortal: [{ href: "https://example.com/atendimentos.html" }] }),
-    post("generico", "cultura", { relatedPortal: [{ href: "cursos.html" }] }),
+    post("generico", "cultura", { relatedPortal: [{ href: "cursos.html" }, { href: "recepcao.html" }] }),
     post("cuidado", "terapias"), post("cuidado", "terapias")];
   assert.deepEqual(selecionarLeituras(posts).map(({ slug }) => slug), ["cuidado"]);
 });
