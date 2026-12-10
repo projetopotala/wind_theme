@@ -7,21 +7,21 @@ const ler = (nome) => readFileSync(new URL(nome, raiz), "utf8");
 const semComentarios = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "");
 const css = semComentarios(ler("css/atendimentos-hero-vivo.css"));
 const js = semComentarios(ler("js/atendimentos/atendimentos-hero-vivo.js"));
-const pagina = ler("atendimentos.html");
+const pagina = ler("transcendido.html");
 
-test("a abertura de Atendimentos usa a fotografia da sala e a carrega cedo", () => {
+test("a abertura de Atendimentos na Home usa a fotografia da sala e a carrega cedo", () => {
   const arquivo = new URL("media/atendimentos-sala-viva.webp", raiz);
   assert.ok(existsSync(arquivo), "a fotografia precisa estar no repositório");
   assert.ok(statSync(arquivo).size < 400 * 1024, "peso acima do aceitável para uma abertura");
   assert.match(pagina, /<link rel="preload" href="media\/atendimentos-sala-viva\.webp"/);
-  assert.match(pagina, /class="care-hero-visual cena-viva"/);
+  assert.match(pagina, /class="hero-card__cena cena-viva"/);
   assert.match(pagina, /src="media\/atendimentos-sala-viva\.webp"[\s\S]{0,400}?alt="[^"]{40,}"/, "a foto precisa de alt descritivo");
   assert.match(pagina, /<link rel="stylesheet" href="css\/atendimentos-hero-vivo\.css">/);
   assert.match(pagina, /<script type="module" src="js\/atendimentos\/atendimentos-hero-vivo\.js"><\/script>/);
 });
 
-test("a cena viva vale só nas duas aberturas de Atendimentos", () => {
-  for (const outra of ["transcender.html", "travessia.html", "atendimentos-conceito.html", "blog.html"]) {
+test("a cena viva da Home não é carregada em outras páginas", () => {
+  for (const outra of ["atendimentos.html", "transcender.html", "travessia.html", "atendimentos-conceito.html", "blog.html"]) {
     assert.doesNotMatch(ler(outra), /cena-viva|atendimentos-hero-vivo/, outra);
   }
 });
@@ -63,8 +63,8 @@ test("movimento automático, sem botão para ligar, e parado em movimento reduzi
   const antes = css.slice(0, abre);
   assert.doesNotMatch(antes, /animation:/, "nada anima fora do bloco de movimento permitido");
   assert.doesNotMatch(css + js, /ATIVAR MOVIMENTO|PAUSAR MOVIMENTO|arrival-motion|localStorage/);
-  const corpo = pagina.slice(pagina.indexOf("<body"));
-  const hero = corpo.slice(corpo.indexOf('class="care-hero"'), corpo.indexOf("care-caminhos"));
+  const inicio = pagina.indexOf('<section class="hero hero--cena-viva"');
+  const hero = pagina.slice(inicio, pagina.indexOf("</section>", inicio));
   assert.doesNotMatch(hero, /<button/, "a abertura não ganha botão nenhum");
 });
 

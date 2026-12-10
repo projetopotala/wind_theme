@@ -32,10 +32,7 @@ body[data-section="atendimentos"] {
   --fio-cor-fraca: rgba(245, 237, 223, .14);
 }
 
-/* O fio acompanha a atmosfera do capítulo: no papel claro ele escurece. */
-.care-page[data-capitulo-ativo="orientacao"],
-.care-page[data-capitulo-ativo="possibilidades"],
-.care-page[data-capitulo-ativo="acesso"],
+/* O fio escurece no encerramento em papel claro. */
 .care-page[data-capitulo-ativo="primeiro-passo"] {
   --fio-cor: rgba(139, 102, 51, .7);
   --fio-cor-fraca: rgba(91, 63, 49, .14);
@@ -52,90 +49,123 @@ body[data-section="atendimentos"] .portal-header__account.conta-gatilho {
 
 .care-page { position: relative; }
 .care-page > :is(section, header, footer) { box-sizing: border-box; max-width: 100%; min-width: 0; }
-.care-page .fio-da-jornada { left: clamp(6px, 1.6vw, 28px); }
 
 /* ------------------------------------------------------------------
  * Abertura
  * ------------------------------------------------------------------ */
 
 .care-hero {
+  --care-hero-gutter: clamp(32px, 5vw, 88px);
+  --care-hero-bright: #fff7e9;
+  --care-hero-muted: #e5d9c8;
+  --care-hero-gold: #efd398;
   position: relative;
   box-sizing: border-box;
-  grid-template-columns: minmax(430px, 42%) minmax(0, 58%);
+  grid-template-columns: minmax(0, 1fr);
   gap: 0;
   align-items: stretch;
   width: 100%;
-  height: 100svh;
-  min-height: 820px;
+  min-height: max(700px, 100svh);
   padding: 92px 0 0;
-  color: var(--care-ivory);
-  background:
-    radial-gradient(circle at 82% 18%, rgba(195, 156, 85, .09), transparent 32%),
-    var(--care-night);
+  color: var(--care-hero-bright);
+  background: var(--care-night);
 }
 
 .care-hero-visual {
+  position: absolute;
+  inset: 92px 0 0 20%;
   min-height: 0;
   border-radius: 0;
   box-shadow: none;
+  background: var(--care-night) url("../media/atendimentos-hero.webp") center 52% / cover no-repeat;
 }
 
-.care-hero-visual::after { background: linear-gradient(180deg, transparent 48%, rgba(18, 17, 12, .7)); }
-.care-hero-visual img { min-height: 0; filter: saturate(.9) contrast(1.02) brightness(.9); object-position: center 42%; }
+.care-hero-visual video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 52%;
+}
+
+.care-hero-visual::after {
+  background:
+    linear-gradient(90deg, var(--care-night), rgba(32, 29, 21, .95) 13%, rgba(32, 29, 21, .64) 29%, transparent 57%),
+    linear-gradient(0deg, rgba(23, 20, 14, .9), transparent 38%);
+}
+
+.care-hero-video-control,
 .care-hero-visual figcaption {
   position: absolute;
-  z-index: 2;
-  bottom: 46px;
-  left: clamp(30px, 4vw, 66px);
-  max-width: 12ch;
-  color: rgba(245, 237, 223, .88);
-  font: italic 400 clamp(1.05rem, 1.45vw, 1.4rem)/1.25 Georgia, "Times New Roman", serif;
+  z-index: 1;
+  left: 42%;
+}
+
+.care-hero-video-control {
+  bottom: 24px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid rgba(255, 247, 233, .48);
+  border-radius: 999px;
+  color: var(--care-hero-bright);
+  background: #282319;
+  font: 600 .8rem/1.2 Arial, Helvetica, sans-serif;
+  cursor: pointer;
+}
+
+.care-hero-video-control:hover { background: #433727; }
+
+.care-hero-visual figcaption {
+  bottom: 82px;
+  color: var(--care-hero-bright);
+  font: italic 400 clamp(1.05rem, 1.35vw, 1.3rem)/1.3 Georgia, "Times New Roman", serif;
+  text-shadow: 0 1px 6px #13110b;
 }
 
 .care-hero-content {
+  position: relative;
+  z-index: 2;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(198px, 254px);
-  grid-template-rows: minmax(0, 1fr) auto;
-  column-gap: clamp(28px, 3.6vw, 62px);
+  grid-template-columns: minmax(0, 1fr) minmax(230px, 266px);
+  align-items: center;
+  gap: clamp(32px, 5vw, 80px);
+  width: min(100%, 1540px);
   min-width: 0;
-  padding: clamp(42px, 5.3vh, 62px) clamp(34px, 4.5vw, 72px) clamp(26px, 3vh, 38px);
+  margin-inline: auto;
+  padding: clamp(36px, 6svh, 80px) var(--care-hero-gutter);
+  pointer-events: none;
 }
 
-.care-hero-copy {
-  grid-row: 1;
-  grid-column: 1;
-  align-self: center;
-  max-width: none;
-}
+.care-hero-copy,
+.care-indice { min-width: 0; pointer-events: auto; }
+.care-hero-copy { max-width: 33rem; }
 
-.care-hero .care-kicker { color: var(--care-brass); }
+.care-hero .care-kicker { margin-bottom: 12px; color: var(--care-hero-gold); }
 .care-hero h1 {
-  color: var(--care-ivory);
-  font-size: clamp(4.4rem, 5.45vw, 6.4rem);
-  line-height: .82;
-  letter-spacing: -.072em;
+  color: var(--care-hero-bright);
+  font-size: clamp(3.75rem, 5.35vw, 6.4rem);
+  line-height: 1;
+  letter-spacing: -.065em;
 }
 .care-subtitle {
-  margin-top: 16px;
-  color: rgba(245, 237, 223, .55);
-  font: 700 .62rem/1 Arial, Helvetica, sans-serif;
-  letter-spacing: .18em;
+  margin: 8px 0 0;
+  color: var(--care-hero-muted);
+  font: 700 .72rem/1.4 Arial, Helvetica, sans-serif;
+  letter-spacing: .16em;
   text-transform: uppercase;
 }
 .care-hero-statement {
-  max-width: 20ch;
+  max-width: 24ch;
   margin: 26px 0 0;
-  color: var(--care-ivory);
-  font: 400 clamp(1.65rem, 2.1vw, 2.4rem)/1.06 Georgia, "Times New Roman", serif;
-  letter-spacing: -.035em;
+  font: 400 clamp(1.65rem, 2.25vw, 2.4rem)/1.14 Georgia, "Times New Roman", serif;
+  letter-spacing: -.025em;
 }
 /* Entrada direta para o pedido de horário (Meu Potala), sem sair da composição do hero. */
 .care-hero-acao {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 16px;
-  margin: 24px 0 0;
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  margin: 22px 0 0;
 }
 .care-hero-agendar {
   display: inline-flex;
@@ -146,34 +176,34 @@ body[data-section="atendimentos"] .portal-header__account.conta-gatilho {
   border-radius: 999px;
   background: var(--care-ivory, #f5eddf);
   color: #1f2a24;
-  font: 700 .72rem/1 Arial, Helvetica, sans-serif;
-  letter-spacing: .14em;
+  font: 700 .76rem/1.3 Arial, Helvetica, sans-serif;
+  letter-spacing: .09em;
   text-transform: uppercase;
   text-decoration: none;
   transition: background .25s ease;
 }
 .care-hero-agendar:hover { background: var(--care-brass, #c9a46a); }
-.care-hero-agendar:focus-visible { outline: 2px solid var(--care-brass, #c9a46a); outline-offset: 3px; }
-.care-hero-acao__nota { max-width: 36ch; color: rgba(245, 237, 223, .62); font-size: .78rem; line-height: 1.45; }
+.care-hero :is(a, button):focus-visible { outline: 2px solid var(--care-hero-gold); outline-offset: 3px; }
+.care-hero-acao__nota { max-width: 47ch; color: var(--care-hero-muted); font-size: .875rem; line-height: 1.5; }
 @media (prefers-reduced-motion: reduce) { .care-hero-agendar { transition: none; } }
 
 .care-lead {
-  max-width: 48ch;
-  margin-top: 18px;
-  color: rgba(245, 237, 223, .68);
-  font-size: clamp(.86rem, .96vw, 1rem);
-  line-height: 1.62;
+  max-width: 44ch;
+  margin: 14px 0 0;
+  color: var(--care-hero-muted);
+  font-size: 1rem;
+  line-height: 1.55;
 }
 
 /* Índice do capítulo: liberdade de navegação sem quebrar a ordem da narrativa. */
 .care-indice {
-  grid-row: 1;
-  grid-column: 2;
-  align-self: center;
-  min-width: 0;
+  padding: 20px 22px;
+  border: 1px solid rgba(255, 247, 233, .2);
+  border-radius: 18px;
+  background: rgba(31, 27, 19, .9);
 }
 
-.care-indice .care-kicker { margin-bottom: 10px; color: rgba(245, 237, 223, .45); }
+.care-indice .care-kicker { margin-bottom: 12px; }
 
 .care-indice ol {
   display: grid;
@@ -184,61 +214,19 @@ body[data-section="atendimentos"] .portal-header__account.conta-gatilho {
 
 .care-indice a {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
-  align-items: baseline;
-  padding: 10px 0;
-  border-top: 1px solid rgba(245, 237, 223, .13);
-  color: rgba(245, 237, 223, .7);
-  font: 400 .78rem/1.25 Arial, Helvetica, sans-serif;
-  text-decoration: none;
-  transition: color var(--movimento-rapido) var(--movimento-saida), transform var(--movimento-medio) var(--movimento-saida);
-}
-
-.care-indice li:last-child a { border-bottom: 1px solid rgba(245, 237, 223, .13); }
-.care-indice a span { color: var(--care-brass); font-size: .62rem; letter-spacing: .14em; }
-.care-indice a:hover { color: var(--care-ivory); }
-.care-indice a[aria-current="true"] { color: var(--care-ivory); transform: translateX(9px); }
-
-.care-rolagem {
-  display: flex;
-  grid-row: 2;
-  grid-column: 1 / -1;
+  grid-template-columns: 26px minmax(0, 1fr);
   align-items: center;
-  gap: 12px;
-  margin: 0;
-  color: rgba(245, 237, 223, .48);
-  font: 700 .58rem/1 Arial, Helvetica, sans-serif;
-  letter-spacing: .22em;
-  text-transform: uppercase;
+  min-height: 44px;
+  padding: 8px 0;
+  border-top: 1px solid rgba(255, 247, 233, .16);
+  color: var(--care-hero-bright);
+  font: 500 .875rem/1.35 Arial, Helvetica, sans-serif;
+  text-decoration: none;
 }
 
-.care-rolagem i {
-  position: relative;
-  display: block;
-  width: 22px;
-  height: 34px;
-  border: 1px solid rgba(245, 237, 223, .28);
-  border-radius: 999px;
-}
-
-.care-rolagem i::after {
-  position: absolute;
-  top: 7px;
-  left: 50%;
-  width: 3px;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--care-brass);
-  animation: care-roda 1.9s ease-in-out infinite;
-  content: "";
-  transform: translateX(-50%);
-}
-
-@keyframes care-roda {
-  0% { opacity: 0; transform: translate(-50%, 0); }
-  30% { opacity: 1; }
-  100% { opacity: 0; transform: translate(-50%, 11px); }
-}
+.care-indice li:first-child a { grid-template-columns: minmax(0, 1fr); }
+.care-indice a span { color: var(--care-hero-gold); font-size: .7rem; }
+.care-indice a:is(:hover, [aria-current="true"]) { color: var(--care-hero-gold); }
 
 /* ------------------------------------------------------------------
  * 01 · Praça de caminhos
@@ -501,26 +489,35 @@ body[data-section="atendimentos"] .portal-header__account.conta-gatilho {
  * ------------------------------------------------------------------ */
 
 @media (max-width: 1180px) {
-  .care-hero { grid-template-columns: 36% 64%; }
-  .care-hero-content { grid-template-columns: minmax(0, 1fr) 210px; padding-inline: 38px; }
-  .care-hero h1 { font-size: clamp(4rem, 5.2vw, 5.4rem); }
   .resource-hero__chips button { padding-inline: 11px; }
   .care-caminhos-grade { grid-template-columns: minmax(0, 1fr) minmax(260px, .9fr); }
 }
 
+@media (max-width: 1000px) {
+  body[data-section="atendimentos"] .portal-header { grid-template-columns: minmax(0, 1fr) auto; }
+  body[data-section="atendimentos"] .portal-header__nav { display: none; }
+}
+
 @media (max-width: 900px) {
+  body[data-section="atendimentos"] .portal-header { min-height: 76px; padding-block: 14px; }
   .care-hero {
-    grid-template-columns: 1fr;
-    height: auto;
+    --care-hero-gutter: clamp(20px, 5vw, 44px);
     min-height: 0;
     padding-top: 76px;
   }
-  .care-hero-visual { min-height: 64svh; }
-  .care-hero-content { grid-template-columns: 1fr; grid-template-rows: auto; padding: 48px 28px; }
-  .care-hero-copy,
-  .care-indice { grid-row: auto; grid-column: 1; }
-  .care-indice { margin-top: 34px; }
-  .care-rolagem { display: none; }
+  .care-hero-visual { position: relative; inset: auto; height: clamp(174px, 48vw, 330px); }
+  .care-hero-visual::after { background: linear-gradient(0deg, var(--care-night), transparent 54%); }
+  .care-hero-visual figcaption {
+    bottom: 24px;
+    left: var(--care-hero-gutter);
+    max-width: min(17ch, 42%);
+    font-size: 1rem;
+  }
+  .care-hero-video-control { bottom: 18px; right: var(--care-hero-gutter); left: auto; }
+  .care-hero-content { grid-template-columns: minmax(0, 1fr); gap: 28px; padding-block: 22px 36px; }
+  .care-hero h1 { font-size: clamp(2.45rem, 12.6vw, 4.6rem); }
+  .care-hero-statement { margin-top: 20px; }
+  .care-indice { width: min(100%, 33rem); }
 
   .care-caminhos-grade { grid-template-columns: 1fr; }
   .care-caminhos .resource-hero__tools,
@@ -537,11 +534,6 @@ body[data-section="atendimentos"] .portal-header__account.conta-gatilho {
 
 @media (max-width: 600px) {
   .care-page :is(.care-hero-content, .care-hero-copy, .care-indice, .care-caminhos-grade, .resource-hero__tools, .resource-hero__panel) { min-width: 0; }
-  .care-hero-visual { min-height: 57svh; }
-  .care-hero-visual figcaption { bottom: 24px; }
-  .care-hero-content { padding: 42px 20px; }
-  .care-hero h1 { font-size: clamp(3rem, 13.5vw, 4.6rem); }
-  .care-hero-statement { font-size: 1.75rem; }
   .care-caminhos { padding-inline: 20px; }
   .care-faixa-head { grid-template-columns: 1fr; gap: 10px; }
   .care-possibilities .care-section-head { grid-template-columns: 1fr; gap: 10px; }
@@ -550,8 +542,11 @@ body[data-section="atendimentos"] .portal-header__account.conta-gatilho {
   .care-possibilities .care-section-head > p:last-child { grid-column: 1; }
 }
 
+@media (max-width: 360px) {
+  body[data-section="atendimentos"] .portal-header { column-gap: 8px; padding-inline: 12px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .care-rolagem i::after,
   .care-oracles-orbita svg { animation: none; }
   .care-spectrum article,
   .care-spectrum__arco,
@@ -609,8 +604,8 @@ body[data-section="atendimentos"] .portal-header__nav a { padding-block: 16px; }
 .care-diretorio-grade summary { cursor: pointer; font-weight: bold; }
 .care-diretorio-grade a { color: inherit; text-underline-offset: .2em; }
 
-.care-hero-diretorio { display: flex; flex-wrap: wrap; gap: .6rem 1rem; margin-block: .7rem; }
-.care-hero-diretorio a { color: inherit; font-weight: 600; text-underline-offset: .24em; }
+.care-hero-diretorio { display: flex; flex-wrap: wrap; gap: .65rem 1rem; margin-top: 16px; }
+.care-hero-diretorio a { color: inherit; font-size: .9rem; font-weight: 600; text-underline-offset: .24em; }
 .care-diretorio-busca { max-width: 78rem; margin: 1.3rem auto 0; }
 .care-diretorio-busca label { display: block; margin-bottom: .4rem; font-weight: 600; }
 .care-diretorio-busca input {

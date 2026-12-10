@@ -1,20 +1,371 @@
-/* Local extension of original Atendimentos; no shared styles changed. */
-.care-cena-escuta{position:relative;isolation:isolate;overflow:hidden;min-height:80vh;padding:clamp(70px,12vw,170px) max(6vw,24px);background:#263e37;color:#f6eddc;display:flex;flex-direction:column;justify-content:center;gap:28px}.care-cena-escuta h2{font:400 clamp(32px,4.7vw,78px)/1.2 Georgia,serif;max-width:1100px;margin:0}.care-cena-escuta h2>span{display:block}.care-cena-escuta>p{max-width:620px;line-height:1.8}.care-cena-escuta>a{color:#f6eddc;border-bottom:1px solid #cbb78e;align-self:flex-start;padding:12px 0;min-height:44px}.care-cena-orbita{position:absolute;z-index:-1;width:650px;height:650px;right:-200px;top:0;border:1px solid #cbb78e44;border-radius:50%;pointer-events:none}.care-cena-orbita span{position:absolute;inset:60px;border:1px solid #cbb78e44;border-radius:50%}.care-cena-orbita span:nth-child(2){inset:130px}.care-cena-orbita span:nth-child(3){inset:200px}@media(prefers-reduced-motion:no-preference){.care-cena-orbita{animation:care-local-drift 18s ease-in-out infinite alternate}@keyframes care-local-drift{to{transform:translate(-35px,25px) scale(1.06)}}}.care-cena-escuta a:focus-visible{outline:3px solid #ead7a9;outline-offset:6px}@media(max-width:700px){.care-cena-escuta{min-height:65vh}.care-cena-orbita{opacity:.45;right:-430px}}
+/* O mesmo fundo acompanha os capítulos editoriais até a entrada do diretório. */
+.care-page { overflow: clip; }
 
-.care-intencoes{padding:clamp(60px,8vw,130px) max(6vw,24px);background:#f2eee7;color:#263d35;display:grid;grid-template-columns:.8fr 1.2fr;gap:8vw}.care-intencoes h2{font:400 clamp(32px,4vw,64px)/1.12 Georgia,serif;margin:20px 0}.care-intencoes p{line-height:1.8;max-width:540px}.care-intencoes header>a,.care-intencoes details a{display:inline-block;padding:12px 0;text-underline-offset:5px}.care-intencoes details{border-bottom:1px solid #aaa38d;padding:18px 0}.care-intencoes summary{cursor:pointer;font:400 clamp(18px,1.8vw,26px)/1.4 Georgia,serif;min-height:44px}.care-intencoes details[open] summary{color:#785c2c}.care-intencoes details>div{padding:14px 0}.care-intencoes a:focus-visible,.care-intencoes summary:focus-visible{outline:3px solid #785c2c;outline-offset:5px}.care-spectrum{display:grid!important;grid-template-columns:1.35fr 1fr!important;gap:35px!important}.care-spectrum article{width:auto!important;min-width:0!important;position:relative;overflow:hidden;border-radius:0!important;padding:clamp(28px,4vw,65px)!important}.care-spectrum article:first-child{grid-row:span 2;min-height:650px;background:linear-gradient(0deg,#172d27ed,#172d2744),url('../media/atendimentos-sala-viva.webp') center/cover;color:#fff5e4;display:flex;flex-direction:column;justify-content:flex-end}.care-spectrum article:nth-child(2){background:#e4dac6}.care-spectrum article:nth-child(3){background:#d5ddcf}.care-spectrum article:nth-child(4){grid-column:1/-1;background:#263e37;color:#f6eddc;min-height:260px}.care-spectrum article h3{font-size:clamp(30px,3.5vw,55px)!important}.care-spectrum article p{line-height:1.8;max-width:550px}.care-spectrum article a{display:inline-flex;position:relative;z-index:2;align-self:flex-start;padding:12px 0;min-height:44px;border-bottom:1px solid currentColor;color:inherit;text-decoration:none}.care-spectrum article:first-child h3,.care-spectrum article:first-child p,.care-spectrum article:nth-child(4) h3,.care-spectrum article:nth-child(4) p{color:inherit!important}.care-cena-pausada .care-cena-orbita{animation-play-state:paused!important}@media(max-width:760px){.care-intencoes{grid-template-columns:1fr;gap:25px}.care-spectrum{grid-template-columns:1fr!important}.care-spectrum article:first-child{grid-row:auto;min-height:480px}.care-spectrum article:nth-child(4){grid-column:auto}.care-intencoes{padding:60px 24px}}@media(prefers-reduced-motion:reduce){.care-cena-orbita{animation:none!important}}
+.care-page .fio-da-jornada { z-index: 2; left: -24px; }
+
+.care-percurso {
+  --percurso-ivory: #fff7e9;
+  --percurso-muted: #e8dcc9;
+  --percurso-gold: #efd398;
+  --percurso-line: #efd39845;
+  --percurso-card: #211d16ed;
+  --percurso-gutter: clamp(28px, 6vw, 94px);
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  color: var(--percurso-ivory);
+  background: var(--care-night);
+}
+
+.care-percurso-fundo {
+  position: sticky;
+  z-index: -1;
+  top: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.care-percurso-cena {
+  --care-percurso-progresso: 0;
+  --percurso-enquadramento: 32% 52%;
+  --percurso-tonalidade: rgb(32 29 21 / calc(.42 - var(--care-percurso-progresso) * .39));
+  --percurso-sombra: linear-gradient(90deg, var(--care-night) 4%, #201d15ed 29%, #201d1588 54%, #201d152c 83%, #201d1542);
+  position: absolute;
+  inset: 0 0 auto;
+  height: 100svh;
+  overflow: hidden;
+}
+
+.care-percurso-cena::before,
+.care-percurso-cena::after,
+.care-percurso-cena video {
+  position: absolute;
+  inset: 0;
+}
+
+.care-percurso-cena::before,
+.care-percurso-cena video {
+  transform: scale(calc(1.14 - var(--care-percurso-progresso) * .14));
+  transform-origin: var(--percurso-enquadramento);
+}
+
+.care-percurso-cena::before {
+  content: "";
+  background: url("../media/atendimentos-percurso.webp") var(--percurso-enquadramento) / cover no-repeat;
+}
+
+.care-percurso-cena video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  visibility: hidden;
+  object-fit: cover;
+  object-position: var(--percurso-enquadramento);
+}
+
+.care-percurso-cena[data-video-pronto="true"] video { visibility: visible; }
+
+.care-percurso-cena::after {
+  content: "";
+  background:
+    linear-gradient(var(--percurso-tonalidade), var(--percurso-tonalidade)),
+    var(--percurso-sombra),
+    linear-gradient(180deg, #201d15, #201d1500 25%, #201d1500 72%, #201d15);
+}
+
+.care-percurso > section {
+  position: relative;
+  width: min(100%, 1480px);
+  min-width: 0;
+  margin-inline: auto;
+  padding: clamp(68px, 8.4vw, 128px) var(--percurso-gutter);
+  color: var(--percurso-ivory);
+  background: transparent;
+}
+
+.care-percurso > section + section::before {
+  position: absolute;
+  top: 0;
+  right: var(--percurso-gutter);
+  left: var(--percurso-gutter);
+  height: 1px;
+  background: linear-gradient(90deg, var(--percurso-line), transparent);
+  content: "";
+}
+
+.care-percurso :is(.care-kicker, .care-index, .care-spectrum__num, .care-access-list article > span) {
+  color: var(--percurso-gold);
+}
+
+.care-percurso :is(.care-faixa-lead, .care-prose p, .care-section-head > p:last-child, .care-oracles-copy > p, .care-access-list p) {
+  color: var(--percurso-muted);
+}
+
+.care-percurso :is(a, button, input, summary):focus-visible {
+  outline: 2px solid var(--percurso-gold);
+  outline-offset: 4px;
+}
+
+.care-percurso :is(.care-faixa-head, .care-section-head, .care-caminhos-grade, .care-spectrum, .care-access-list) {
+  width: 100%;
+}
+
+.care-percurso :is(.care-faixa-head, .care-section-head) {
+  margin-bottom: clamp(30px, 4vw, 56px);
+}
+
+.care-percurso .care-faixa-head { grid-template-columns: 28px minmax(0, 1fr); gap: 16px; }
+
+.care-percurso :is(.care-faixa-head h2, .care-heading h2, .care-section-head h2, .care-oracles h2, .care-intencoes h2) {
+  max-width: 22ch;
+  margin: 0;
+  color: var(--percurso-ivory);
+  font: 400 clamp(2.25rem, 4.25vw, 4.6rem)/1.05 Georgia, "Times New Roman", serif;
+  letter-spacing: -.04em;
+  text-wrap: balance;
+}
+
+.care-percurso .care-faixa-lead { margin-top: 16px; }
+
+.care-percurso .care-caminhos {
+  padding-bottom: clamp(56px, 7vw, 100px);
+}
+
+.care-percurso .care-resource-hero {
+  --resource-paper: var(--percurso-ivory);
+  --resource-muted: var(--percurso-muted);
+  --resource-accent: var(--percurso-gold);
+  --resource-chip-line: var(--percurso-line);
+}
+
+.care-percurso :is(.resource-hero__tools, .resource-hero__panel, .care-intencoes-lista, .care-prose) {
+  min-width: 0;
+  padding: clamp(18px, 2.8vw, 36px);
+  border: 1px solid var(--percurso-line);
+  border-radius: 18px;
+  background: var(--percurso-card);
+}
+
+.care-percurso .resource-hero__panel .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.care-percurso .resource-hero__item small {
+  color: var(--percurso-muted);
+  font-size: .75rem;
+}
+
+.care-intencoes {
+  display: grid;
+  grid-template-columns: minmax(0, .83fr) minmax(0, 1.17fr);
+  align-items: start;
+  gap: clamp(28px, 6vw, 96px);
+}
+
+.care-intencoes p,
+.care-cena-escuta > p {
+  max-width: 53ch;
+  color: var(--percurso-muted);
+  line-height: 1.65;
+}
+
+.care-intencoes .care-kicker,
+.care-cena-escuta .care-kicker { margin: 0 0 12px; }
+
+.care-intencoes a,
+.care-cena-escuta > a,
+.care-percurso .care-text-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--percurso-gold);
+  text-underline-offset: .24em;
+}
+
+.care-intencoes-lista details + details { border-top: 1px solid var(--percurso-line); }
+
+.care-intencoes-lista summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 48px;
+  padding-block: 8px;
+  font: 400 clamp(1.05rem, 1.65vw, 1.4rem)/1.3 Georgia, "Times New Roman", serif;
+  list-style: none;
+  cursor: pointer;
+}
+
+.care-intencoes-lista summary::-webkit-details-marker { display: none; }
+
+.care-intencoes-lista summary::after {
+  flex: 0 0 12px;
+  height: 12px;
+  background:
+    linear-gradient(currentColor, currentColor) center / 100% 1px no-repeat,
+    linear-gradient(currentColor, currentColor) center / 1px 100% no-repeat;
+  color: var(--percurso-gold);
+  content: "";
+}
+
+.care-intencoes-lista details[open] summary { color: var(--percurso-gold); }
+.care-intencoes-lista details[open] summary::after { background-size: 100% 1px, 0 0; }
+.care-intencoes-lista details > div { padding-bottom: 12px; }
+.care-intencoes-lista details p { margin: 0; }
+
+.care-cena-escuta {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 16px;
+  min-height: min(680px, 83svh);
+}
+
+.care-cena-escuta h2 {
+  margin: 0;
+  color: var(--percurso-ivory);
+  font: 400 clamp(2.2rem, 4.7vw, 5rem)/1.12 Georgia, "Times New Roman", serif;
+  letter-spacing: -.035em;
+}
+
+.care-cena-escuta h2 > span { display: block; }
+.care-cena-escuta > p { margin: 4px 0; }
+
+.care-percurso .care-orientation { gap: clamp(28px, 6vw, 96px); }
+.care-percurso .care-prose a { color: var(--percurso-gold); }
+.care-percurso .care-prose :is(details, li) { color: var(--percurso-muted); }
+.care-percurso .care-prose .care-text-link { margin-top: 10px; }
+
+.care-percurso .care-possibilities .care-section-head {
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 12px 16px;
+}
+
+.care-percurso .care-section-head > p:last-child {
+  max-width: 52ch;
+  margin: 8px 0 0;
+}
+
+.care-percurso .care-spectrum {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 18px;
+  border: 0;
+}
+
+.care-percurso .care-spectrum article {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 14px;
+  min-width: 0;
+  padding: clamp(22px, 4vw, 54px);
+  border: 1px solid var(--percurso-line);
+  border-radius: 18px;
+  color: var(--percurso-ivory);
+  background: var(--percurso-card);
+  transform: none;
+}
+
+.care-percurso .care-spectrum article::before { content: none; }
+.care-percurso .care-spectrum__arco { display: none; }
+
+.care-percurso .care-spectrum article.is-ativa,
+.care-percurso .care-spectrum article:focus-within {
+  border-color: var(--percurso-gold);
+}
+
+.care-percurso .care-spectrum article:first-child {
+  grid-row: span 2;
+  justify-content: end;
+  min-height: 500px;
+  background: linear-gradient(0deg, #171d16 10%, #171d16da 38%, #171d1652 73%), url("../media/atendimentos-sala-viva.webp") center / cover;
+}
+
+.care-percurso .care-spectrum article:nth-child(3),
+.care-percurso .care-spectrum article:last-child { background-color: #24342ceb; }
+
+.care-percurso .care-spectrum article:last-child { grid-column: 1 / -1; }
+
+.care-percurso .care-spectrum article .care-spectrum__num { color: var(--percurso-gold); }
+
+.care-percurso .care-spectrum article h3 {
+  color: var(--percurso-ivory);
+  font-size: clamp(1.8rem, 3.3vw, 3rem);
+  line-height: 1.08;
+}
+
+.care-percurso .care-spectrum p { color: var(--percurso-muted); }
+
+.care-percurso .care-spectrum a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--percurso-gold);
+  line-height: 1.4;
+  text-underline-offset: .25em;
+}
+
+.care-percurso .care-oracles {
+  grid-template-columns: minmax(0, .55fr) minmax(0, 1.45fr);
+  gap: clamp(24px, 5vw, 72px);
+}
+
+.care-percurso .care-oracles-orbita svg { animation: none; }
+.care-percurso :is(.care-oracles-marca, .care-oracles-copy) { width: 100%; max-width: none; }
+.care-percurso .care-oracles-copy > p { margin-top: 16px; }
+.care-percurso .care-oracles-copy a { color: var(--percurso-gold); }
+.care-percurso .care-oraculos-opcoes article { border-color: var(--percurso-line); }
+
+.care-percurso .care-access {
+  background: linear-gradient(180deg, transparent, var(--care-night));
+}
+
+.care-percurso .care-access-list { border-color: var(--percurso-line); }
+
+.care-percurso .care-access-list article {
+  padding-inline: 0;
+  border-color: var(--percurso-line);
+}
+
+.care-percurso .care-access-list h3 { color: var(--percurso-ivory); }
+
+@media (max-width: 800px) {
+  .care-percurso { --percurso-gutter: clamp(20px, 5vw, 44px); }
+  .care-percurso .resource-hero__panel { margin-top: 14px; }
+  .care-percurso .resource-hero__chips { flex-wrap: wrap; overflow-x: visible; }
+  .care-intencoes,
+  .care-percurso .care-oracles,
+  .care-percurso .care-spectrum { grid-template-columns: minmax(0, 1fr); }
+  .care-percurso .care-spectrum article:first-child { grid-row: auto; min-height: 360px; }
+  .care-percurso .care-spectrum article:last-child { grid-column: auto; }
+  .care-percurso-cena {
+    --percurso-enquadramento: 62% 52%;
+    --percurso-sombra: linear-gradient(90deg, #201d15ed, #201d1599 75%, #201d1585);
+  }
+  .care-oracles-copy { align-self: start; }
+}
+
+@media (max-width: 560px) {
+  .care-percurso :is(.care-faixa-head, .care-possibilities .care-section-head) { grid-template-columns: minmax(0, 1fr); }
+  .care-percurso .care-possibilities .care-section-head > p,
+  .care-percurso .care-possibilities .care-section-head h2 { grid-column: 1; }
+  .care-percurso .care-access-list article { grid-template-columns: 23px minmax(0, 1fr); }
+  .care-cena-escuta { min-height: min(520px, 78svh); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .care-percurso-cena { --percurso-tonalidade: #201d1559; }
+  .care-percurso-cena::before { transform: none; }
+  .care-percurso-cena video { display: none; }
+}
+
 .care-filtros-avancados{width:100%;padding:16px 0;border-block:1px solid #b1a58f}.care-filtros-avancados>summary{cursor:pointer;min-height:44px;padding:12px 0;font-weight:600}.care-filtros-avancados>div{display:flex;flex-wrap:wrap;gap:20px;padding:16px 0}.care-filtros-avancados label{flex:1;min-width:min(100%,200px)}.care-filtros-avancados select{width:100%}.care-filtros-avancados summary:focus-visible{outline:3px solid #785c2c;outline-offset:4px}
 body[data-section=atendimentos]:has(#erro-ambiente){padding-top:var(--care-warning-height,80px)}.care-page section[id]{scroll-margin-top:calc(var(--care-warning-height,0px) + 24px)}
 .care-instrumento{display:block;width:150px;height:130px;object-fit:contain;margin:16px 0}
 @media(max-width:700px){body[data-section=atendimentos] .pa-bolinha__texto{display:none!important}body[data-section=atendimentos] .pa-bolinha{max-width:56px!important}}
-
-/* Family tiles replace the old three-column rows, including their internal layout. */
-.care-spectrum article{display:flex!important;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:24px!important;grid-template-columns:none!important;overflow:visible;transform:none!important;box-sizing:border-box;min-width:0}
-.care-spectrum article:first-child{justify-content:flex-end}
-.care-spectrum article :is(h3,p,a){min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:break-word}
-.care-spectrum article h3{font-size:clamp(28px,3.2vw,48px)!important;line-height:1.18}
-.care-spectrum article p{color:inherit}
-.care-spectrum article a{align-self:flex-start;white-space:normal;line-height:1.5}
-.care-spectrum article::before{inset:0;display:none}
-.care-spectrum__arco{display:none}
-.care-spectrum article:first-child{background-image:linear-gradient(0deg,#172d27f0,#172d2780),url('../media/atendimentos-sala-viva.webp')}
-@media(max-width:1100px) and (min-width:761px){.care-spectrum{grid-template-columns:1fr 1fr!important}.care-spectrum article{padding:28px!important}.care-spectrum article h3{font-size:32px!important}}

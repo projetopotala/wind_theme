@@ -8,22 +8,11 @@ export default Object.freeze({
  "titulo": "Atendimentos",
  "elementos": [
   {
-   "chave": "apresentacao-imagem-1",
-   "tipo": "imagem",
-   "secao": "Apresentação",
-   "rotulo": "Imagem: Sala de atendimento ao fim da tarde: mac",
-   "seletor": "#inicio > figure:nth-child(1) > span:nth-child(1) > img:nth-child(1)",
-   "original": {
-    "src": "media/atendimentos-sala-viva.webp",
-    "alt": "Sala de atendimento ao fim da tarde: maca preparada com toalhas, vela acesa e tigela tibetana sobre o móvel de madeira, bambu junto à cortina"
-   }
-  },
-  {
    "chave": "apresentacao-figcaption-1",
    "tipo": "texto",
    "secao": "Apresentação",
-   "rotulo": "Legenda da imagem",
-   "seletor": "#inicio > figure:nth-child(1) > figcaption:nth-child(2)",
+   "rotulo": "Legenda do vídeo",
+   "seletor": "#inicio .care-hero-visual > figcaption",
    "original": {
     "text": "“Escuta também é um caminho.”"
    }
@@ -83,7 +72,7 @@ export default Object.freeze({
    "tipo": "botao",
    "secao": "Apresentação",
    "rotulo": "Botão: Solicitar um atendimento",
-   "seletor": "#inicio > div:nth-child(2) > div:nth-child(1) > p:nth-child(6) > a:nth-child(1)",
+   "seletor": "#inicio .care-hero-agendar",
    "original": {
     "text": "Solicitar um atendimento",
     "href": "/meu-potala/atendimentos"
