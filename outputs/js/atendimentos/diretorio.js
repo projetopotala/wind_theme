@@ -5,6 +5,7 @@ import { buscarInstituto } from "../ux02-institutional-search.js";
 import { pontuarBloco } from "../home/home-busca.js";
 import { caminhosDaConsulta, correspondeAoElenco, fichaOracularDaConsulta, recusaConsulta, termosDoElenco } from "./consulta-elenco.js";
 import { conectarConsultas } from "./sincronizar-consultas.js";
+import { montarEspecialidades } from "./especialidades.js";
 
 const diretorio = document.querySelector("[data-care-directory]");
 const busca = diretorio.querySelector("[data-care-directory-search]");
@@ -31,6 +32,7 @@ const secoes = Array.from(diretorio.querySelectorAll(".care-diretorio-grade sect
   })),
 }));
 const fichasOraculares = Array.from(diretorio.querySelectorAll("#lista-oraculos .care-elenco-lista a"), (link) => ({ nome: link.textContent, href: link.getAttribute("href") }));
+const especialidades = montarEspecialidades(diretorio, secoes);
 let ofertas = [];
 let estado = "carregando";
 let indiceInstitucional = {};
@@ -106,6 +108,7 @@ function atualizar() {
     return item;
   }));
   renderizarOfertas(catalogo, encontradas, estado);
+  especialidades?.atualizar(ofertas);
 }
 
 busca.hidden = false;

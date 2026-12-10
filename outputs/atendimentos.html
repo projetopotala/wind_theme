@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="css/secoes.css">
   <link rel="stylesheet" href="css/atendimentos.css">
   <link rel="stylesheet" href="css/atendimentos-redesign.css">
+  <link rel="stylesheet" href="css/atendimentos-especialidades.css">
   <link rel="stylesheet" href="css/section-transition.css">
   <link rel="stylesheet" href="css/atendimentos-local-cenas.css">
   <script type="module" src="js/secoes.js"></script>
@@ -242,7 +243,7 @@
         <h2 id="diretorio-titulo">Técnicas, oráculos e astrologias</h2>
         <p>O elenco institucional está inteiro nesta página. Conhecer uma técnica não significa que exista oferta, profissional ou horário disponível. Consulte as ofertas publicadas ou converse com a Recepção.</p>
       </div>
-      <nav class="care-diretorio-entradas" aria-label="Caminhos de descoberta"><a href="#tecnicas">Percorrer o elenco completo</a><a href="oraculos.html">Entrar no território dos Oráculos</a><a href="#astrologias">Conhecer Astrologias</a><a href="#catalogo">Consultar ofertas publicadas</a></nav>
+      <nav class="care-diretorio-entradas" aria-label="Caminhos de descoberta"><a href="#tecnicas">Percorrer o elenco completo</a><a href="#lista-oraculos">Conhecer os Oráculos</a><a href="#astrologias">Conhecer Astrologias</a><a href="#catalogo">Consultar ofertas publicadas</a></nav>
       <aside class="care-descoberta-publicada" aria-labelledby="care-descoberta-titulo">
         <h3 id="care-descoberta-titulo">Para explorar agora</h3>
         <p>Além do elenco, você pode conhecer leituras já publicadas pelo Instituto:</p>
@@ -417,7 +418,27 @@
         <section id="lista-oraculos" aria-labelledby="lista-oraculos-titulo">
           <h3 id="lista-oraculos-titulo">Oráculos</h3>
 
-          <ul class="care-elenco-lista">
+          <div class="care-orbit" role="region" aria-roledescription="carrossel" aria-label="Oráculos" data-care-carousel hidden>
+            <div class="care-orbit__stage" data-care-carousel-stage></div>
+            <div class="care-orbit__info">
+              <div class="care-orbit__selection" role="group" aria-label="Oráculo em foco">
+                <p data-care-carousel-title></p>
+                <button class="care-orbit__open" type="button" data-care-carousel-open>Ver detalhes <span aria-hidden="true">↗</span></button>
+              </div>
+              <div class="care-orbit__controls">
+                <button type="button" data-care-carousel-step="-1" aria-label="Oráculo anterior">←</button>
+                <span class="care-orbit__position" data-care-carousel-position></span>
+                <button type="button" data-care-carousel-step="1" aria-label="Próximo oráculo">→</button>
+                <button class="care-orbit__play" type="button" data-care-carousel-play aria-label="Pausar rotação" title="Pausar rotação"></button>
+              </div>
+            </div>
+            <p class="sr-only" role="status" data-care-carousel-status></p>
+          </div>
+          <div class="care-orbit__links">
+            <button type="button" data-care-carousel-list aria-expanded="false" aria-controls="care-oracle-list" hidden>Ver todos os oráculos</button>
+            <a href="oraculos.html">Comparar leituras na página de Oráculos <span aria-hidden="true">↗</span></a>
+          </div>
+          <ul class="care-elenco-lista" id="care-oracle-list">
             <li><a href="oraculos.html#baralho-cigano">Baralho Cigano</a></li>
             <li><a href="oraculos.html#buzios">Búzios</a></li>
             <li><a href="oraculos.html#i-ching">I-Ching</a></li>
@@ -496,7 +517,6 @@
             <li><a href="oraculos.html#podomancia-leitura-dos-pes">Podomancia (Leitura dos Pés)</a></li>
             <li><a href="oraculos.html#runas-das-bruxas">Runas das Bruxas</a></li>
           </ul>
-          <p><a href="oraculos.html">Explorar as fichas no território dos Oráculos →</a></p>
         </section>
         <section id="astrologias" aria-labelledby="astrologias-titulo">
           <h3 id="astrologias-titulo">Astrologias</h3>
@@ -534,6 +554,28 @@
         </section>
       </div>
     </section>
+
+    <dialog class="care-specialty" aria-labelledby="care-specialty-title" data-care-specialty>
+      <div class="care-specialty__layout">
+        <button class="care-specialty__close" type="button" aria-label="Fechar detalhes" autofocus>×</button>
+        <figure class="care-specialty__holo" aria-hidden="true">
+          <div class="care-specialty__card">
+            <img alt="" width="300" height="300" decoding="async">
+          </div>
+        </figure>
+        <div class="care-specialty__content">
+          <p class="care-specialty__category" data-specialty-category></p>
+          <h2 id="care-specialty-title"></h2>
+          <p class="care-specialty__summary" data-specialty-summary></p>
+          <div class="care-specialty__experience">
+            <h3>Como funciona</h3>
+            <p data-specialty-experience></p>
+          </div>
+          <a class="care-specialty__source" data-specialty-source>Conhecer no site do Instituto <span aria-hidden="true">↗</span></a>
+          <div class="care-specialty__booking" data-specialty-booking></div>
+        </div>
+      </div>
+    </dialog>
 
     <section class="care-orientation care-catalogo" id="catalogo" aria-labelledby="care-catalog-title" data-care-catalog>
       <div>
