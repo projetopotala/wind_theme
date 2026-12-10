@@ -18,24 +18,26 @@ const abertura = document.querySelector('[data-resource-hero="atendimentos"]');
 const catalogo = document.querySelector("[data-care-catalog]");
 const orientacao = busca.querySelector("[data-care-directory-links]");
 const relacionadosRaiz = busca.querySelector("[data-care-related]");
-const alfabeto = diretorio.querySelector(".care-alfabeto");
 const AREAS_RELACIONADAS = new Set(["profissionais", "cursos", "atividades", "programacao", "blog"]);
 const endereco = new URLSearchParams(window.location.search);
 const status = busca.querySelector("[data-care-directory-status]");
-const secoes = Array.from(diretorio.querySelectorAll(".care-diretorio-grade section"), (secao) => ({
-  id: secao.id,
-  secao,
-  lista: secao.querySelector(".care-elenco-lista"),
-  itens: Array.from(secao.querySelectorAll(".care-elenco-lista > li"), (item) => ({
-    item,
-    texto: normalizeResourceQuery(item.textContent),
-  })),
-}));
+const secoes = Array.from(diretorio.querySelectorAll(".care-diretorio-grade section"), (secao) => {
+  const listas = Array.from(secao.querySelectorAll(".care-elenco-lista"), (lista) => ({
+    grupo: lista.closest(".care-tecnicas-grupo"),
+    abertoSemFiltro: false,
+    itens: Array.from(lista.children, (item) => ({
+      item,
+      texto: normalizeResourceQuery(item.textContent),
+    })),
+  }));
+  return { id: secao.id, secao, listas, itens: listas.flatMap(({ itens }) => itens) };
+});
 const fichasOraculares = Array.from(diretorio.querySelectorAll("#lista-oraculos .care-elenco-lista a"), (link) => ({ nome: link.textContent, href: link.getAttribute("href") }));
 const especialidades = montarEspecialidades(diretorio, secoes);
 let ofertas = [];
 let estado = "carregando";
 let indiceInstitucional = {};
+let filtroAnterior = "";
 campo.value = endereco.get("busca") || "";
 const modoInicial = endereco.get("modalidade");
 
@@ -48,6 +50,10 @@ function atualizar() {
   const semOfertaDeAtendimento = caminhosDaConsulta(consulta).some(({ href }) => /^(atividades|cursos|recepcao)\.html/.test(href));
   const categoriaEscolhida = categoria.value;
   const filtrandoOfertas = Boolean(modo.value || profissional.value);
+  const filtroAtual = consulta.trim() || filtrandoOfertas
+    ? JSON.stringify([consulta.trim(), modo.value, profissional.value, categoriaEscolhida])
+    : "";
+  const filtroMudou = filtroAtual !== filtroAnterior;
   const ofertasDaCategoria = categoriaEscolhida ? ofertas.filter((oferta) => {
     const secao = secoes.find(({ id }) => id === categoriaEscolhida);
     const nome = normalizeResourceQuery(oferta.service);
@@ -57,19 +63,31 @@ function atualizar() {
     : filtrarOfertas(ofertasDaCategoria, termos.join(" "), modo.value, profissional.value);
   const nomesDasOfertas = new Set(encontradas.map((oferta) => normalizeResourceQuery(oferta.service)));
   let total = 0;
-  for (const { id, secao, lista, itens } of secoes) {
+  for (const { id, secao, listas } of secoes) {
+    const foraDaCategoria = Boolean(categoriaEscolhida && id !== categoriaEscolhida);
     let visiveis = 0;
-    for (const { item, texto } of itens) {
-      item.hidden = recusando || orientacaoSemTermo || destinoExterno || Boolean(categoriaEscolhida && id !== categoriaEscolhida)
-        || Boolean(consulta.trim() && !correspondeAoElenco(texto, termos))
-        || (filtrandoOfertas && !nomesDasOfertas.has(texto));
-      if (!item.hidden) visiveis += 1;
+    for (const lista of listas) {
+      const { grupo, itens } = lista;
+      let visiveisNaLista = 0;
+      for (const { item, texto } of itens) {
+        item.hidden = recusando || orientacaoSemTermo || destinoExterno || foraDaCategoria
+          || Boolean(consulta.trim() && !correspondeAoElenco(texto, termos))
+          || (filtrandoOfertas && !nomesDasOfertas.has(texto));
+        if (!item.hidden) visiveisNaLista += 1;
+      }
+      visiveis += visiveisNaLista;
+      if (!grupo) continue;
+
+      const estavaOculto = grupo.hidden;
+      grupo.hidden = visiveisNaLista === 0;
+      if (filtroMudou && !filtroAnterior) lista.abertoSemFiltro = grupo.open;
+      if (!filtroAtual && filtroMudou) grupo.open = lista.abertoSemFiltro;
+      if (filtroAtual && !grupo.hidden && (filtroMudou || estavaOculto)) grupo.open = true;
     }
-    secao.hidden = Boolean(categoriaEscolhida && id !== categoriaEscolhida) || visiveis === 0;
-    lista.hidden = visiveis === 0;
+    secao.hidden = visiveis === 0;
     total += visiveis;
   }
-  alfabeto.hidden = Boolean(consulta.trim() || filtrandoOfertas || (categoriaEscolhida && categoriaEscolhida !== "tecnicas"));
+  filtroAnterior = filtroAtual;
   const fichaOracular = fichaOracularDaConsulta(consulta, fichasOraculares);
   const relacionados = recusando ? [{ label: "Conversar com a Recepção", href: "recepcao.html#fale-conosco" }]
     : consulta.trim() ? [...(fichaOracular ? [{ label: `Conhecer ${fichaOracular.nome}`, href: fichaOracular.href }] : []), ...caminhosDaConsulta(consulta), ...filterSectionResources(SECTION_RESOURCES.atendimentos.resources, consulta)]

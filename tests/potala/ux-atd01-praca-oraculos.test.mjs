@@ -14,14 +14,20 @@ function secao(id) {
   return atendimentos.match(new RegExp('<section id="' + id + '"[\\s\\S]*?</section>'))?.[0] || "";
 }
 
-test("o elenco inteiro fica visível sem JavaScript e preserva os totais publicados", () => {
+test("o elenco inteiro pode ser consultado sem JavaScript e preserva os totais publicados", () => {
   for (const [id, total] of [["tecnicas", 145], ["lista-oraculos", 77], ["astrologias", 27]]) {
     const bloco = secao(id);
     assert.ok(bloco, id);
     assert.equal((bloco.match(/<li(?:\s|>)/g) || []).length, total);
-    assert.doesNotMatch(bloco, /<details\b|Ver mais/i);
+    if (id !== "tecnicas") assert.doesNotMatch(bloco, /<details\b|Ver mais/i);
   }
-  assert.match(secao("tecnicas"), /class="care-alfabeto"/);
+  const tecnicas = secao("tecnicas");
+  const grupos = [...tecnicas.matchAll(/<details class="care-tecnicas-grupo" id="categoria-[^"]+">\s*<summary>\s*<img src="(media\/tecnicas\/[^"]+\.webp)"[^>]*>\s*<span>[^<]+<\/span>\s*<\/summary>\s*<ul[^>]+>([\s\S]*?)<\/ul>\s*<\/details>/g)];
+  assert.equal(grupos.length, 9);
+  assert.equal(new Set(grupos.map(([, imagem]) => imagem)).size, 9);
+  const nomes = grupos.flatMap(([, , lista]) => [...lista.matchAll(/<li[^>]*>([^<]+)<\/li>/g)].map(([, nome]) => nome));
+  assert.equal(nomes.length, 145);
+  assert.equal(new Set(nomes).size, 145);
   assert.match(atendimentos, /data-care-reset/);
   assert.match(diretorio, /normalizeResourceQuery/);
 });
