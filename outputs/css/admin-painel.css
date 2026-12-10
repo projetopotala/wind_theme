@@ -156,6 +156,7 @@
 @media (max-width:480px){.pg-config-item{padding:.75rem}.pg-acoes{display:grid}.pg-acoes .op-button{width:100%}}
 /* FIN-PROD-12B: secao "Operacao comercial" da Central Financeira (estado, requisitos, acao unica, avancados, historico). */
 .oc{gap:.7rem}
+.oc>p,.oc>h5,.oc>header h4,.oc>header p,.oc-acao p{margin:0}
 .oc-estado{border:1px solid var(--admin-hairline,rgba(0,0,0,.18));border-radius:.7rem;padding:.7rem .9rem;font-size:.95rem;overflow-wrap:anywhere}
 .oc-estado[data-oc-badge="comercial"]{border-color:var(--admin-green,#6c9b68);border-width:2px}
 .oc-estado[data-oc-badge="parcial"],.oc-estado[data-oc-badge="piloto"]{border-color:var(--admin-gold,#b88a4f);border-width:2px}
@@ -173,4 +174,17 @@
 .oc-avancado{border:1px solid var(--admin-hairline,rgba(0,0,0,.18));border-radius:.7rem;padding:.4rem 1rem .8rem;display:grid;gap:.6rem}
 .oc-avancado summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
 .oc-historico{margin:0;padding-left:1.1rem;display:grid;gap:.3rem;font-size:.88rem;overflow-wrap:anywhere}
+.oc-resumo{margin:0;padding:.5rem .75rem;border-left:3px solid var(--admin-green,#6c9b68);background:var(--admin-green-soft,rgba(108,155,104,.08));font-weight:600}
+.oc-resumo[data-oc-resumo="pendente"]{border-left-color:var(--admin-danger,#b4493f)}
+.oc-alertas{margin:0;padding:.6rem .8rem;border-left:3px solid var(--admin-danger,#b4493f)}
+.oc-alertas ul{margin:.35rem 0 0;padding-left:1.2rem}
+.oc-detalhes{border:1px solid var(--admin-hairline,rgba(0,0,0,.18));border-radius:.7rem;padding:.25rem .8rem;min-width:0}
+.oc-detalhes summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+.oc-detalhes summary:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.oc-detalhes[open]{padding-bottom:.75rem}
+.oc-detalhes .oc-requisitos{margin-top:.65rem}
+.oc-historico{gap:.5rem;margin-top:.65rem}
+.oc-historico li{padding:.55rem .7rem;border:1px solid var(--admin-hairline,rgba(0,0,0,.18));border-radius:.5rem}
+.oc-historico time,.oc-historico small{display:block}
+.oc-historico p{margin:.2rem 0}
 @media (max-width:480px){.oc .op-button{width:100%}}

@@ -1,6 +1,6 @@
 /*
  * FIN-PROD-12B | Secao "Operacao comercial" da Central Financeira.
- * Experiencia simples: um estado, uma lista de requisitos verificados NO SERVIDOR, um botao para ativar e um para
+ * Experiencia simples: um estado, um resumo dos requisitos verificados NO SERVIDOR, um botao para ativar e um para
  * bloquear novas cobrancas em emergencia. Controles avancados ficam recolhidos. Esta tela so chama RPCs do Owner;
  * nenhuma escrita direta, nenhum segredo, nenhuma chave de servico.
  */
@@ -67,6 +67,12 @@ export function renderizarOperacaoComercial(c, { ocupado = false, erro = "", ins
   const cron = k.reconciliador || {};
   const itens = Array.isArray(c.preflight?.itens) ? c.preflight.itens : [];
   const pronto = c.preflight?.ready === true;
+  const pendencias = itens.filter((i) => !i.ok && i.bloqueante);
+  const resumoRequisitos = pronto
+    ? "Requisitos operacionais atendidos"
+    : pendencias.length
+      ? `${pendencias.length} requisito(s) operacional(is) pendente(s)`
+      : "Não foi possível confirmar todos os requisitos operacionais";
   const lista = itens.map((i) => {
     const marca = i.ok ? "ok" : i.bloqueante ? "pendente" : "aviso";
     const simbolo = i.ok ? "✓" : i.bloqueante ? "✗" : "!";
@@ -102,15 +108,17 @@ export function renderizarOperacaoComercial(c, { ocupado = false, erro = "", ins
     <p class="op-muted">Ligar o reconciliador só depois da chamada manual autenticada. Ele sempre confirma o estado no Asaas antes de agir; pagamentos em quarentena nunca são cancelados por ele.</p></details>`;
   const hist = Array.isArray(c.historico) ? c.historico : [];
   const historico = hist.length
-    ? `<ol class="oc-historico">${hist.map((h) => `<li>${e(quando(h.quando))} · ${e(ROTULOS_DE_CHAVE[h.chave] || h.chave)}: ${h.acao === "homologacao" ? "<strong>homologada</strong>" : `${h.de === null ? "—" : h.de ? "ligado" : "desligado"} → <strong>${h.para ? "ligado" : "desligado"}</strong>`}${h.motivo ? ` · ${e(h.motivo)}` : ""} <span class="op-muted">(${h.origem === "owner_rpc" ? "Central" : "SQL direto"})</span></li>`).join("")}</ol>`
+    ? `<ol class="oc-historico">${hist.map((h) => `<li><time>${e(quando(h.quando))}</time><div><strong>${e(ROTULOS_DE_CHAVE[h.chave] || h.chave)}</strong>: ${h.acao === "homologacao" ? "homologada" : `${h.de === null ? "—" : h.de ? "ligado" : "desligado"} → <strong>${h.para ? "ligado" : "desligado"}</strong>`}</div>${h.motivo ? `<p>${e(h.motivo)}</p>` : ""}<small class="op-muted">${e(h.origem === "owner_rpc" ? "Central" : "SQL direto")}${h.autor ? ` · responsável ${e(h.autor)}` : ""}</small></li>`).join("")}</ol>`
     : `<p class="op-muted">Nenhuma mudança registrada ainda.</p>`;
   const externas = Array.isArray(c.dependencias_externas?.itens) ? c.dependencias_externas.itens : [];
   return `<section class="pg-config oc" aria-labelledby="oc-titulo" data-oc-estado="${e(c.estado)}">${cab}
     <p class="oc-estado" data-oc-badge="${e(c.estado)}"><strong>${e(est.rotulo)}</strong> · ${e(est.texto)}</p>
     <p class="op-muted">${e(c.cobrancas_abertas ?? 0)} cobrança(s) aguardando pagamento · ${e(c.quarentenas_ativas ?? 0)} em quarentena · ${e(c.saude_reconciliacao?.revisoes_abertas ?? 0)} revisão(ões) aberta(s) · último evento do Asaas: ${e(quando(c.ultimo_evento_em))}</p>
     <h5>Serviços com Pix</h5>${servicos}
-    <h5>Requisitos verificados no servidor</h5><ul class="oc-requisitos">${lista}</ul>
-    ${externas.length ? `<p class="op-muted" data-oc-externas>Fora do banco (confira no roteiro de publicação): ${externas.map(e).join("; ")}.</p>` : ""}
+    <p class="oc-resumo" role="status" data-oc-resumo="${pronto ? "ok" : "pendente"}">${e(resumoRequisitos)}</p>
+    ${pendencias.length ? `<div class="pg-erro oc-alertas" role="alert"><strong>Pendências críticas:</strong><ul>${pendencias.map((i) => `<li>${e(ROTULOS_DE_REQUISITO[i.chave] || i.chave)}: ${e(i.detalhe)}</li>`).join("")}</ul></div>` : ""}
     <div class="oc-acao">${acao}</div>${avancado}
-    <h5>Histórico de mudanças</h5>${historico}</section>`;
+    <details class="oc-detalhes"><summary>Diagnóstico e segurança</summary><ul class="oc-requisitos">${lista}</ul>
+      ${externas.length ? `<p class="op-muted" data-oc-externas>Fora do banco (confira no roteiro de publicação): ${externas.map(e).join("; ")}.</p>` : ""}</details>
+    <details class="oc-detalhes"><summary>Histórico de mudanças</summary>${historico}</details></section>`;
 }
