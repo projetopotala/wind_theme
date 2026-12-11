@@ -1,0 +1,34 @@
+/* Para empresas. Tudo escopado em .empresas-page; reaproveita temas.css e os tokens de section-guided.css. */
+.empresas-page .empresas-passos { padding: clamp(40px, 7vw, 96px) clamp(20px, 5vw, 72px); }
+.empresas-page .empresas-passos__lista {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+  counter-reset: passo;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 18px;
+}
+.empresas-page .empresas-passos__lista li {
+  counter-increment: passo;
+  background: var(--guided-surface, #2d241d);
+  border: 1px solid var(--guided-line, rgba(239, 228, 212, .2));
+  border-radius: 18px;
+  padding: 22px 20px;
+  color: var(--guided-cream, #efe4d4);
+  line-height: 1.55;
+}
+.empresas-page .empresas-passos__lista li::before {
+  content: counter(passo);
+  display: block;
+  margin-bottom: 8px;
+  color: var(--guided-gold, #c49a5d);
+  font-size: 1.6rem;
+  line-height: 1;
+}
+.empresas-page .empresas-passos__lista strong { display: block; margin-bottom: 4px; font-size: 1.1rem; }
+.empresas-page .empresas-contato { flex-wrap: wrap; gap: 12px; }
+@media (max-width: 640px) {
+  .empresas-page .empresas-passos { padding-inline: 16px; }
+}

@@ -37,7 +37,9 @@ test("não cria páginas que ficaram fora do escopo", async () => {
    * nasce, e não de raspão, meio pronta, porque era fácil aproveitar o
    * gabarito da vizinha.
    */
-  const forbidden = ["para-empresas.html", "trabalhe-conosco.html"];
+  // `para-empresas.html` saiu da lista em 2026-12-11: foi pedida e construída
+  // de propósito (página de convite, sem pacote nem preço, com teste próprio).
+  const forbidden = ["trabalhe-conosco.html"];
   await Promise.all(forbidden.map(async (file) => {
     await assert.rejects(readFile(new URL(file, outputs), "utf8"));
   }));
