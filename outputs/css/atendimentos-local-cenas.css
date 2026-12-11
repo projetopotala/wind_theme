@@ -300,7 +300,7 @@
 }
 
 .care-percurso .care-spectrum article:first-child::before {
-  opacity: .5;
+  opacity: 0;
   background: url("../media/atendimentos-sala-viva.webp") center / cover no-repeat;
   filter: brightness(.72);
   -webkit-mask-image: radial-gradient(ellipse 39% 43% at 78% 23%, #000 52%, transparent 100%), radial-gradient(ellipse 23% 27% at 20% 24%, #000 44%, transparent 100%);
@@ -308,7 +308,7 @@
 }
 
 .care-percurso .care-spectrum article:first-child::after {
-  opacity: .45;
+  opacity: 0;
   background: radial-gradient(ellipse 4% 5% at 18% 42%, #f8c770aa, #f8c77033 48%, transparent 100%);
 }
 
@@ -316,6 +316,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .care-percurso .care-spectrum article:first-child::before {
+    opacity: .5;
     transform-origin: 78% 54%;
     animation: care-folhas-brisa 4.8s ease-in-out infinite alternate;
   }
