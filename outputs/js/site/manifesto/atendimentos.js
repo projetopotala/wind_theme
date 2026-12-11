@@ -1,466 +1,55 @@
-/*
- * Elementos editaveis da pagina "Atendimentos". GERADO a partir da pagina real (Chrome) cruzada com o HTML estatico;
- * cada entrada aponta para UM elemento e guarda o conteudo original (fallback seguro). O HTML da pagina nao e alterado.
- */
+function texto(chave, secao, rotulo, seletor, text) {
+  return { chave, tipo: "texto", secao, rotulo, seletor, original: { text } };
+}
+
+function botao(chave, secao, rotulo, seletor, text, href, destinoFixo = false) {
+  return { chave, tipo: "botao", secao, rotulo, seletor, original: { text, href }, ...(destinoFixo ? { fixo: ["href"] } : {}) };
+}
+
 export default Object.freeze({
- "slug": "atendimentos",
- "arquivo": "atendimentos.html",
- "titulo": "Atendimentos",
- "elementos": [
-  {
-   "chave": "apresentacao-figcaption-1",
-   "tipo": "texto",
-   "secao": "Apresentação",
-   "rotulo": "Legenda do vídeo",
-   "seletor": "#inicio .care-hero-visual > figcaption",
-   "original": {
-    "text": "“Escuta também é um caminho.”"
-   }
-  },
-  {
-   "chave": "apresentacao-p-1",
-   "tipo": "texto",
-   "secao": "Apresentação",
-   "rotulo": "Chamada curta",
-   "seletor": "#inicio > div:nth-child(2) > div:nth-child(1) > p:nth-child(1)",
-   "original": {
-    "text": "03 · O cuidado"
-   }
-  },
-  {
-   "chave": "apresentacao-h1-1",
-   "tipo": "texto",
-   "secao": "Apresentação",
-   "rotulo": "Título principal",
-   "seletor": "#care-title",
-   "original": {
-    "text": "Atendimentos"
-   }
-  },
-  {
-   "chave": "apresentacao-p-2",
-   "tipo": "texto",
-   "secao": "Apresentação",
-   "rotulo": "Parágrafo 2",
-   "seletor": "#inicio > div:nth-child(2) > div:nth-child(1) > p:nth-child(3)",
-   "original": {
-    "text": "& caminhos para cuidar"
-   }
-  },
-  {
-   "chave": "apresentacao-p-3",
-   "tipo": "texto",
-   "secao": "Apresentação",
-   "rotulo": "Parágrafo 3",
-   "seletor": "#inicio > div:nth-child(2) > div:nth-child(1) > p:nth-child(4)",
-   "original": {
-    "text": "Cada pessoa chega com uma história diferente."
-   }
-  },
-  {
-   "chave": "apresentacao-p-4",
-   "tipo": "texto",
-   "secao": "Apresentação",
-   "rotulo": "Parágrafo 4",
-   "seletor": "#inicio > div:nth-child(2) > div:nth-child(1) > p:nth-child(5)",
-   "original": {
-    "text": "Antes de indicar uma técnica, importa compreender o momento, escutar a necessidade e reconhecer possibilidades."
-   }
-  },
-  {
-   "chave": "apresentacao-botao-1",
-   "tipo": "botao",
-   "secao": "Apresentação",
-   "rotulo": "Botão: Solicitar um atendimento",
-   "seletor": "#inicio .care-hero-agendar",
-   "original": {
-    "text": "Solicitar um atendimento",
-    "href": "/meu-potala/atendimentos"
-   },
-   "fixo": [
-    "href"
-   ]
-  },
-  {
-   "chave": "apresentacao-p-5",
-   "tipo": "texto",
-   "secao": "Apresentação",
-   "rotulo": "Chamada curta",
-   "seletor": "#caminhos > header:nth-child(1) > div:nth-child(2) > p:nth-child(1)",
-   "original": {
-    "text": "Praça de caminhos"
-   }
-  },
-  {
-   "chave": "apresentacao-h2-1",
-   "tipo": "texto",
-   "secao": "Apresentação",
-   "rotulo": "Título da seção",
-   "seletor": "#caminhos-title",
-   "original": {
-    "text": "Como você deseja começar?"
-   }
-  },
-  {
-   "chave": "apresentacao-p-6",
-   "tipo": "texto",
-   "secao": "Apresentação",
-   "rotulo": "Parágrafo 6",
-   "seletor": "#caminhos > header:nth-child(1) > div:nth-child(2) > p:nth-child(3)",
-   "original": {
-    "text": "Antes de escolher uma técnica, queremos ajudar você a compreender sua necessidade e encontrar um caminho de cuidado consciente."
-   }
-  },
-  {
-   "chave": "compreender-vem-antes-de-escolher-p-1",
-   "tipo": "texto",
-   "secao": "Compreender vem antes de escolher",
-   "rotulo": "Chamada curta",
-   "seletor": "#orientacao > div:nth-child(1) > p:nth-child(2)",
-   "original": {
-    "text": "Antes da técnica"
-   }
-  },
-  {
-   "chave": "compreender-vem-antes-de-escolher-h2-1",
-   "tipo": "texto",
-   "secao": "Compreender vem antes de escolher",
-   "rotulo": "Título da seção",
-   "seletor": "#orientation-title",
-   "original": {
-    "text": "Compreender vem antes de escolher."
-   }
-  },
-  {
-   "chave": "compreender-vem-antes-de-escolher-p-2",
-   "tipo": "texto",
-   "secao": "Compreender vem antes de escolher",
-   "rotulo": "Parágrafo 2",
-   "seletor": "#orientacao > div:nth-child(2) > p:nth-child(1)",
-   "original": {
-    "text": "Algumas necessidades são físicas; outras atravessam emoções, relações ou perguntas sobre a própria vida. Nem sempre quem chega já sabe nomear aquilo que procura."
-   }
-  },
-  {
-   "chave": "compreender-vem-antes-de-escolher-p-3",
-   "tipo": "texto",
-   "secao": "Compreender vem antes de escolher",
-   "rotulo": "Parágrafo 3",
-   "seletor": "#orientacao > div:nth-child(2) > p:nth-child(2)",
-   "original": {
-    "text": "Por isso, esta página não começa como um catálogo. Ela apresenta famílias de cuidado e oferece uma conversa inicial para que a escolha possa acontecer com mais clareza."
-   }
-  },
-  {
-   "chave": "compreender-vem-antes-de-escolher-botao-1",
-   "tipo": "botao",
-   "secao": "Compreender vem antes de escolher",
-   "rotulo": "Botão: Começar pela Recepção",
-   "seletor": "#orientacao > div:nth-child(2) > a:nth-child(3)",
-   "original": {
-    "text": "Começar pela Recepção",
-    "href": "recepcao.html"
-   },
-   "fixo": [
-    "href"
-   ]
-  },
-  {
-   "chave": "apresentacao-p-7",
-   "tipo": "texto",
-   "secao": "Apresentação",
-   "rotulo": "Chamada curta",
-   "seletor": "#possibilidades > header:nth-child(1) > p:nth-child(2)",
-   "original": {
-    "text": "Um ecossistema de cuidado"
-   }
-  },
-  {
-   "chave": "apresentacao-h2-2",
-   "tipo": "texto",
-   "secao": "Apresentação",
-   "rotulo": "Título da seção",
-   "seletor": "#possibilities-title",
-   "original": {
-    "text": "Mais de 150 possibilidades, sem uma resposta única."
-   }
-  },
-  {
-   "chave": "apresentacao-p-8",
-   "tipo": "texto",
-   "secao": "Apresentação",
-   "rotulo": "Parágrafo 8",
-   "seletor": "#possibilidades > header:nth-child(1) > p:nth-child(4)",
-   "original": {
-    "text": "O Instituto reúne atendimentos, terapias e vivências de diferentes tradições. A variedade existe para respeitar que pessoas e momentos também são diferentes."
-   }
-  },
-  {
-   "chave": "mais-de-150-possibilidades-sem-uma-resposta-unica-h3-1",
-   "tipo": "texto",
-   "secao": "Mais de 150 possibilidades, sem uma resposta única",
-   "rotulo": "Subtítulo",
-   "seletor": "#possibilidades > div:nth-child(2) > article:nth-child(1) > h3:nth-child(2)",
-   "original": {
-    "text": "Corpo"
-   }
-  },
-  {
-   "chave": "mais-de-150-possibilidades-sem-uma-resposta-unica-p-1",
-   "tipo": "texto",
-   "secao": "Mais de 150 possibilidades, sem uma resposta única",
-   "rotulo": "Parágrafo",
-   "seletor": "#possibilidades > div:nth-child(2) > article:nth-child(1) > p:nth-child(3)",
-   "original": {
-    "text": "Práticas manuais, corporais e integrativas voltadas ao equilíbrio, ao movimento e ao bem-estar."
-   }
-  },
-  {
-   "chave": "mais-de-150-possibilidades-sem-uma-resposta-unica-h3-2",
-   "tipo": "texto",
-   "secao": "Mais de 150 possibilidades, sem uma resposta única",
-   "rotulo": "Subtítulo 2",
-   "seletor": "#possibilidades > div:nth-child(2) > article:nth-child(2) > h3:nth-child(2)",
-   "original": {
-    "text": "Emoções e relações"
-   }
-  },
-  {
-   "chave": "mais-de-150-possibilidades-sem-uma-resposta-unica-p-2",
-   "tipo": "texto",
-   "secao": "Mais de 150 possibilidades, sem uma resposta única",
-   "rotulo": "Parágrafo 2",
-   "seletor": "#possibilidades > div:nth-child(2) > article:nth-child(2) > p:nth-child(3)",
-   "original": {
-    "text": "Abordagens de escuta e autoconhecimento para compreender padrões, vínculos e experiências."
-   }
-  },
-  {
-   "chave": "mais-de-150-possibilidades-sem-uma-resposta-unica-h3-3",
-   "tipo": "texto",
-   "secao": "Mais de 150 possibilidades, sem uma resposta única",
-   "rotulo": "Subtítulo 3",
-   "seletor": "#possibilidades > div:nth-child(2) > article:nth-child(3) > h3:nth-child(2)",
-   "original": {
-    "text": "Energia e presença"
-   }
-  },
-  {
-   "chave": "mais-de-150-possibilidades-sem-uma-resposta-unica-p-3",
-   "tipo": "texto",
-   "secao": "Mais de 150 possibilidades, sem uma resposta única",
-   "rotulo": "Parágrafo 3",
-   "seletor": "#possibilidades > div:nth-child(2) > article:nth-child(3) > p:nth-child(3)",
-   "original": {
-    "text": "Práticas energéticas e contemplativas que convidam à pausa, à percepção e ao cuidado de si."
-   }
-  },
-  {
-   "chave": "mais-de-150-possibilidades-sem-uma-resposta-unica-h3-4",
-   "tipo": "texto",
-   "secao": "Mais de 150 possibilidades, sem uma resposta única",
-   "rotulo": "Subtítulo 4",
-   "seletor": "#possibilidades > div:nth-child(2) > article:nth-child(4) > h3:nth-child(2)",
-   "original": {
-    "text": "Orientação"
-   }
-  },
-  {
-   "chave": "mais-de-150-possibilidades-sem-uma-resposta-unica-p-4",
-   "tipo": "texto",
-   "secao": "Mais de 150 possibilidades, sem uma resposta única",
-   "rotulo": "Parágrafo 4",
-   "seletor": "#possibilidades > div:nth-child(2) > article:nth-child(4) > p:nth-child(3)",
-   "original": {
-    "text": "Conversas e leituras que ajudam a organizar perguntas e reconhecer caminhos possíveis."
-   }
-  },
-  {
-   "chave": "oraculos-e-linguagens-de-autoconhecimento-p-1",
-   "tipo": "texto",
-   "secao": "Oráculos e linguagens de autoconhecimento",
-   "rotulo": "Chamada curta",
-   "seletor": "#oraculos > div:nth-child(2) > p:nth-child(2)",
-   "original": {
-    "text": "Outras formas de olhar"
-   }
-  },
-  {
-   "chave": "oraculos-e-linguagens-de-autoconhecimento-h2-1",
-   "tipo": "texto",
-   "secao": "Oráculos e linguagens de autoconhecimento",
-   "rotulo": "Título da seção",
-   "seletor": "#oracles-title",
-   "original": {
-    "text": "Oráculos e linguagens de autoconhecimento."
-   }
-  },
-  {
-   "chave": "apresentacao-p-9",
-   "tipo": "texto",
-   "secao": "Apresentação",
-   "rotulo": "Chamada curta",
-   "seletor": "#acesso > header:nth-child(1) > p:nth-child(2)",
-   "original": {
-    "text": "Formas de chegar"
-   }
-  },
-  {
-   "chave": "apresentacao-h2-3",
-   "tipo": "texto",
-   "secao": "Apresentação",
-   "rotulo": "Título da seção",
-   "seletor": "#access-title",
-   "original": {
-    "text": "O cuidado precisa caber na vida real."
-   }
-  },
-  {
-   "chave": "o-cuidado-precisa-caber-na-vida-real-h3-1",
-   "tipo": "texto",
-   "secao": "O cuidado precisa caber na vida real",
-   "rotulo": "Subtítulo",
-   "seletor": "#acesso > div:nth-child(2) > article:nth-child(1) > div:nth-child(2) > h3:nth-child(1)",
-   "original": {
-    "text": "Presencial e online"
-   }
-  },
-  {
-   "chave": "o-cuidado-precisa-caber-na-vida-real-p-1",
-   "tipo": "texto",
-   "secao": "O cuidado precisa caber na vida real",
-   "rotulo": "Parágrafo",
-   "seletor": "#acesso > div:nth-child(2) > article:nth-child(1) > div:nth-child(2) > p:nth-child(2)",
-   "original": {
-    "text": "Parte dos atendimentos pode acontecer no Instituto ou à distância, conforme a técnica e o profissional."
-   }
-  },
-  {
-   "chave": "o-cuidado-precisa-caber-na-vida-real-h3-2",
-   "tipo": "texto",
-   "secao": "O cuidado precisa caber na vida real",
-   "rotulo": "Subtítulo 2",
-   "seletor": "#acesso > div:nth-child(2) > article:nth-child(2) > div:nth-child(2) > h3:nth-child(1)",
-   "original": {
-    "text": "Ambulatórios"
-   }
-  },
-  {
-   "chave": "o-cuidado-precisa-caber-na-vida-real-p-2",
-   "tipo": "texto",
-   "secao": "O cuidado precisa caber na vida real",
-   "rotulo": "Parágrafo 2",
-   "seletor": "#acesso > div:nth-child(2) > article:nth-child(2) > div:nth-child(2) > p:nth-child(2)",
-   "original": {
-    "text": "Atendimentos com valores reduzidos, ligados a processos de formação e acompanhamento."
-   }
-  },
-  {
-   "chave": "o-cuidado-precisa-caber-na-vida-real-h3-3",
-   "tipo": "texto",
-   "secao": "O cuidado precisa caber na vida real",
-   "rotulo": "Subtítulo 3",
-   "seletor": "#acesso > div:nth-child(2) > article:nth-child(3) > div:nth-child(2) > h3:nth-child(1)",
-   "original": {
-    "text": "Atendimento solidário"
-   }
-  },
-  {
-   "chave": "o-cuidado-precisa-caber-na-vida-real-p-3",
-   "tipo": "texto",
-   "secao": "O cuidado precisa caber na vida real",
-   "rotulo": "Parágrafo 3",
-   "seletor": "#acesso > div:nth-child(2) > article:nth-child(3) > div:nth-child(2) > p:nth-child(2)",
-   "original": {
-    "text": "Iniciativas de orientação e cuidado que ampliam o acesso aos recursos do Instituto."
-   }
-  },
-  {
-   "chave": "voce-nao-precisa-escolher-sozinho-p-1",
-   "tipo": "texto",
-   "secao": "Você não precisa escolher sozinho",
-   "rotulo": "Chamada curta",
-   "seletor": "#primeiro-passo > div:nth-child(2) > p:nth-child(2)",
-   "original": {
-    "text": "Seu primeiro passo"
-   }
-  },
-  {
-   "chave": "voce-nao-precisa-escolher-sozinho-h2-1",
-   "tipo": "texto",
-   "secao": "Você não precisa escolher sozinho",
-   "rotulo": "Título da seção",
-   "seletor": "#closing-title",
-   "original": {
-    "text": "Você não precisa escolher sozinho."
-   }
-  },
-  {
-   "chave": "voce-nao-precisa-escolher-sozinho-p-2",
-   "tipo": "texto",
-   "secao": "Você não precisa escolher sozinho",
-   "rotulo": "Parágrafo 2",
-   "seletor": "#primeiro-passo > div:nth-child(3) > p:nth-child(2)",
-   "original": {
-    "text": "Uma conversa pode ajudar a compreender possibilidades, disponibilidade e o tipo de acompanhamento que faz sentido para o seu momento."
-   }
-  },
-  {
-   "chave": "voce-nao-precisa-escolher-sozinho-botao-1",
-   "tipo": "botao",
-   "secao": "Você não precisa escolher sozinho",
-   "rotulo": "Botão: Solicitar um atendimento",
-   "seletor": "#primeiro-passo .care-closing-actions > a:nth-child(1)",
-   "original": {
-    "text": "Solicitar um atendimento",
-    "href": "/meu-potala/atendimentos"
-   },
-   "fixo": [
-    "href"
-   ]
-  },
-  {
-   "chave": "voce-nao-precisa-escolher-sozinho-botao-2",
-   "tipo": "botao",
-   "secao": "Você não precisa escolher sozinho",
-   "rotulo": "Botão: Falar com a Recepção",
-   "seletor": "#primeiro-passo .care-closing-actions > a:nth-child(2)",
-   "original": {
-    "text": "Falar com a Recepção",
-    "href": "recepcao.html"
-   }
-  },
-  {
-   "chave": "outras-partes-da-pagina-imagem-1",
-   "tipo": "imagem",
-   "secao": "Outras partes da página",
-   "rotulo": "Imagem: Pessoas conversam em um jardim e compart",
-   "seletor": ".care-encontro > figure > img",
-   "original": {
-    "src": "media/profissionais-encontro.webp",
-    "alt": "Pessoas conversam em um jardim e compartilham experiências"
-   }
-  },
-  {
-   "chave": "rodape-p-1",
-   "tipo": "texto",
-   "secao": "Rodapé",
-   "rotulo": "Parágrafo",
-   "seletor": "#conteudo > footer:nth-child(13) > p:nth-child(1)",
-   "original": {
-    "text": "Instituto Cultural Potala · Indaiatuba, SP"
-   }
-  },
-  {
-   "chave": "rodape-botao-1",
-   "tipo": "botao",
-   "secao": "Rodapé",
-   "rotulo": "Botão: Voltar à travessia",
-   "seletor": "#conteudo > footer:nth-child(13) > a:nth-child(2)",
-   "original": {
-    "text": "Voltar à travessia",
-    "href": "travessia.html"
-   }
-  }
- ]
+  slug: "atendimentos",
+  arquivo: "atendimentos.html",
+  titulo: "Atendimentos",
+  elementos: [
+    texto("apresentacao-p-1", "Apresentação", "Identificação", "#inicio .atlas-eyebrow", "Instituto Potala · Indaiatuba"),
+    texto("apresentacao-h1-1", "Apresentação", "Título principal", "#care-title", "Atendimentos"),
+    texto("apresentacao-p-2", "Apresentação", "Chamada", "#inicio .atlas-hero__line", "O cuidado começa por onde você está."),
+    texto("apresentacao-p-4", "Apresentação", "Descrição", "#inicio .atlas-hero__lead", "Explore práticas corporais, abordagens de escuta e leituras simbólicas. Encontre uma consulta ou converse com quem pode ajudar você a escolher."),
+    botao("atlas-abrir-guia", "Apresentação", "Abrir guia", "#inicio .atlas-button--primary", "Encontrar meu caminho", "#caminhos", true),
+    botao("apresentacao-botao-1", "Apresentação", "Solicitar atendimento", "#inicio .atlas-button--glass", "Solicitar atendimento", "/meu-potala/atendimentos", true),
+    texto("apresentacao-h2-1", "Caminhos", "Título da seção", "#caminhos-title", "Por onde você quer começar?"),
+    texto("apresentacao-p-6", "Caminhos", "Descrição", "#caminhos .atlas-section-head > p", "Escolha o que faz sentido para o seu momento e veja por onde começar."),
+    texto("mais-de-150-possibilidades-sem-uma-resposta-unica-h3-1", "Caminhos", "Corpo", "#caminho-corpo h3", "Corpo, toque e movimento"),
+    texto("mais-de-150-possibilidades-sem-uma-resposta-unica-p-1", "Caminhos", "Sobre o corpo", "#caminho-corpo p", "Explore massagens, técnicas manuais e práticas corporais. As fichas explicam como cada atendimento acontece."),
+    texto("mais-de-150-possibilidades-sem-uma-resposta-unica-h3-2", "Caminhos", "Escuta", "#caminho-escuta h3", "Escuta e acolhimento"),
+    texto("mais-de-150-possibilidades-sem-uma-resposta-unica-p-2", "Caminhos", "Sobre a escuta", "#caminho-escuta p", "Conte o que está vivendo. A Recepção pode ajudar a entender as abordagens e a encontrar um primeiro passo."),
+    texto("mais-de-150-possibilidades-sem-uma-resposta-unica-h3-3", "Caminhos", "Energia e presença", "#caminho-presenca h3", "Energia e presença"),
+    texto("mais-de-150-possibilidades-sem-uma-resposta-unica-p-3", "Caminhos", "Sobre energia e presença", "#caminho-presenca p", "Conheça práticas contemplativas e energéticas, como Reiki e harmonização. Cada ficha descreve a proposta da prática."),
+    texto("atlas-ciclos-titulo", "Caminhos", "Símbolos e ciclos", "#caminho-simbolos h3", "Símbolos e ciclos"),
+    texto("atlas-ciclos-texto", "Caminhos", "Sobre símbolos e ciclos", "#caminho-simbolos p", "Conheça leituras que usam cartas, runas e mapas para refletir sobre perguntas e momentos de vida."),
+    texto("compreender-vem-antes-de-escolher-p-1", "Acolhimento", "Chamada", "#orientacao .atlas-eyebrow", "A primeira conversa"),
+    texto("compreender-vem-antes-de-escolher-h2-1", "Acolhimento", "Título da seção", "#orientation-title", "Compreender vem antes de escolher."),
+    texto("compreender-vem-antes-de-escolher-p-2", "Acolhimento", "Descrição", "#orientation-title + p", "Se você ainda tem dúvidas, comece pela Recepção. A equipe apresenta o Instituto, explica como funciona a primeira visita e ajuda a consultar formatos e disponibilidade."),
+    botao("compreender-vem-antes-de-escolher-botao-1", "Acolhimento", "Conversar com a Recepção", "#orientacao .atlas-button--primary", "Conversar com a Recepção", "recepcao.html#fale-conosco"),
+    texto("apresentacao-h2-3", "Acesso", "Título da seção", "#access-title", "Cuidado que cabe na sua rotina."),
+    texto("o-cuidado-precisa-caber-na-vida-real-h3-1", "Acesso", "Modalidades", "#acesso article:nth-child(1) h3", "Presencial e online"),
+    texto("o-cuidado-precisa-caber-na-vida-real-p-1", "Acesso", "Sobre as modalidades", "#acesso article:nth-child(1) p", "O formato depende da oferta e do profissional."),
+    texto("o-cuidado-precisa-caber-na-vida-real-h3-2", "Acesso", "Ambulatórios", "#acesso article:nth-child(2) h3", "Ambulatórios"),
+    texto("o-cuidado-precisa-caber-na-vida-real-p-2", "Acesso", "Sobre os ambulatórios", "#acesso article:nth-child(2) p", "Atendimentos com valores reduzidos vinculados a práticas e programas do Instituto."),
+    texto("o-cuidado-precisa-caber-na-vida-real-h3-3", "Acesso", "Atendimento solidário", "#acesso article:nth-child(3) h3", "Atendimento solidário"),
+    texto("o-cuidado-precisa-caber-na-vida-real-p-3", "Acesso", "Sobre atendimento solidário", "#acesso article:nth-child(3) p", "A Recepção informa as condições de acesso e as próximas iniciativas."),
+    texto("oraculos-e-linguagens-de-autoconhecimento-h2-1", "Oráculos", "Título da seção", "#lista-oraculos-titulo", "Oráculos"),
+    texto("atlas-oraculos-intro", "Oráculos", "Introdução", "#lista-oraculos .atlas-territory-intro", "Cartas, tarôs, runas e outras linguagens para refletir sobre perguntas e ciclos."),
+    texto("atlas-astrologias-intro", "Astrologias", "Introdução", "#astrologias-titulo + p", "Acompanhe o céu em tempo real e encontre uma leitura a partir da pergunta que você quer explorar."),
+    texto("voce-nao-precisa-escolher-sozinho-h2-1", "Primeiro passo", "Título da seção", "#closing-title", "Você não precisa escolher sozinho."),
+    texto("voce-nao-precisa-escolher-sozinho-p-2", "Primeiro passo", "Descrição", "#closing-title + p", "Uma conversa pode ajudar a encontrar um atendimento que faça sentido para o seu momento."),
+    botao("voce-nao-precisa-escolher-sozinho-botao-1", "Primeiro passo", "Solicitar atendimento", "#primeiro-passo .atlas-button--glass", "Solicitar atendimento", "/meu-potala/atendimentos", true),
+    botao("voce-nao-precisa-escolher-sozinho-botao-2", "Primeiro passo", "Falar com a Recepção", "#primeiro-passo .atlas-button--primary", "Falar com a Recepção", "recepcao.html#fale-conosco"),
+    {
+      chave: "outras-partes-da-pagina-imagem-1", tipo: "imagem", secao: "Primeiro passo",
+      rotulo: "Imagem de acolhimento", seletor: "#primeiro-passo > img", original: { src: "media/profissionais-encontro.webp", alt: "" },
+    },
+    texto("rodape-p-1", "Rodapé", "Identificação", ".care-footer > p", "Instituto Cultural Potala · Indaiatuba, SP"),
+    botao("rodape-botao-1", "Rodapé", "Voltar à Travessia", ".care-footer > a", "Voltar à travessia", "travessia.html"),
+  ],
 });

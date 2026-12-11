@@ -30,7 +30,7 @@ test("a página é indexável e Atendimentos tem uma única entrada para ela", a
   assert.doesNotMatch(html, /name="robots"/);
   const atend = await readFile("outputs/atendimentos.html", "utf8");
   assert.equal((atend.match(/href="temas\.html"/g) || []).length, 1);
-  assert.match(atend, /<details><summary>Quero começar pelo que estou vivendo\.<\/summary>/);
+  assert.match(atend, /href="temas\.html">Temas de cuidado/);
 });
 
 test("todo link interno aponta para uma página que existe", () => {

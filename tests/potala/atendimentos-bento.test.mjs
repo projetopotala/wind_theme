@@ -8,13 +8,12 @@ const montador = ler("js/atendimentos/descoberta-bento.js");
 const motor = ler("js/atendimentos/bento.js");
 const css = ler("css/atendimentos-bento.css");
 
-test("a grade bento é carregada pela página e o HTML original da abertura fica intacto", () => {
-  assert.match(html, /css\/atendimentos-bento\.css/);
-  assert.match(html, /js\/atendimentos\/descoberta-bento\.js/);
+test("a abertura do diretório preserva os caminhos públicos no HTML do Atlas", () => {
+  assert.match(html, /css\/atendimentos-atlas\.css/);
   for (const trecho of [
     'class="care-diretorio-intro"',
     'id="diretorio-titulo"',
-    'class="care-diretorio-entradas"',
+    'class="care-diretorio-entradas atlas-directory-links"',
     'class="care-descoberta-publicada"',
     "data-care-directory-search",
   ]) assert.ok(html.includes(trecho), trecho);

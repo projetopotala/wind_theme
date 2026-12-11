@@ -1,5 +1,6 @@
 import { encontrarOfertasExatas } from "./catalogo-publico.js";
 import { montarCarrossel } from "./carrossel-oraculos.js";
+import { montarGuiaAstrologias } from "./atlas-astrologias.js";
 import { ASTROLOGIAS, EXPERIENCIAS_ORACULARES, FONTES, TECNICAS } from "./conteudo-especialidades.js";
 
 // Fotografias do acervo público de Astrologias do Instituto, na ordem do elenco editorial.
@@ -164,6 +165,7 @@ export function montarEspecialidades(diretorio, secoes) {
     }
   }
 
+  const astrologias = new Map();
   for (const { id, itens } of secoes) {
     if (id === "lista-oraculos") continue;
     for (const [indice, { item }] of itens.entries()) {
@@ -180,6 +182,7 @@ export function montarEspecialidades(diretorio, secoes) {
         entrada.imagem = `media/astrologias/${IMAGENS_ASTROLOGIAS[indice]}`;
         entrada.categoria = "Astrologias";
         [entrada.resumo, entrada.experiencia] = ASTROLOGIAS[nome] || ["", ORIENTACAO];
+        astrologias.set(nome, entrada);
       }
       const botao = document.createElement("button");
       botao.type = "button";
@@ -202,6 +205,7 @@ export function montarEspecialidades(diretorio, secoes) {
       item.replaceChildren(botao);
     }
   }
+  const atualizarGuia = montarGuiaAstrologias(diretorio.querySelector("#astrologias"), astrologias, abrirFicha);
 
   diretorio.addEventListener("click", (evento) => {
     if (evento.defaultPrevented || evento.button !== 0 || evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.altKey) return;
@@ -232,11 +236,12 @@ export function montarEspecialidades(diretorio, secoes) {
   });
 
   return {
-    atualizar(ofertasPublicadas) {
+    atualizar(ofertasPublicadas, filtrado = false) {
       ofertas = ofertasPublicadas;
       const visiveis = oraculos.filter(({ item }) => !item.hidden);
       lista.hidden = !listaExpandida || !visiveis.length;
       carrossel.atualizar(visiveis);
+      atualizarGuia?.(filtrado);
       if (itemAberto && ficha.open) montarAgendamento();
     },
   };

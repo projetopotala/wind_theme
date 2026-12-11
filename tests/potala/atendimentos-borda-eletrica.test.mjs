@@ -8,9 +8,9 @@ const montador = ler("js/atendimentos/borda-busca.js");
 const motor = ler("js/atendimentos/electric-border.js");
 const css = ler("css/atendimentos-borda.css");
 
-test("a borda elétrica é carregada e o HTML original do bloco de busca fica intacto", () => {
-  assert.match(html, /css\/atendimentos-borda\.css/);
-  assert.match(html, /js\/atendimentos\/borda-busca\.js/);
+test("a busca permanece disponível pela entrada direta do Atlas", () => {
+  assert.match(html, /href="#explorar-atendimentos" data-atlas-find/);
+  assert.match(html, /js\/atendimentos\/diretorio\.js/);
   for (const trecho of ["data-care-directory-search", 'id="care-directory-query"', "data-care-reset", "data-care-directory-status"]) {
     assert.ok(html.includes(trecho), trecho);
   }

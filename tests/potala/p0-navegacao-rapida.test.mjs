@@ -86,15 +86,15 @@ test("quem abre o agendamento sem conta entende o que fazer", () => {
   assert.match(geral, /Seu espaço no Potala/);
 });
 
-test("Atendimentos oferece 'Solicitar um atendimento' no topo e no fechamento, pela rota existente", () => {
+test("Atendimentos oferece a solicitação no topo e no fechamento pela rota existente", () => {
   const pagina = ler("atendimentos.html");
-  const hero = pagina.match(/<section class="care-hero"[\s\S]*?<\/section>/)?.[0] || "";
-  assert.match(hero, /<a class="care-hero-agendar" href="\/meu-potala\/atendimentos">Solicitar um atendimento/);
-  assert.match(hero, /entrar na sua conta/);
-  const fechamento = pagina.match(/<div class="care-closing-actions"[\s\S]*?<\/div>/)?.[0] || "";
-  assert.match(fechamento, /href="\/meu-potala\/atendimentos">Solicitar um atendimento/);
-  assert.match(fechamento, /href="recepcao\.html"/, "a Recepção continua");
-  assert.match(ler("css/atendimentos-redesign.css"), /\.care-hero-agendar \{[^}]*min-height: 44px/);
+  const hero = pagina.match(/<section class="care-hero atlas-hero"[\s\S]*?<\/section>/)?.[0] || "";
+  assert.match(hero, /href="\/meu-potala\/atendimentos">Solicitar atendimento/);
+  assert.match(pagina, /Entre na sua conta para escolher profissional e horário/);
+  const fechamento = pagina.match(/id="primeiro-passo"[\s\S]*?<\/section>/)?.[0] || "";
+  assert.match(fechamento, /href="\/meu-potala\/atendimentos">Solicitar atendimento/);
+  assert.match(fechamento, /href="recepcao\.html#fale-conosco"/);
+  assert.match(ler("css/atendimentos-atlas.css"), /\.atlas-button \{[^}]*min-height: 3\.3rem/);
 });
 
 test("Cursos não apresenta disponibilidade real: o quadro de turma é marcado como exemplo", () => {

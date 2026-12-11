@@ -15,13 +15,12 @@ const cases = [
   },
 ];
 
-test("Atendimentos reúne primeiro passo e fotografia interativa, sem repetir a cena", async () => {
+test("Atendimentos encerra com acolhimento, continuidade e retorno opcional", async () => {
   const html = await readFile(new URL("../../outputs/atendimentos.html", import.meta.url), "utf8");
-  assert.match(html, /class="care-closing care-encontro" id="primeiro-passo"/);
-  assert.match(html, /data-care-encontro-grid/);
+  assert.match(html, /class="atlas-closing" id="primeiro-passo"/);
   assert.match(html, /data-care-feedback/);
-  assert.match(html, /Um encontro abre novos caminhos/);
-  assert.match(html, /href="cursos.html">Continuar por Cursos/);
+  assert.match(html, /Você não precisa escolher sozinho/);
+  assert.match(html, /href="cursos.html">Cursos/);
   assert.doesNotMatch(html, /data-section-closing-veil|data-section-closing-trigger|section-transition-pause/);
   assert.equal((html.match(/<img src="media\/profissionais-encontro\.webp"/g) || []).length, 1);
 });

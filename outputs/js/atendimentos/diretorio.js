@@ -126,7 +126,7 @@ function atualizar() {
     return item;
   }));
   renderizarOfertas(catalogo, encontradas, estado);
-  especialidades?.atualizar(ofertas);
+  especialidades?.atualizar(ofertas, Boolean(consulta.trim() || filtrandoOfertas));
 }
 
 busca.hidden = false;

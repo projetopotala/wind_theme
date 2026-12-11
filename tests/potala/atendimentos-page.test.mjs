@@ -7,37 +7,33 @@ import sharp from "sharp";
 const pageUrl = new URL("../../outputs/atendimentos.html", import.meta.url);
 const styleUrl = new URL("../../outputs/css/atendimentos.css", import.meta.url);
 const redesignUrl = new URL("../../outputs/css/atendimentos-redesign.css", import.meta.url);
-const posterUrl = new URL("../../outputs/media/atendimentos-hero.webp", import.meta.url);
+const atlasUrl = new URL("../../outputs/css/atendimentos-atlas.css", import.meta.url);
+const capaDesktop = new URL("../../outputs/media/atendimentos-portal.webp", import.meta.url);
+const capaMobile = new URL("../../outputs/media/atendimentos-portal-mobile.webp", import.meta.url);
 const videoUrl = new URL("../../outputs/media/atendimentos-hero.mp4", import.meta.url);
-const percursoPosterUrl = new URL("../../outputs/media/atendimentos-percurso.webp", import.meta.url);
-const percursoVideoUrl = new URL("../../outputs/media/atendimentos-percurso.mp4", import.meta.url);
 
-test("Atendimentos abre com vídeo decorativo e imagem de capa carregada primeiro", async () => {
+test("Atendimentos abre com imagem priorizada e recorte próprio no celular", async () => {
   const html = await readFile(pageUrl, "utf8");
-  const hero = html.match(/<section class="care-hero"[\s\S]*?<\/section>/)?.[0] ?? "";
-
-  assert.match(html, /<link rel="preload" href="media\/atendimentos-hero\.webp" as="image"/);
-  assert.match(html, /<script type="module" src="js\/atendimentos\/hero-video\.js">/);
-  assert.match(hero, /<figure class="care-hero-visual"/);
-  assert.match(hero, /<video aria-hidden="true" muted playsinline loop preload="none"\s+poster="media\/atendimentos-hero\.webp" data-src="media\/atendimentos-hero\.mp4">/);
-  assert.match(hero, /<button class="care-hero-video-control" type="button" hidden>Reproduzir vídeo<\/button>/);
-  assert.match(hero, /<div class="care-hero-copy"/);
+  const hero = html.match(/<section class="care-hero atlas-hero"[\s\S]*?<\/section>/)?.[0] ?? "";
+  assert.match(html, /<link rel="preload" as="image" href="media\/atendimentos-portal\.webp" media="\(min-width: 681px\)"/);
+  assert.match(html, /<link rel="preload" as="image" href="media\/atendimentos-portal-mobile\.webp" media="\(max-width: 680px\)"/);
+  assert.match(hero, /<picture class="atlas-hero__media"/);
+  assert.match(hero, /srcset="media\/atendimentos-portal-mobile\.webp"/);
+  assert.match(hero, /fetchpriority="high"/);
   assert.match(hero, /<h1[^>]*>Atendimentos<\/h1>/);
-  assert.match(hero, /&amp; caminhos para cuidar/i);
-  assert.doesNotMatch(html, /atend-vidraca|atend-moldura/);
+  assert.match(hero, /href="#caminhos">Encontrar meu caminho/);
+  assert.doesNotMatch(hero, /<video/);
 });
 
-test("a Praça de Caminhos abre o percurso de vídeo logo depois da introdução", async () => {
+test("o guia mostra as quatro intenções no HTML e a cena de acolhimento depende de um comando de reprodução", async () => {
   const html = await readFile(pageUrl, "utf8");
-  const fimDaAbertura = html.indexOf("</section>", html.indexOf('<section class="care-hero"'));
-  const percurso = html.slice(html.indexOf("data-care-percurso>"), html.indexOf('<section class="care-diretorio" id="explorar-atendimentos"'));
-  const secoes = [...percurso.matchAll(/<section class="([^"]+)"/g)].map(([, classe]) => classe);
-
-  assert.match(html.slice(fimDaAbertura), /^<\/section>\s*<div class="care-percurso" data-care-percurso>/);
-  assert.deepEqual(secoes, ["care-caminhos", "care-intencoes", "care-cena-escuta", "care-orientation", "care-possibilities", "care-oracles", "care-access"]);
-  assert.match(percurso, /<video muted playsinline preload="none" data-src="media\/atendimentos-percurso\.mp4">/);
-  assert.ok((await stat(percursoVideoUrl)).size < 780 * 1024);
-  assert.ok((await stat(percursoPosterUrl)).size < 45 * 1024);
+  const guia = html.match(/id="caminhos"[\s\S]*?<\/section>/)?.[0] ?? "";
+  const caminhos = [...guia.matchAll(/<article class="atlas-scene" id="([^"]+)"/g)].map(([, id]) => id);
+  assert.deepEqual(caminhos, ["caminho-escuta", "caminho-corpo", "caminho-presenca", "caminho-simbolos"]);
+  for (const id of caminhos) assert.ok(guia.includes(`href="#${id}"`));
+  assert.ok(html.indexOf('id="caminhos"') < html.indexOf('id="orientacao"'));
+  assert.match(html, /<video aria-hidden="true" muted playsinline loop preload="none" poster="media\/atendimentos-hero\.webp" data-src="media\/atendimentos-hero\.mp4">/);
+  assert.match(html, /<button type="button" hidden data-atlas-play>/);
 });
 
 test("a página orienta antes de apresentar possibilidades de atendimento", async () => {
@@ -54,39 +50,21 @@ test("a página orienta antes de apresentar possibilidades de atendimento", asyn
   assert.match(html, /href="travessia\.html"[^>]*>Voltar à travessia/i);
 });
 
-test("a composição se reduz a uma coluna no mobile", async () => {
-  const css = await readFile(redesignUrl, "utf8");
-
-  assert.match(css, /\.care-hero-content\s*\{[^}]*display:\s*grid[^}]*grid-template-columns:/s);
-  assert.match(css, /@media\s*\(max-width:\s*900px\)[\s\S]*?\.care-hero-content\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s);
+test("a composição encaixa os módulos em coluna no celular e respeita movimento reduzido", async () => {
+  const css = await readFile(atlasUrl, "utf8");
+  assert.match(css, /\.atlas-hero__inner\s*\{[^}]*display:\s*grid[^}]*grid-template-columns:/s);
+  assert.match(css, /@media\s*\(max-width:\s*920px\)[\s\S]*?\.atlas-hero__inner\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s);
+  assert.match(css, /@media\s*\(max-width:\s*680px\)[\s\S]*?\.atlas-astro-guide\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.atlas-hero__media img\s*\{ transform: none; \}/s);
 });
 
-test("o título completo cabe na largura de um telefone", async () => {
-  const css = await readFile(redesignUrl, "utf8");
-  const mobileRule = css.match(
-    /@media\s*\(max-width:\s*900px\)[\s\S]*?\.care-hero h1\s*\{[^}]*font-size:\s*clamp\([^,]+,\s*([\d.]+)vw/s,
-  );
-
-  assert.ok(mobileRule, "a escala mobile do título precisa ser explícita");
-  assert.ok(Number(mobileRule[1]) <= 14, "Atendimentos não pode ultrapassar a tela estreita");
-});
-
-test("o título permanece dentro da coluna editorial no desktop", async () => {
-  const css = await readFile(redesignUrl, "utf8");
-  const desktopRule = css.match(
-    /\.care-hero h1\s*\{[^}]*font-size:\s*clamp\([^,]+,\s*([\d.]+)vw/s,
-  );
-
-  assert.ok(desktopRule, "a escala desktop do título precisa ser explícita");
-  assert.ok(Number(desktopRule[1]) <= 6, "Atendimentos não pode escapar pela direita");
-});
-
-test("o vídeo e a capa respeitam o orçamento de carregamento da abertura", async () => {
-  const metadata = await sharp(fileURLToPath(posterUrl)).metadata();
-
-  assert.ok((metadata.width ?? 0) >= 960);
-  assert.ok((metadata.height ?? 0) >= 500);
-  assert.ok((await stat(posterUrl)).size < 50 * 1024);
+test("o Atlas tem capas responsivas compactas e vídeo sob demanda", async () => {
+  const desktop = await sharp(fileURLToPath(capaDesktop)).metadata();
+  const mobile = await sharp(fileURLToPath(capaMobile)).metadata();
+  assert.ok(desktop.width >= 1500);
+  assert.ok(mobile.width < desktop.width);
+  assert.ok((await stat(capaDesktop)).size < 300 * 1024);
+  assert.ok((await stat(capaMobile)).size < 150 * 1024);
   assert.ok((await stat(videoUrl)).size < 350 * 1024);
 });
 
