@@ -26,8 +26,11 @@ test("traz o aviso de que não é diagnóstico nem substitui acompanhamento, e o
   assert.match(texto, /SAMU \(192\)/);
 });
 
-test("fica fora dos buscadores até a aprovação", () => {
-  assert.match(html, /<meta name="robots" content="noindex">/);
+test("a página é indexável e Atendimentos tem uma única entrada para ela", async () => {
+  assert.doesNotMatch(html, /name="robots"/);
+  const atend = await readFile("outputs/atendimentos.html", "utf8");
+  assert.equal((atend.match(/href="temas\.html"/g) || []).length, 1);
+  assert.match(atend, /<details><summary>Quero começar pelo que estou vivendo\.<\/summary>/);
 });
 
 test("todo link interno aponta para uma página que existe", () => {
