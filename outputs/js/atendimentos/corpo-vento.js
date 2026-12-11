@@ -22,17 +22,13 @@ void main() {
   float escala = max(uTela.x / uFotoTamanho.x, uTela.y / uFotoTamanho.y);
   vec2 exibida = uFotoTamanho * escala;
   vec2 uv = (tela - (uTela - exibida) * 0.5) / exibida;
-  vec3 base = texture(uFoto, vec2(uv.x, 1.0 - uv.y)).rgb;
-
   float planta = area(uv, vec2(0.68, 0.23), vec2(0.31, 0.34));
   planta *= 1.0 - smoothstep(0.42, 0.55, uv.y);
-  planta *= smoothstep(0.0, 0.055, base.g - base.r * 0.88);
   float flores = area(uv, vec2(0.29, 0.21), vec2(0.17, 0.23));
   flores *= 1.0 - smoothstep(0.31, 0.41, uv.y);
-  flores *= smoothstep(0.34, 0.57, base.r) * smoothstep(-0.04, 0.04, base.b - base.r * 0.76);
-  float brisa = planta * sin(uTempo * 1.75 + uv.y * 12.0 + uv.x * 6.0) * 0.011
-    + flores * sin(uTempo * 1.45 + uv.y * 10.0) * 0.007;
-  vec2 origem = uv + vec2(brisa, brisa * 0.18);
+  float brisa = planta * sin(uTempo * 1.05 + uv.y * 5.0) * 0.0022
+    + flores * sin(uTempo * 0.9 + uv.y * 4.0) * 0.0014;
+  vec2 origem = uv + vec2(brisa, brisa * 0.08);
   vec3 foto = texture(uFoto, vec2(origem.x, 1.0 - origem.y)).rgb;
 
   float chama = area(uv, vec2(0.306, 0.416), vec2(0.012, 0.027));
