@@ -122,6 +122,7 @@ function colunaDuvidas(doc) {
   for (const [texto, href, externo] of [
     ["Enviar por e-mail", linkDoEmail("Dúvida ou sugestão sobre o site"), false],
     ["Enviar pelo WhatsApp", linkDoWhatsapp("Olá! Tenho uma dúvida ou sugestão sobre o site do Instituto Potala."), true],
+    ["Para empresas e equipes", "para-empresas.html", false],
   ]) {
     const li = el(doc, "li");
     li.append(ancora(doc, texto, href, { externo }));
