@@ -288,47 +288,71 @@
   background: linear-gradient(0deg, #171d16 10%, #171d16da 38%, #171d1652 73%), url("../media/atendimentos-sala-viva.webp") center / cover;
 }
 
-/* A mesma fotografia ganha uma brisa discreta na folhagem, sem mover o texto. */
+/* Camadas da própria foto deixam a folhagem reagir como a uma brisa. */
 .care-percurso .care-spectrum article:first-child::before,
 .care-percurso .care-spectrum article:first-child::after {
   position: absolute;
   inset: 0;
   z-index: 0;
   border-radius: inherit;
-  background: url("../media/atendimentos-sala-viva.webp") center / cover no-repeat;
   content: "";
   pointer-events: none;
 }
 
 .care-percurso .care-spectrum article:first-child::before {
-  opacity: .22;
-  -webkit-mask-image: radial-gradient(ellipse 36% 42% at 77% 22%, #000 42%, transparent 100%);
-  mask-image: radial-gradient(ellipse 36% 42% at 77% 22%, #000 42%, transparent 100%);
+  opacity: .2;
+  background: url("../media/atendimentos-sala-viva.webp") center / cover no-repeat;
+  filter: brightness(.72);
+  -webkit-mask-image: radial-gradient(ellipse 39% 43% at 78% 23%, #000 52%, transparent 100%);
+  mask-image: radial-gradient(ellipse 39% 43% at 78% 23%, #000 52%, transparent 100%);
 }
 
 .care-percurso .care-spectrum article:first-child::after {
-  opacity: .18;
-  -webkit-mask-image: radial-gradient(ellipse 20% 24% at 27% 31%, #000 36%, transparent 100%);
-  mask-image: radial-gradient(ellipse 20% 24% at 27% 31%, #000 36%, transparent 100%);
+  opacity: .45;
+  background: radial-gradient(ellipse 3% 5% at 14% 42%, #f8c770aa, #f8c77033 48%, transparent 100%);
 }
 
 .care-percurso .care-spectrum article:first-child > * { position: relative; z-index: 1; }
 
 @media (prefers-reduced-motion: no-preference) {
+  .care-percurso .care-spectrum article:first-child {
+    animation: care-foto-brisa 6s ease-in-out infinite alternate;
+  }
+
   .care-percurso .care-spectrum article:first-child::before {
-    transform-origin: 78% 38%;
-    animation: care-folhas-brisa 7s ease-in-out infinite alternate;
+    transform-origin: 78% 54%;
+    animation: care-folhas-brisa 4.8s ease-in-out infinite alternate;
   }
 
   .care-percurso .care-spectrum article:first-child::after {
-    transform-origin: 26% 42%;
-    animation: care-folhas-brisa 9s ease-in-out -3s infinite alternate-reverse;
+    animation: care-vela-move 6s ease-in-out infinite alternate, care-vela-luz 1.8s ease-in-out infinite alternate;
   }
 }
 
+@keyframes care-foto-brisa {
+  from { background-position: center, 44% center; }
+  to { background-position: center, 56% center; }
+}
+
 @keyframes care-folhas-brisa {
-  from { transform: translate3d(-3px, 0, 0) rotate(-.5deg) scale(1.012); }
-  to { transform: translate3d(4px, 2px, 0) rotate(.6deg) scale(1.02); }
+  from { transform: translate3d(-7px, -2px, 0) rotate(-1deg) scale(1.01); }
+  to { transform: translate3d(8px, 3px, 0) rotate(1.2deg) scale(1.025); }
+}
+
+@keyframes care-vela-move {
+  from { transform: translate3d(18px, 0, 0); }
+  to { transform: translate3d(-18px, 0, 0); }
+}
+
+@keyframes care-vela-luz {
+  from { opacity: .2; }
+  to { opacity: .65; }
+}
+
+@media (max-width: 600px) {
+  .care-percurso .care-spectrum article:first-child::after {
+    background: radial-gradient(ellipse 4% 5% at 22% 40%, #f8c770aa, #f8c77033 48%, transparent 100%);
+  }
 }
 
 .care-percurso .care-spectrum article:nth-child(3),
