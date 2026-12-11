@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="css/secoes.css">
   <link rel="stylesheet" href="css/section-editorial.css">
   <link rel="stylesheet" href="css/section-magazine.css">
+<link rel="stylesheet" href="css/revista-leituras.css">
   <script type="module" src="js/secoes.js"></script>
   <script type="module" src="js/sections/front-demo.js"></script>
   <script type="module" src="js/revista/magazine-filter.js"></script>
@@ -34,9 +35,9 @@
       </div>
       <aside class="magazine-cover-lines" aria-label="Nesta edição" data-reveal>
         <p>Nesta edição</p>
-        <a href="#pautas"><span>Ciência e saúde</span>Música, cérebro e vínculo</a>
-        <a href="#pautas"><span>Sociedade</span>Longevidade e pertencimento</a>
-        <a href="#pautas"><span>Ambiente</span>Calor, sono e adaptação</a>
+        <a href="#card-musica"><span>Ciência e saúde</span>Música, cérebro e vínculo</a>
+        <a href="#card-longevidade"><span>Sociedade</span>Longevidade e pertencimento</a>
+        <a href="#card-calor-sono"><span>Ambiente</span>Calor, sono e adaptação</a>
       </aside>
     </header>
 
@@ -65,21 +66,57 @@
       </div>
 
       <div class="magazine-grid">
-        <article class="magazine-lead-story" data-magazine-article data-category="saude" data-title="Música, cérebro e vínculo" data-excerpt="O que novas pesquisas ajudam a compreender sobre memória, emoção e convivência" data-reveal>
+        <article id="card-musica" class="magazine-lead-story" data-magazine-article data-category="saude" data-title="Música, cérebro e vínculo" data-excerpt="O que a experiência cotidiana ajuda a perceber sobre memória, emoção e convivência" data-reveal>
           <img src="media/journey-cultura.webp" alt="Ambiente cultural iluminado ao entardecer" width="1600" height="900" loading="lazy" decoding="async">
-          <div><span>Ciência e saúde · capa</span><h3>Música, cérebro e vínculo</h3><p>O que novas pesquisas ajudam a compreender sobre memória, emoção e convivência.</p><small>Leitura principal · 6 min</small></div>
+          <div><span>Ciência e saúde · capa</span><h3>Música, cérebro e vínculo</h3><p>O que a experiência cotidiana ajuda a perceber sobre memória, emoção e convivência.</p><small>Leitura principal · 2 min</small>
+<details class="magazine-leitura">
+<summary>Ler o texto</summary>
+<div class="magazine-leitura__corpo">
+<p>Quase todo mundo guarda uma música ligada a um momento da vida: uma cozinha, uma viagem, uma festa de família. Ao ouvi-la de novo, a lembrança costuma voltar antes mesmo de a letra ser reconhecida.</p>
+<p>Não é preciso entender de música para perceber isso. Basta reparar no que acontece quando uma canção conhecida começa a tocar: o corpo desacelera ou se anima, o rosto muda, e muitas vezes surge a vontade de contar a alguém de onde aquela música vem.</p>
+<p>É nesse ponto que a música vira vínculo. Cantar junto, ouvir em roda, dividir uma lista de canções ou pedir uma música são formas simples de estar com o outro. A música dá assunto, ritmo e um lugar comum a quem talvez não soubesse por onde começar a conversa.</p>
+<p class="magazine-pratica"><strong>Para praticar:</strong> escolha uma música que faz parte da sua história e ouça com atenção, sem fazer outra coisa. Depois, se quiser, conte a alguém por que ela importa para você. É um convite à escuta, não uma orientação de saúde.</p>
+</div>
+</details></div>
         </article>
-        <article data-magazine-article data-category="sociedade" data-title="Longevidade também é pertencimento" data-excerpt="Envelhecer com autonomia envolve corpo, vínculos e participação na comunidade" data-reveal>
+        <article id="card-longevidade" data-magazine-article data-category="sociedade" data-title="Longevidade também é pertencimento" data-excerpt="Envelhecer com autonomia envolve corpo, vínculos e participação na comunidade" data-reveal>
           <img src="media/profissionais-encontro.webp" alt="Pessoas reunidas em um espaço acolhedor de escuta" width="1600" height="900" loading="lazy" decoding="async">
-          <div><span>Comportamento e sociedade</span><h3>Longevidade também é pertencimento</h3><p>Envelhecer com autonomia envolve corpo, vínculos e participação na comunidade.</p><small>7 min de leitura</small></div>
+          <div><span>Comportamento e sociedade</span><h3>Longevidade também é pertencimento</h3><p>Envelhecer com autonomia envolve corpo, vínculos e participação na comunidade.</p><small>2 min de leitura</small>
+<details class="magazine-leitura">
+<summary>Ler o texto</summary>
+<div class="magazine-leitura__corpo">
+<p>Falar de envelhecer costuma levar a falar de corpo, de remédios, de cuidados. Tudo isso importa. Mas há outra pergunta que aparece pouco: com quem a pessoa convive e de que lugares ela ainda participa?</p>
+<p>Pertencer é ser esperado. É ter uma cadeira à mesa, um grupo em que a opinião conta, uma tarefa que depende de você, uma turma que sente falta quando você não vai. Essas pequenas presenças ajudam a dar sentido aos dias, em qualquer idade.</p>
+<p>Comunidades que reúnem gerações costumam descobrir isso na prática: quem tem mais tempo de vida traz memória e calma; quem chega traz perguntas e energia. Ninguém fica apenas no papel de quem ajuda ou apenas no de quem é ajudado.</p>
+<p class="magazine-pratica"><strong>Para praticar:</strong> pense em uma pessoa mais velha e em uma mais jovem do seu convívio e convide uma delas para uma conversa sem pauta. Perguntar "como era" e "como é hoje" costuma bastar.</p>
+</div>
+</details></div>
         </article>
-        <article data-magazine-article data-category="ambiente" data-title="Calor, sono e adaptação" data-excerpt="Como mudanças no ambiente alcançam o corpo e a rotina" data-reveal>
+        <article id="card-calor-sono" data-magazine-article data-category="ambiente" data-title="Calor, sono e adaptação" data-excerpt="Como mudanças no ambiente alcançam o corpo e a rotina" data-reveal>
           <img src="media/saude-integrativa-escuta.webp" alt="Paisagem natural calma associada a cuidado e equilíbrio" width="1600" height="900" loading="lazy" decoding="async">
-          <div><span>Meio ambiente e qualidade de vida</span><h3>Calor, sono e adaptação</h3><p>Como mudanças no ambiente alcançam o corpo, o descanso e a rotina.</p><small>5 min de leitura</small></div>
+          <div><span>Meio ambiente e qualidade de vida</span><h3>Calor, sono e adaptação</h3><p>Como mudanças no ambiente alcançam o corpo, o descanso e a rotina.</p><small>2 min de leitura</small>
+<details class="magazine-leitura">
+<summary>Ler o texto</summary>
+<div class="magazine-leitura__corpo">
+<p>Em dias muito quentes, muita gente percebe que dorme pior, acorda cansada e fica com menos paciência. É uma experiência comum e não quer dizer que algo está errado com você: o corpo está se ajustando ao ambiente.</p>
+<p>Algumas atitudes simples costumam ajudar na rotina: ventilar o quarto nas horas mais frescas, usar roupa de cama leve, beber água ao longo do dia e deixar as atividades mais intensas para o início da manhã ou o fim da tarde. Reduzir a luz e as telas à noite também ajuda o corpo a entender que o dia está terminando.</p>
+<p>Adaptar-se não é aguentar tudo sem reclamar. É prestar atenção ao que o ambiente pede e ajustar o ritmo: um horário mais cedo para o trabalho pesado, uma pausa na sombra, uma conversa mais curta.</p>
+<p class="magazine-pratica"><strong>Importante:</strong> se o sono ruim ou o cansaço durarem semanas, ou se houver mal-estar forte no calor, procure um profissional de saúde. Este texto é um convite à atenção e não substitui orientação profissional.</p>
+</div>
+</details></div>
         </article>
-        <article data-magazine-article data-category="cultura" data-title="A cultura como espaço de encontro" data-excerpt="Por que criar e compartilhar arte fortalece comunidades" data-reveal>
+        <article id="card-cultura" data-magazine-article data-category="cultura" data-title="A cultura como espaço de encontro" data-excerpt="Por que criar e compartilhar arte fortalece comunidades" data-reveal>
           <img src="media/atividades-pratica.webp" alt="Prática coletiva em contato com natureza e movimento" width="1600" height="900" loading="lazy" decoding="async">
-          <div><span>Cultura</span><h3>A cultura como espaço de encontro</h3><p>Por que criar e compartilhar arte fortalece comunidades e abre novas conversas.</p><small>4 min de leitura</small></div>
+          <div><span>Cultura</span><h3>A cultura como espaço de encontro</h3><p>Por que criar e compartilhar arte fortalece comunidades e abre novas conversas.</p><small>2 min de leitura</small>
+<details class="magazine-leitura">
+<summary>Ler o texto</summary>
+<div class="magazine-leitura__corpo">
+<p>Um cine-debate, um sarau, uma roda de leitura, uma exposição: em todos eles, a obra é só metade do encontro. A outra metade acontece depois, quando alguém diz "o que me ficou foi isto" e descobre que quem estava ao lado viu outra coisa.</p>
+<p>Criar e compartilhar arte tem esse efeito discreto: tira as pessoas da posição de espectadoras e as coloca em conversa. Quem pinta, canta, escreve ou apenas assiste e comenta passa a fazer parte de algo maior do que o próprio gosto.</p>
+<p>Por isso espaços culturais abertos, com horário combinado e gente conhecida, costumam virar pontos de referência na vida de um bairro. Não prometem nada além do que oferecem: um lugar para estar, olhar e conversar.</p>
+<p class="magazine-pratica"><strong>Para praticar:</strong> veja a <a href="programacao.html#agenda">programação do Instituto</a> ou conheça a <a href="cultura.html">página de Arte e Cultura</a>, escolha um encontro e vá sem expectativa de resultado. Na primeira vez, ouça mais do que fale, e volte se fizer sentido.</p>
+</div>
+</details></div>
         </article>
       </div>
     </section>
