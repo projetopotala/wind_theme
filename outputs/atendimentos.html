@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="css/section-transition.css">
   <link rel="stylesheet" href="css/atendimentos-encontro.css">
   <link rel="stylesheet" href="css/atendimentos-astrologias.css">
+  <link rel="stylesheet" href="css/atendimentos-ceu.css">
   <link rel="stylesheet" href="css/atendimentos-local-cenas.css">
   <link rel="stylesheet" href="css/atendimentos-laser.css">
   <link rel="stylesheet" href="css/atendimentos-bento.css">
@@ -22,6 +23,7 @@
   <script type="module" src="js/secoes.js"></script>
   <script type="module" src="js/sections/resource-hero.js"></script>
   <script type="module" src="js/atendimentos/diretorio.js"></script>
+  <script type="module" src="js/atendimentos/ceu-de-agora.js"></script>
   <script type="module" src="js/atendimentos/espiral-tecnicas.js"></script>
   <script type="module" src="js/sections/movimento.js"></script>
   <script type="module" src="js/atendimentos/hero-video.js"></script>
@@ -633,6 +635,67 @@
               <span class="care-astro-orbita__item" style="--inicio: 66.666%"><span>♃</span></span>
               <span class="care-astro-orbita__item" style="--inicio: 83.333%"><span>☿</span></span>
             </div>
+          </div>
+
+          <div class="care-sky" role="region" aria-labelledby="ceu-de-agora-titulo" data-live-sky hidden>
+            <header class="care-sky__head">
+              <div>
+                <p class="care-sky__status" data-sky-status="agora"><span aria-hidden="true"></span><span data-sky-mode>Ao vivo</span></p>
+                <h4 id="ceu-de-agora-titulo">Céu de agora</h4>
+                <p class="care-sky__timestamp"><time data-sky-timestamp></time> · horário de Brasília</p>
+              </div>
+              <label class="care-sky__control">Local do mapa
+                <select data-sky-city>
+                  <option value="indaiatuba">Indaiatuba, SP</option>
+                  <option value="saoPaulo">São Paulo, SP</option>
+                </select>
+              </label>
+            </header>
+
+            <div class="care-sky__grid">
+              <figure class="care-sky__figure">
+                <canvas width="500" height="500" role="img" aria-label="Mapa zodiacal de posições, casas e aspectos" data-sky-chart>As posições, os aspectos e as casas do mapa estão descritos ao lado.</canvas>
+                <figcaption class="care-sky__caption">
+                  <span data-sky-moon></span>
+                  <span data-sky-retrogrades></span>
+                  <span data-sky-angles></span>
+                </figcaption>
+              </figure>
+
+              <div class="care-sky__panel">
+                <label class="care-sky__control">Linha de leitura
+                  <select data-sky-reading>
+                    <option value="moderna">Ocidental moderna</option>
+                    <option value="tradicional">Ocidental tradicional</option>
+                    <option value="vedica">Védica · Jyotish</option>
+                  </select>
+                </label>
+                <div class="care-sky__reading">
+                  <p class="care-sky__method" data-sky-method></p>
+                  <h5 data-sky-reading-title></h5>
+                  <p data-sky-reading-text></p>
+                </div>
+                <div class="care-sky__views" role="group" aria-label="Dados do mapa">
+                  <button type="button" data-sky-view="planetas" aria-pressed="true">Planetas</button>
+                  <button type="button" data-sky-view="aspectos" aria-pressed="false">Aspectos</button>
+                  <button type="button" data-sky-view="casas" aria-pressed="false">Casas</button>
+                </div>
+                <div class="care-sky__data" role="region" aria-label="Planetas" tabindex="0" data-sky-data></div>
+              </div>
+            </div>
+
+            <div class="care-sky__controls">
+              <label class="care-sky__control">Data e hora
+                <input type="datetime-local" min="2000-01-01T00:00" max="2099-12-31T23:59" data-sky-date>
+              </label>
+              <div class="care-sky__buttons" role="group" aria-label="Explorar o tempo">
+                <button type="button" data-sky-step="-1" aria-label="Voltar uma hora">−1 h</button>
+                <button type="button" data-sky-step="1" aria-label="Avançar uma hora">+1 h</button>
+                <button type="button" data-sky-play aria-pressed="false">Animar</button>
+                <button type="button" class="care-sky__now" data-sky-now>Agora</button>
+              </div>
+            </div>
+            <p class="care-sky__note">Posições geocêntricas calculadas com <a href="https://github.com/cosinekitty/astronomy">Astronomy Engine</a>. As leituras são simbólicas e coletivas.</p>
           </div>
 
           <ul class="care-elenco-lista">
