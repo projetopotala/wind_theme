@@ -22,8 +22,10 @@ test("não promete resultado, não traz preço nem pacote fechado", () => {
   assert.match(texto, /não substituem programas de saúde e segurança do trabalho/);
 });
 
-test("fica fora dos buscadores até a aprovação e links externos têm noopener", () => {
-  assert.match(html, /<meta name="robots" content="noindex">/);
+test("a página é indexável, tem uma única entrada no Rodapé Vivo e links externos têm noopener", async () => {
+  assert.doesNotMatch(html, /name="robots"/);
+  const rodape = await readFile("outputs/js/shared/rodape-vivo.js", "utf8");
+  assert.equal((rodape.match(/"para-empresas\.html"/g) || []).length, 1);
   for (const m of html.matchAll(/<a [^>]*target="_blank"[^>]*>/g)) assert.match(m[0], /rel="noopener noreferrer"/);
 });
 
