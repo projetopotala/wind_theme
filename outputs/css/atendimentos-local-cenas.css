@@ -300,48 +300,34 @@
 }
 
 .care-percurso .care-spectrum article:first-child::before {
-  opacity: .2;
+  opacity: .5;
   background: url("../media/atendimentos-sala-viva.webp") center / cover no-repeat;
   filter: brightness(.72);
-  -webkit-mask-image: radial-gradient(ellipse 39% 43% at 78% 23%, #000 52%, transparent 100%);
-  mask-image: radial-gradient(ellipse 39% 43% at 78% 23%, #000 52%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 39% 43% at 78% 23%, #000 52%, transparent 100%), radial-gradient(ellipse 23% 27% at 20% 24%, #000 44%, transparent 100%);
+  mask-image: radial-gradient(ellipse 39% 43% at 78% 23%, #000 52%, transparent 100%), radial-gradient(ellipse 23% 27% at 20% 24%, #000 44%, transparent 100%);
 }
 
 .care-percurso .care-spectrum article:first-child::after {
   opacity: .45;
-  background: radial-gradient(ellipse 3% 5% at 14% 42%, #f8c770aa, #f8c77033 48%, transparent 100%);
+  background: radial-gradient(ellipse 4% 5% at 18% 42%, #f8c770aa, #f8c77033 48%, transparent 100%);
 }
 
 .care-percurso .care-spectrum article:first-child > * { position: relative; z-index: 1; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .care-percurso .care-spectrum article:first-child {
-    animation: care-foto-brisa 6s ease-in-out infinite alternate;
-  }
-
   .care-percurso .care-spectrum article:first-child::before {
     transform-origin: 78% 54%;
     animation: care-folhas-brisa 4.8s ease-in-out infinite alternate;
   }
 
   .care-percurso .care-spectrum article:first-child::after {
-    animation: care-vela-move 6s ease-in-out infinite alternate, care-vela-luz 1.8s ease-in-out infinite alternate;
+    animation: care-vela-luz 1.8s ease-in-out infinite alternate;
   }
 }
 
-@keyframes care-foto-brisa {
-  from { background-position: center, 44% center; }
-  to { background-position: center, 56% center; }
-}
-
 @keyframes care-folhas-brisa {
-  from { transform: translate3d(-7px, -2px, 0) rotate(-1deg) scale(1.01); }
-  to { transform: translate3d(8px, 3px, 0) rotate(1.2deg) scale(1.025); }
-}
-
-@keyframes care-vela-move {
-  from { transform: translate3d(18px, 0, 0); }
-  to { transform: translate3d(-18px, 0, 0); }
+  from { transform: translate3d(-6px, -2px, 0) rotate(-.7deg) scale(1.008); }
+  to { transform: translate3d(7px, 3px, 0) rotate(.9deg) scale(1.02); }
 }
 
 @keyframes care-vela-luz {
