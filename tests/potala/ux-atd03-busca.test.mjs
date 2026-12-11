@@ -38,7 +38,7 @@ test("negação e consulta vazia não fingem uma recomendação", () => {
   assert.deepEqual(termosDoElenco("Quero conhecer"), []);
   assert.deepEqual(caminhosDaConsulta("Quero conhecer"), []);
   assert.match(diretorio, /orientacaoSemTermo && !caminhosDaConsulta\(consulta\)\.length/);
-  assert.match(diretorio, /alfabeto\.hidden = Boolean\(consulta\.trim\(\)/);
+  assert.match(diretorio, /item\.hidden = recusando \|\| orientacaoSemTermo/);
   assert.ok(caminhosDaConsulta("Tenho fibromialgia").some((item) => item.href.startsWith("recepcao.html")));
 });
 

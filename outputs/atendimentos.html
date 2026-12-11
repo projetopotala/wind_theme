@@ -13,6 +13,8 @@
   <link rel="stylesheet" href="css/atendimentos-redesign.css">
   <link rel="stylesheet" href="css/atendimentos-especialidades.css">
   <link rel="stylesheet" href="css/section-transition.css">
+  <link rel="stylesheet" href="css/atendimentos-encontro.css">
+  <link rel="stylesheet" href="css/atendimentos-astrologias.css">
   <link rel="stylesheet" href="css/atendimentos-local-cenas.css">
   <script type="module" src="js/secoes.js"></script>
   <script type="module" src="js/sections/resource-hero.js"></script>
@@ -20,6 +22,8 @@
   <script type="module" src="js/atendimentos/espiral-tecnicas.js"></script>
   <script type="module" src="js/sections/movimento.js"></script>
   <script type="module" src="js/atendimentos/hero-video.js"></script>
+  <script type="module" src="js/atendimentos/encontro-grid.js"></script>
+  <script type="module" src="js/atendimentos/feedback-electric.js"></script>
   <script type="module" src="js/atendimentos/praca-local.js"></script>
 </head>
 <body data-section="atendimentos">
@@ -605,7 +609,23 @@
           </ul>
         </section>
         <section id="astrologias" aria-labelledby="astrologias-titulo">
-          <h3 id="astrologias-titulo">Astrologias</h3>
+          <div class="care-astro-abertura">
+            <div class="care-astro-abertura__texto">
+              <p class="care-kicker">Linguagens do céu</p>
+              <h3 id="astrologias-titulo">Astrologias</h3>
+              <p>Conheça diferentes formas de leitura simbólica. Selecione uma modalidade abaixo para entender sua proposta e consultar as ofertas publicadas.</p>
+            </div>
+            <div class="care-astro-orbita" aria-hidden="true">
+              <span class="care-astro-orbita__caminho"></span>
+              <span class="care-astro-orbita__centro"><img src="media/astrologias/20-classica.jpg" alt="" width="120" height="120" loading="lazy"></span>
+              <span class="care-astro-orbita__item" style="--inicio: 0%"><span>☉</span></span>
+              <span class="care-astro-orbita__item" style="--inicio: 16.666%"><span>☾</span></span>
+              <span class="care-astro-orbita__item" style="--inicio: 33.333%"><span>✧</span></span>
+              <span class="care-astro-orbita__item" style="--inicio: 50%"><span>♄</span></span>
+              <span class="care-astro-orbita__item" style="--inicio: 66.666%"><span>♃</span></span>
+              <span class="care-astro-orbita__item" style="--inicio: 83.333%"><span>☿</span></span>
+            </div>
+          </div>
 
           <ul class="care-elenco-lista">
             <li>Astrocartografia</li>
@@ -687,11 +707,13 @@
       </div>
     </section>
 
-    <section class="care-closing" id="primeiro-passo" data-capitulo="primeiro-passo" aria-labelledby="closing-title">
-      <div class="care-closing-atmosfera" aria-hidden="true">
-        <img src="media/profissionais-encontro.webp" alt=""
+    <section class="care-closing care-encontro" id="primeiro-passo" data-capitulo="primeiro-passo" aria-labelledby="closing-title">
+      <figure class="section-transition-photo">
+        <img src="media/profissionais-encontro.webp" alt="Pessoas conversam em um jardim e compartilham experiências"
           width="1600" height="1000" loading="lazy" decoding="async">
-      </div>
+        <span class="care-encontro__folhas" aria-hidden="true"></span>
+        <canvas class="care-encontro__grid" data-care-encontro-grid aria-hidden="true"></canvas>
+      </figure>
       <div class="care-closing-marca" data-fio-alvo>
         <p class="care-index" data-revelar="0">06</p>
         <p class="care-kicker" data-revelar="0">Seu primeiro passo</p>
@@ -700,11 +722,14 @@
         <h2 id="closing-title" data-revelar="0">Você não precisa escolher sozinho.</h2>
         <p data-revelar="1">Uma conversa pode ajudar a compreender possibilidades, disponibilidade e o tipo de acompanhamento que faz sentido para o seu momento.</p>
         <form class="care-feedback" data-care-feedback>
+          <canvas class="care-feedback__electric" data-care-feedback-electric aria-hidden="true"></canvas>
           <fieldset>
             <legend>Você encontrou o que procurava?</legend>
-            <label><input type="radio" name="resposta" value="yes" required> Sim</label>
-            <label><input type="radio" name="resposta" value="partial"> Em parte</label>
-            <label><input type="radio" name="resposta" value="no"> Ainda não</label>
+            <div class="care-feedback__choices">
+              <label class="care-feedback__choice"><input type="radio" name="resposta" value="yes" required><span>Sim</span></label>
+              <label class="care-feedback__choice"><input type="radio" name="resposta" value="partial"><span>Em parte</span></label>
+              <label class="care-feedback__choice"><input type="radio" name="resposta" value="no"><span>Ainda não</span></label>
+            </div>
             <label class="care-feedback-sugestao">Que prática você gostaria de encontrar? (opcional)
               <textarea name="sugestao" maxlength="500" rows="3" placeholder="Escreva sem incluir dados pessoais"></textarea>
             </label>
@@ -717,22 +742,10 @@
           <a href="recepcao.html">Falar com a Recepção <span aria-hidden="true">↗</span></a>
         </div>
       </div>
-    </section>
-
-    <div class="section-transition-pause" aria-hidden="true"></div>
-
-    <div class="section-transition-veil" data-section-closing-veil hidden aria-live="polite"
-      role="dialog" aria-modal="true" aria-labelledby="atendimentos-transition-copy" tabindex="-1">
-      <canvas class="section-transition-canvas" data-section-closing-canvas aria-hidden="true"></canvas>
-      <p id="atendimentos-transition-copy">Cuidar também é aprender. Muitas vezes um atendimento acolhe uma necessidade do presente; um curso transforma a maneira como enxergamos o futuro. É por isso que o Potala também é um espaço de aprendizagem.</p>
-    </div>
-
-    <section class="section-transition-stage" data-section-closing-trigger aria-label="Do cuidado ao conhecimento">
-      <figure class="section-transition-photo">
-        <img src="media/profissionais-encontro.webp"
-          alt="Pessoas conversam em um jardim e compartilham experiências"
-          width="1600" height="1000" loading="lazy" decoding="async">
-      </figure>
+      <div class="care-encontro__legenda">
+        <span>Um encontro abre novos caminhos.<small>Cuidar também é aprender.</small></span>
+        <a href="cursos.html">Continuar por Cursos <span aria-hidden="true">↗</span></a>
+      </div>
     </section>
 
     <footer class="care-footer">

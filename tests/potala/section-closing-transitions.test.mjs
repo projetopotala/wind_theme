@@ -4,11 +4,6 @@ import test from "node:test";
 
 const cases = [
   {
-    page: "atendimentos.html",
-    phrase: "Cuidar também é aprender. Muitas vezes um atendimento acolhe uma necessidade do presente; um curso transforma a maneira como enxergamos o futuro. É por isso que o Potala também é um espaço de aprendizagem.",
-    image: "profissionais-encontro.webp",
-  },
-  {
     page: "cursos.html",
     phrase: "Existem conhecimentos que só florescem quando saem dos livros e passam a fazer parte da rotina. Algumas experiências precisam ser vividas com o corpo, com a sensibilidade e com a convivência.",
     image: "atividades-pratica.webp",
@@ -19,6 +14,17 @@ const cases = [
     image: "recepcao-acolhimento.webp",
   },
 ];
+
+test("Atendimentos reúne primeiro passo e fotografia interativa, sem repetir a cena", async () => {
+  const html = await readFile(new URL("../../outputs/atendimentos.html", import.meta.url), "utf8");
+  assert.match(html, /class="care-closing care-encontro" id="primeiro-passo"/);
+  assert.match(html, /data-care-encontro-grid/);
+  assert.match(html, /data-care-feedback/);
+  assert.match(html, /Um encontro abre novos caminhos/);
+  assert.match(html, /href="cursos.html">Continuar por Cursos/);
+  assert.doesNotMatch(html, /data-section-closing-veil|data-section-closing-trigger|section-transition-pause/);
+  assert.equal((html.match(/<img src="media\/profissionais-encontro\.webp"/g) || []).length, 1);
+});
 
 for (const scenario of cases) {
   test(`${scenario.page} termina com silêncio, frase e fotografia`, async () => {
