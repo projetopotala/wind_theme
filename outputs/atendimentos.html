@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="css/atendimentos-encontro.css">
   <link rel="stylesheet" href="css/atendimentos-astrologias.css">
   <link rel="stylesheet" href="css/atendimentos-local-cenas.css">
+  <link rel="stylesheet" href="css/atendimentos-laser.css">
   <script type="module" src="js/secoes.js"></script>
   <script type="module" src="js/sections/resource-hero.js"></script>
   <script type="module" src="js/atendimentos/diretorio.js"></script>
@@ -25,6 +26,7 @@
   <script type="module" src="js/atendimentos/encontro-grid.js"></script>
   <script type="module" src="js/atendimentos/feedback-electric.js"></script>
   <script type="module" src="js/atendimentos/praca-local.js"></script>
+  <script type="module" src="js/atendimentos/catalogo-laser.js"></script>
 </head>
 <body data-section="atendimentos">
   <a class="skip-link" href="#conteudo">Ir para o conteúdo</a>
@@ -684,14 +686,17 @@
     </dialog>
 
     <section class="care-orientation care-catalogo" id="catalogo" aria-labelledby="care-catalog-title" data-care-catalog>
-      <div>
-        <h2 id="care-catalog-title">Atendimentos disponíveis</h2>
-        <p role="status" data-care-catalog-status>Consulte as ofertas no Meu Potala ou fale com a Recepção.</p>
-        <p class="care-catalogo-atalhos"><a href="/meu-potala/atendimentos">Consultar no Meu Potala</a> <a href="recepcao.html#fale-conosco">Falar com a Recepção</a></p>
-      </div>
-      <div>
-        <p><a href="#explorar-atendimentos">Alterar busca e filtros</a></p>
-        <ul class="care-catalogo-ofertas" data-care-catalog-list></ul>
+      <div class="laser-flow-container" data-laser-palco aria-hidden="true"><canvas class="laser-flow-canvas"></canvas></div>
+      <div class="care-catalogo-cartao" data-laser-cartao>
+        <div>
+          <h2 id="care-catalog-title">Atendimentos disponíveis</h2>
+          <p role="status" data-care-catalog-status>Consulte as ofertas no Meu Potala ou fale com a Recepção.</p>
+          <p class="care-catalogo-atalhos"><a href="/meu-potala/atendimentos">Consultar no Meu Potala</a> <a href="recepcao.html#fale-conosco">Falar com a Recepção</a></p>
+        </div>
+        <div>
+          <p><a href="#explorar-atendimentos">Alterar busca e filtros</a></p>
+          <ul class="care-catalogo-ofertas" data-care-catalog-list></ul>
+        </div>
       </div>
     </section>
 
