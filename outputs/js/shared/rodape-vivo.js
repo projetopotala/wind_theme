@@ -1,0 +1,188 @@
+// Rodapé Vivo das páginas internas: contato, mapa, dúvidas e sugestões, acessibilidade.
+//
+// Aprimoramento progressivo: o rodapé que cada página já tem não é alterado.
+// Este módulo acrescenta uma faixa logo depois dele. Nada aqui consulta ou grava
+// no banco; as únicas gravações são a preferência de leitura, no navegador da
+// própria pessoa. Qualquer falha deixa a página exatamente como estava.
+
+export const CONTATO = Object.freeze({
+  email: "contato@institutopotala.com",
+  whatsapp: "5519997766131",
+  telefone: "(19) 3834-6147",
+  telefoneLink: "tel:+551938346147",
+  endereco: "Rua 24 de Maio, 748, Centro, Indaiatuba, SP",
+});
+
+export const CHAVE_PREFERENCIAS = "potala:leitura";
+export const RODAPES_CONHECIDOS = [
+  ".guided-footer", ".photo-footer", ".editorial-footer", ".com-footer",
+  ".care-footer", ".reception-footer", ".about-footer", ".cad-rodape",
+].join(",");
+
+const PADRAO = Object.freeze({ texto: 0, links: false, movimento: false });
+
+export function normalizarPreferencias(bruto) {
+  const p = bruto && typeof bruto === "object" ? bruto : {};
+  const texto = Number.isInteger(p.texto) && p.texto >= 0 && p.texto <= 2 ? p.texto : 0;
+  return { texto, links: p.links === true, movimento: p.movimento === true };
+}
+
+export function classesDasPreferencias(prefs) {
+  const p = normalizarPreferencias(prefs);
+  const classes = [];
+  if (p.texto > 0) classes.push(`rv-texto-${p.texto}`);
+  if (p.links) classes.push("rv-links");
+  if (p.movimento) classes.push("rv-sem-movimento");
+  return classes;
+}
+
+export function linkDoWhatsapp(texto) {
+  return `https://wa.me/${CONTATO.whatsapp}?text=${encodeURIComponent(texto)}`;
+}
+
+export function linkDoEmail(assunto) {
+  return `mailto:${CONTATO.email}?subject=${encodeURIComponent(assunto)}`;
+}
+
+export function linkDoMapa() {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(CONTATO.endereco)}`;
+}
+
+function lerPreferencias(storage) {
+  try {
+    return normalizarPreferencias(JSON.parse(storage.getItem(CHAVE_PREFERENCIAS) || "null"));
+  } catch {
+    return { ...PADRAO };
+  }
+}
+
+function gravarPreferencias(storage, prefs) {
+  try {
+    storage.setItem(CHAVE_PREFERENCIAS, JSON.stringify(normalizarPreferencias(prefs)));
+  } catch {
+    /* sem armazenamento: a preferência vale só até fechar a página */
+  }
+}
+
+const TODAS = ["rv-texto-1", "rv-texto-2", "rv-links", "rv-sem-movimento"];
+
+export function aplicarPreferencias(doc, prefs) {
+  const raiz = doc.documentElement;
+  raiz.classList.remove(...TODAS);
+  raiz.classList.add(...classesDasPreferencias(prefs));
+}
+
+function carregarCss(doc) {
+  if (doc.querySelector("link[data-rodape-vivo-css]")) return;
+  const link = doc.createElement("link");
+  link.rel = "stylesheet";
+  link.href = new URL("../../css/rodape-vivo.css", import.meta.url).href;
+  link.setAttribute("data-rodape-vivo-css", "");
+  doc.head.appendChild(link);
+}
+
+function el(doc, tag, { classe, texto, attrs } = {}) {
+  const n = doc.createElement(tag);
+  if (classe) n.className = classe;
+  if (texto != null) n.textContent = texto;
+  for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v);
+  return n;
+}
+
+function ancora(doc, texto, href, { externo = false } = {}) {
+  const a = el(doc, "a", { texto, attrs: { href } });
+  if (externo) { a.target = "_blank"; a.rel = "noopener noreferrer"; }
+  return a;
+}
+
+function colunaContato(doc) {
+  const c = el(doc, "section", { classe: "rodape-vivo__col", attrs: { "aria-labelledby": "rv-contato" } });
+  c.append(el(doc, "h2", { texto: "Fale com o Instituto", attrs: { id: "rv-contato" } }));
+  const ul = el(doc, "ul");
+  for (const [texto, href] of [
+    [CONTATO.email, linkDoEmail("Contato pelo site")],
+    ["WhatsApp", linkDoWhatsapp("Olá! Gostaria de falar com o Instituto Potala.")],
+    [CONTATO.telefone, CONTATO.telefoneLink],
+  ]) {
+    const li = el(doc, "li");
+    li.append(ancora(doc, texto, href, { externo: href.startsWith("https:") }));
+    ul.append(li);
+  }
+  c.append(ul);
+  c.append(el(doc, "address", { texto: `${CONTATO.endereco}. ` }));
+  c.querySelector("address").append(ancora(doc, "Ver no mapa", linkDoMapa(), { externo: true }));
+  return c;
+}
+
+function colunaDuvidas(doc) {
+  const c = el(doc, "section", { classe: "rodape-vivo__col", attrs: { "aria-labelledby": "rv-duvidas" } });
+  c.append(el(doc, "h2", { texto: "Dúvidas e sugestões", attrs: { id: "rv-duvidas" } }));
+  c.append(el(doc, "p", { texto: "Conte o que faltou, o que ficou confuso ou o que poderia melhorar. A mensagem só é enviada por você, pelo seu e-mail ou WhatsApp." }));
+  const ul = el(doc, "ul");
+  for (const [texto, href, externo] of [
+    ["Enviar por e-mail", linkDoEmail("Dúvida ou sugestão sobre o site"), false],
+    ["Enviar pelo WhatsApp", linkDoWhatsapp("Olá! Tenho uma dúvida ou sugestão sobre o site do Instituto Potala."), true],
+  ]) {
+    const li = el(doc, "li");
+    li.append(ancora(doc, texto, href, { externo }));
+    ul.append(li);
+  }
+  c.append(ul);
+  return c;
+}
+
+function colunaAcessibilidade(doc, storage) {
+  let prefs = lerPreferencias(storage);
+  const c = el(doc, "section", { classe: "rodape-vivo__col", attrs: { "aria-labelledby": "rv-acessibilidade" } });
+  c.append(el(doc, "h2", { texto: "Acessibilidade", attrs: { id: "rv-acessibilidade" } }));
+  c.append(el(doc, "p", { texto: "Ajuste a leitura deste navegador. A escolha fica guardada só aqui." }));
+
+  const grupo = el(doc, "div", { classe: "rodape-vivo__tamanhos", attrs: { role: "group", "aria-label": "Tamanho do texto" } });
+  const tamanhos = [["A", "Texto padrão"], ["A+", "Texto maior"], ["A++", "Texto bem maior"]].map(([rotulo, nome], i) => {
+    const b = el(doc, "button", { texto: rotulo, attrs: { type: "button", "aria-label": nome, "data-rv-texto": String(i) } });
+    grupo.append(b);
+    return b;
+  });
+  c.append(grupo);
+
+  const opcoes = {};
+  for (const [chave, rotulo] of [["links", "Sublinhar os links"], ["movimento", "Reduzir animações"]]) {
+    const label = el(doc, "label", { classe: "rodape-vivo__opcao" });
+    const input = el(doc, "input", { attrs: { type: "checkbox", "data-rv-opcao": chave } });
+    label.append(input, el(doc, "span", { texto: rotulo }));
+    c.append(label);
+    opcoes[chave] = input;
+  }
+  const restaurar = el(doc, "button", { classe: "rodape-vivo__restaurar", texto: "Restaurar o padrão", attrs: { type: "button" } });
+  c.append(restaurar);
+
+  const sincronizar = () => {
+    tamanhos.forEach((b, i) => b.setAttribute("aria-pressed", String(prefs.texto === i)));
+    opcoes.links.checked = prefs.links;
+    opcoes.movimento.checked = prefs.movimento;
+    aplicarPreferencias(doc, prefs);
+  };
+  const mudar = (novo) => { prefs = normalizarPreferencias({ ...prefs, ...novo }); gravarPreferencias(storage, prefs); sincronizar(); };
+
+  tamanhos.forEach((b, i) => b.addEventListener("click", () => mudar({ texto: i })));
+  opcoes.links.addEventListener("change", () => mudar({ links: opcoes.links.checked }));
+  opcoes.movimento.addEventListener("change", () => mudar({ movimento: opcoes.movimento.checked }));
+  restaurar.addEventListener("click", () => mudar({ ...PADRAO }));
+  sincronizar();
+  return c;
+}
+
+export function montarRodapeVivo({ doc = document, storage = globalThis.localStorage } = {}) {
+  aplicarPreferencias(doc, lerPreferencias(storage || { getItem: () => null }));
+  if (doc.querySelector(".rodape-vivo")) return null;
+  const rodape = doc.querySelector(RODAPES_CONHECIDOS);
+  if (!rodape) return null;
+  carregarCss(doc);
+  const faixa = el(doc, "aside", { classe: "rodape-vivo", attrs: { "aria-label": "Contato e acessibilidade" } });
+  const grade = el(doc, "div", { classe: "rodape-vivo__grade" });
+  const armazenamento = storage || { getItem: () => null, setItem: () => {} };
+  grade.append(colunaContato(doc), colunaDuvidas(doc), colunaAcessibilidade(doc, armazenamento));
+  faixa.append(grade);
+  rodape.after(faixa);
+  return faixa;
+}
