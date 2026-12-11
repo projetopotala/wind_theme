@@ -1,0 +1,160 @@
+/*
+ * A AGENDA VIVA da Programação ("Acontece agora no Potala").
+ *
+ * Tudo aqui é escopado em .agenda-viva: a página tem um índice de categorias e
+ * um fecho que não podem mudar de aparência por causa deste bloco. Usa as mesmas
+ * cores e a mesma voz da página (var(--guided-*)), com valores de reserva para o
+ * caso de as variáveis não existirem.
+ *
+ * A seção fica entre a introdução (creme) e o índice (escuro), então ganha um
+ * tom um pouco mais claro que o índice e um filete dourado em cima — para ser lida
+ * como uma coisa à parte, não como mais um trecho do mesmo bloco.
+ */
+.agenda-viva {
+  --agenda-ink: #2b251d;
+  --agenda-cream: var(--guided-cream, #efe4d4);
+  --agenda-gold: var(--guided-gold, #c49a5d);
+  --agenda-linha: rgba(196, 154, 93, .26);
+  position: relative;
+  padding: clamp(64px, 9vw, 120px) clamp(24px, 8vw, 132px);
+  background: var(--agenda-ink);
+  color: var(--agenda-cream);
+  border-top: 1px solid rgba(196, 154, 93, .5);
+}
+
+.agenda-viva__cabeca {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px clamp(28px, 5vw, 76px);
+  align-items: end;
+}
+.agenda-viva__h2 {
+  max-width: 20ch;
+  margin: 0;
+  font-size: clamp(2.1rem, 4.4vw, 4.4rem);
+  line-height: 1;
+  letter-spacing: -.04em;
+}
+.agenda-viva__lead {
+  max-width: 54ch;
+  margin: 0 0 0 auto;
+  color: rgba(239, 228, 212, .72);
+  line-height: 1.7;
+}
+.agenda-viva__exemplo {
+  margin: 30px 0 0;
+  padding: 10px 14px;
+  border: 1px dashed var(--agenda-gold);
+  border-radius: 10px;
+  color: var(--agenda-gold);
+  font-size: .8rem;
+}
+
+/* ---- Controles ---- */
+.agenda-viva__controles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 18px clamp(22px, 4vw, 48px);
+  margin-top: clamp(34px, 5vw, 56px);
+  padding: 22px 0;
+  border-top: 1px solid var(--agenda-linha);
+  border-bottom: 1px solid var(--agenda-linha);
+}
+.agenda-viva__rotulo {
+  margin: 0 0 12px;
+  color: rgba(239, 228, 212, .5);
+  font-size: .63rem;
+  font-weight: 700;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+}
+.agenda-viva__opcoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.agenda-viva__pastilha {
+  padding: 11px 15px;
+  border: 1px solid rgba(196, 154, 93, .32);
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(239, 228, 212, .72);
+  font: 700 .68rem/1 Arial, Helvetica, sans-serif;
+  letter-spacing: .08em;
+  cursor: pointer;
+  transition: color .2s ease, border-color .2s ease, background .2s ease;
+}
+.agenda-viva__pastilha:hover { color: var(--agenda-cream); border-color: var(--agenda-gold); }
+.agenda-viva__pastilha[aria-pressed="true"] { border-color: var(--agenda-gold); background: var(--agenda-gold); color: #191714; }
+.agenda-viva__pastilha:focus-visible,
+.agenda-viva__acao:focus-visible,
+.agenda-viva__vagas input:focus-visible { outline: 2px solid var(--agenda-cream); outline-offset: 3px; }
+.agenda-viva__pastilha--acao { align-self: flex-end; }
+.agenda-viva__vagas { display: inline-flex; align-items: center; gap: 9px; padding-bottom: 11px; font-size: .86rem; cursor: pointer; }
+.agenda-viva__vagas input { width: 18px; height: 18px; accent-color: var(--agenda-gold); }
+
+.agenda-viva__estado { margin: 18px 0 0; color: rgba(239, 228, 212, .6); font-size: .86rem; min-height: 1.3em; }
+
+/* ---- Lista ---- */
+.agenda-viva__lista { list-style: none; margin: 8px 0 0; padding: 0; }
+.agenda-viva__item {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr) auto;
+  gap: 8px clamp(18px, 3vw, 40px);
+  align-items: center;
+  padding: 26px 0;
+  border-bottom: 1px solid var(--agenda-linha);
+}
+.agenda-viva__data {
+  display: grid;
+  justify-items: center;
+  padding: 12px 8px;
+  border: 1px solid var(--agenda-linha);
+  border-radius: 14px;
+  line-height: 1;
+}
+.agenda-viva__data-semana, .agenda-viva__data-mes {
+  color: var(--agenda-gold);
+  font-size: .62rem;
+  font-weight: 700;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+.agenda-viva__data-dia { margin: 6px 0; font-size: 2.1rem; font-weight: 400; letter-spacing: -.03em; }
+.agenda-viva__meta { margin: 0 0 6px; color: var(--agenda-gold); font-size: .66rem; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+.agenda-viva__titulo { margin: 0 0 8px; font-size: clamp(1.25rem, 2.2vw, 1.8rem); line-height: 1.15; letter-spacing: -.02em; }
+.agenda-viva__quando { margin: 0 0 4px; font-size: .98rem; }
+.agenda-viva__detalhe { margin: 0; color: rgba(239, 228, 212, .64); font-size: .86rem; line-height: 1.5; }
+.agenda-viva__detalhe--lotada { color: #e0b9a0; }
+.agenda-viva__acao {
+  display: inline-block;
+  padding: 12px 18px;
+  border: 1px solid var(--agenda-gold);
+  border-radius: 999px;
+  color: var(--agenda-cream);
+  font: 700 .68rem/1 Arial, Helvetica, sans-serif;
+  letter-spacing: .1em;
+  text-decoration: none;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: background .2s ease, color .2s ease;
+}
+.agenda-viva__acao:hover { background: var(--agenda-gold); color: #191714; }
+.agenda-viva__acao--solta { margin: 6px 12px 0 0; }
+
+/* ---- Aviso (carregando, vazio, erro) ---- */
+.agenda-viva__aviso { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 8px; padding: 26px 0; color: rgba(239, 228, 212, .82); }
+.agenda-viva__aviso[hidden] { display: none; }
+.agenda-viva__aviso p { flex: 1 1 100%; max-width: 60ch; margin: 0 0 6px; line-height: 1.6; }
+
+@media (max-width: 860px) {
+  .agenda-viva__cabeca { grid-template-columns: 1fr; }
+  .agenda-viva__lead { margin-left: 0; }
+}
+@media (max-width: 640px) {
+  .agenda-viva { padding-left: 20px; padding-right: 20px; }
+  .agenda-viva__item { grid-template-columns: 68px minmax(0, 1fr); }
+  .agenda-viva__data { padding: 10px 4px; }
+  .agenda-viva__data-dia { font-size: 1.6rem; }
+  .agenda-viva__acao { grid-column: 2; justify-self: start; white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agenda-viva__pastilha, .agenda-viva__acao { transition: none; }
+}
