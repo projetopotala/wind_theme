@@ -5,6 +5,8 @@
 // no banco; as únicas gravações são a preferência de leitura, no navegador da
 // própria pessoa. Qualquer falha deixa a página exatamente como estava.
 
+import { ativarContraste, desativarContraste } from "./contraste-reforcado.js";
+
 export const CONTATO = Object.freeze({
   email: "contato@institutopotala.com",
   whatsapp: "5519997766131",
@@ -19,12 +21,12 @@ export const RODAPES_CONHECIDOS = [
   ".care-footer", ".reception-footer", ".about-footer", ".cad-rodape",
 ].join(",");
 
-const PADRAO = Object.freeze({ texto: 0, links: false, movimento: false });
+const PADRAO = Object.freeze({ texto: 0, links: false, movimento: false, contraste: false });
 
 export function normalizarPreferencias(bruto) {
   const p = bruto && typeof bruto === "object" ? bruto : {};
   const texto = Number.isInteger(p.texto) && p.texto >= 0 && p.texto <= 2 ? p.texto : 0;
-  return { texto, links: p.links === true, movimento: p.movimento === true };
+  return { texto, links: p.links === true, movimento: p.movimento === true, contraste: p.contraste === true };
 }
 
 export function classesDasPreferencias(prefs) {
@@ -33,6 +35,7 @@ export function classesDasPreferencias(prefs) {
   if (p.texto > 0) classes.push(`rv-texto-${p.texto}`);
   if (p.links) classes.push("rv-links");
   if (p.movimento) classes.push("rv-sem-movimento");
+  if (p.contraste) classes.push("rv-contraste");
   return classes;
 }
 
@@ -64,12 +67,18 @@ function gravarPreferencias(storage, prefs) {
   }
 }
 
-const TODAS = ["rv-texto-1", "rv-texto-2", "rv-links", "rv-sem-movimento"];
+const TODAS = ["rv-texto-1", "rv-texto-2", "rv-links", "rv-sem-movimento", "rv-contraste"];
 
 export function aplicarPreferencias(doc, prefs) {
   const raiz = doc.documentElement;
   raiz.classList.remove(...TODAS);
   raiz.classList.add(...classesDasPreferencias(prefs));
+}
+
+// O ajuste de cor por texto precisa de um documento de verdade (janela e estilos calculados).
+function aplicarContraste(doc, ligado) {
+  if (!doc?.defaultView || !doc.body) return;
+  if (ligado) ativarContraste(doc); else desativarContraste(doc);
 }
 
 function carregarCss(doc) {
@@ -147,7 +156,7 @@ function colunaAcessibilidade(doc, storage) {
   c.append(grupo);
 
   const opcoes = {};
-  for (const [chave, rotulo] of [["links", "Sublinhar os links"], ["movimento", "Reduzir animações"]]) {
+  for (const [chave, rotulo] of [["contraste", "Contraste reforçado"], ["links", "Sublinhar os links"], ["movimento", "Reduzir animações"]]) {
     const label = el(doc, "label", { classe: "rodape-vivo__opcao" });
     const input = el(doc, "input", { attrs: { type: "checkbox", "data-rv-opcao": chave } });
     label.append(input, el(doc, "span", { texto: rotulo }));
@@ -159,13 +168,16 @@ function colunaAcessibilidade(doc, storage) {
 
   const sincronizar = () => {
     tamanhos.forEach((b, i) => b.setAttribute("aria-pressed", String(prefs.texto === i)));
+    opcoes.contraste.checked = prefs.contraste;
     opcoes.links.checked = prefs.links;
     opcoes.movimento.checked = prefs.movimento;
     aplicarPreferencias(doc, prefs);
+    aplicarContraste(doc, prefs.contraste);
   };
   const mudar = (novo) => { prefs = normalizarPreferencias({ ...prefs, ...novo }); gravarPreferencias(storage, prefs); sincronizar(); };
 
   tamanhos.forEach((b, i) => b.addEventListener("click", () => mudar({ texto: i })));
+  opcoes.contraste.addEventListener("change", () => mudar({ contraste: opcoes.contraste.checked }));
   opcoes.links.addEventListener("change", () => mudar({ links: opcoes.links.checked }));
   opcoes.movimento.addEventListener("change", () => mudar({ movimento: opcoes.movimento.checked }));
   restaurar.addEventListener("click", () => mudar({ ...PADRAO }));
@@ -174,7 +186,9 @@ function colunaAcessibilidade(doc, storage) {
 }
 
 export function montarRodapeVivo({ doc = document, storage = globalThis.localStorage } = {}) {
-  aplicarPreferencias(doc, lerPreferencias(storage || { getItem: () => null }));
+  const salvas = lerPreferencias(storage || { getItem: () => null });
+  aplicarPreferencias(doc, salvas);
+  if (salvas.contraste) aplicarContraste(doc, true);
   if (doc.querySelector(".rodape-vivo")) return null;
   const rodape = doc.querySelector(RODAPES_CONHECIDOS);
   if (!rodape) return null;

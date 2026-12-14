@@ -52,6 +52,23 @@ html.rv-sem-movimento *::after {
   transition-duration: .001ms !important;
   scroll-behavior: auto !important;
 }
+/* Contraste reforçado. A cor de cada texto fraco é ajustada por contraste-reforcado.js;
+   aqui ficam só os reforços que não dependem da cor do texto: foco, campos e dicas. */
+html.rv-contraste a:focus-visible,
+html.rv-contraste button:focus-visible,
+html.rv-contraste input:focus-visible,
+html.rv-contraste select:focus-visible,
+html.rv-contraste textarea:focus-visible,
+html.rv-contraste summary:focus-visible,
+html.rv-contraste [tabindex]:focus-visible {
+  outline: 3px solid #0b57d0 !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 6px #fff !important;
+}
+html.rv-contraste input:not([type="checkbox"]):not([type="radio"]),
+html.rv-contraste select,
+html.rv-contraste textarea { box-shadow: inset 0 0 0 1px currentColor; }
+html.rv-contraste ::placeholder { opacity: 1; color: color-mix(in srgb, currentColor 78%, transparent); }
 @media (max-width: 640px) {
   .rodape-vivo { padding-inline: 16px; }
 }

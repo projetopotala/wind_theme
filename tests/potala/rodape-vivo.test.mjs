@@ -10,11 +10,11 @@ const fonte = await readFile("outputs/js/shared/rodape-vivo.js", "utf8");
 const css = await readFile("outputs/css/rodape-vivo.css", "utf8");
 const secoes = await readFile("outputs/js/secoes.js", "utf8");
 
-test("preferências: valores inválidos voltam ao padrão e só três opções existem", () => {
-  assert.deepEqual(normalizarPreferencias(null), { texto: 0, links: false, movimento: false });
-  assert.deepEqual(normalizarPreferencias({ texto: 9, links: "sim", movimento: 1 }), { texto: 0, links: false, movimento: false });
-  assert.deepEqual(normalizarPreferencias({ texto: 2, links: true, movimento: true }), { texto: 2, links: true, movimento: true });
-  assert.deepEqual(classesDasPreferencias({ texto: 1, links: true, movimento: true }), ["rv-texto-1", "rv-links", "rv-sem-movimento"]);
+test("preferências: valores inválidos voltam ao padrão e só quatro opções existem", () => {
+  assert.deepEqual(normalizarPreferencias(null), { texto: 0, links: false, movimento: false, contraste: false });
+  assert.deepEqual(normalizarPreferencias({ texto: 9, links: "sim", movimento: 1, contraste: "sim" }), { texto: 0, links: false, movimento: false, contraste: false });
+  assert.deepEqual(normalizarPreferencias({ texto: 2, links: true, movimento: true, contraste: true }), { texto: 2, links: true, movimento: true, contraste: true });
+  assert.deepEqual(classesDasPreferencias({ texto: 1, links: true, movimento: true, contraste: true }), ["rv-texto-1", "rv-links", "rv-sem-movimento", "rv-contraste"]);
   assert.deepEqual(classesDasPreferencias({}), []);
 });
 

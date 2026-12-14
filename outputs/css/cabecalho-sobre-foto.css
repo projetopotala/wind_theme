@@ -1,0 +1,19 @@
+/* Cabeçalho claro sobre a foto escura da abertura (Temas de cuidado e Para empresas).
+   O cabeçalho padrão tem texto marrom-escuro, feito para fundo claro; sobre a foto ele
+   quase não se lia. Mesma solução das outras páginas de abertura escura (Inspiração,
+   Programação, Atendimentos). Escopado em body[data-section]. */
+body[data-section="temas"] .portal-header,
+body[data-section="para-empresas"] .portal-header { color: #f3eadc; }
+body[data-section="temas"] .portal-header__nav a,
+body[data-section="para-empresas"] .portal-header__nav a { color: rgba(243, 234, 220, .86); }
+body[data-section="temas"] .portal-header__nav a:hover,
+body[data-section="temas"] .portal-header__nav a.is-active,
+body[data-section="para-empresas"] .portal-header__nav a:hover,
+body[data-section="para-empresas"] .portal-header__nav a.is-active { color: #f3eadc; }
+body[data-section="temas"] .portal-header__account.conta-gatilho,
+body[data-section="para-empresas"] .portal-header__account.conta-gatilho {
+  border-color: rgba(243, 234, 220, .32);
+  color: #f3eadc;
+  background: rgba(19, 22, 19, .48);
+  backdrop-filter: blur(16px);
+}
