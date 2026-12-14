@@ -40,6 +40,30 @@
 .rodape-vivo__opcao input { width: 18px; height: 18px; accent-color: #c49a5d; }
 .rodape-vivo__restaurar { margin-top: 6px; font-size: .88rem; }
 
+/* Quero receber novidades: linha inteira abaixo das três colunas */
+.rodape-vivo__novidades { grid-column: 1 / -1; padding-top: 22px; border-top: 1px solid rgba(239, 228, 212, .18); }
+.rodape-vivo__form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 8px; }
+.rodape-vivo__form label { flex-basis: 100%; font-size: .85rem; opacity: .85; }
+.rodape-vivo__form input {
+  flex: 1 1 240px;
+  max-width: 380px;
+  min-height: 40px;
+  box-sizing: border-box;
+  font: inherit;
+  color: #efe4d4;
+  background: rgba(255, 255, 255, .06);
+  border: 1px solid rgba(239, 228, 212, .45);
+  border-radius: 999px;
+  padding: 8px 16px;
+}
+.rodape-vivo__form input::placeholder { color: rgba(239, 228, 212, .6); }
+.rodape-vivo__form input[aria-invalid="true"] { border-color: #f0b3a0; }
+.rodape-vivo__form button[type="submit"] { min-height: 40px; background: #c49a5d; border-color: #c49a5d; color: #1d1712; font-weight: 600; }
+.rodape-vivo__form button[type="submit"]:disabled { opacity: .6; cursor: progress; }
+.rodape-vivo__status { margin: 0; min-height: 1.3em; flex-basis: 100%; }
+.rodape-vivo__status:empty { display: none; }
+.rodape-vivo__nota { font-size: .82rem; margin: 0; }
+
 /* Opções de leitura escolhidas pela pessoa */
 html.rv-texto-1 { font-size: 112.5%; }
 html.rv-texto-2 { font-size: 125%; }
