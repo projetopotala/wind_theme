@@ -6,6 +6,7 @@
 // própria pessoa. Qualquer falha deixa a página exatamente como estava.
 
 import { ativarContraste, desativarContraste } from "./contraste-reforcado.js";
+import { emailValido, enviarAviseMe } from "./avise-me.js";
 
 export const CONTATO = Object.freeze({
   email: "contato@institutopotala.com",
@@ -185,6 +186,56 @@ function colunaAcessibilidade(doc, storage) {
   return c;
 }
 
+export const ORIGEM_NOVIDADES = "avise-rodape";
+const MSG_EMAIL_INVALIDO = "Informe um e-mail válido.";
+
+// Linha "Quero receber novidades": o e-mail vai para a mesma lista do blog e do Avise-me
+// (a gravação em si fica em avise-me.js; aqui só há a tela). A confirmação só aparece
+// depois que o pedido foi aceito.
+export function montarNovidades(doc, { rest } = {}) {
+  const c = el(doc, "section", { classe: "rodape-vivo__novidades", attrs: { "aria-labelledby": "rv-novidades" } });
+  c.append(el(doc, "h2", { texto: "Quero receber novidades", attrs: { id: "rv-novidades" } }));
+  c.append(el(doc, "p", { texto: "Deixe seu e-mail e a equipe do Instituto avisa quando houver novas turmas, oficinas e encontros." }));
+
+  const form = el(doc, "form", { classe: "rodape-vivo__form", attrs: { novalidate: "" } });
+  const rotulo = el(doc, "label", { texto: "Seu e-mail", attrs: { for: "rv-novidades-email" } });
+  const campo = el(doc, "input", {
+    attrs: { id: "rv-novidades-email", type: "email", name: "email", autocomplete: "email", maxlength: "254", required: "", placeholder: "nome@exemplo.com" },
+  });
+  const botao = el(doc, "button", { texto: "Quero receber", attrs: { type: "submit" } });
+  const status = el(doc, "p", { classe: "rodape-vivo__status", attrs: { role: "status", "aria-live": "polite" } });
+  form.append(rotulo, campo, botao, status);
+  c.append(form);
+  c.append(el(doc, "p", { classe: "rodape-vivo__nota", texto: "Seu e-mail fica só com a equipe do Instituto e serve apenas para esses avisos. Não há cobrança." }));
+
+  let enviando = false;
+  form.addEventListener("submit", async (evento) => {
+    evento.preventDefault();
+    if (enviando) return;
+    if (!emailValido(campo.value)) {
+      status.textContent = MSG_EMAIL_INVALIDO;
+      campo.setAttribute("aria-invalid", "true");
+      campo.focus();
+      return;
+    }
+    campo.removeAttribute("aria-invalid");
+    enviando = true;
+    botao.disabled = true;
+    status.textContent = "Enviando…";
+    try {
+      await enviarAviseMe(campo.value, ORIGEM_NOVIDADES, { rest });
+      form.reset();
+      status.textContent = "Pronto. Vamos avisar você quando houver novidade.";
+    } catch (erro) {
+      status.textContent = erro?.message === MSG_EMAIL_INVALIDO ? erro.message : "Não foi possível registrar agora. Tente de novo em instantes.";
+    } finally {
+      enviando = false;
+      botao.disabled = false;
+    }
+  });
+  return c;
+}
+
 export function montarRodapeVivo({ doc = document, storage = globalThis.localStorage } = {}) {
   const salvas = lerPreferencias(storage || { getItem: () => null });
   aplicarPreferencias(doc, salvas);
@@ -196,7 +247,7 @@ export function montarRodapeVivo({ doc = document, storage = globalThis.localSto
   const faixa = el(doc, "aside", { classe: "rodape-vivo", attrs: { "aria-label": "Contato e acessibilidade" } });
   const grade = el(doc, "div", { classe: "rodape-vivo__grade" });
   const armazenamento = storage || { getItem: () => null, setItem: () => {} };
-  grade.append(colunaContato(doc), colunaDuvidas(doc), colunaAcessibilidade(doc, armazenamento));
+  grade.append(colunaContato(doc), colunaDuvidas(doc), colunaAcessibilidade(doc, armazenamento), montarNovidades(doc));
   faixa.append(grade);
   rodape.after(faixa);
   return faixa;
