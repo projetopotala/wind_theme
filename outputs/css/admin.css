@@ -1635,3 +1635,9 @@ button {
 .serv-precos-form .serv-preco-campo { min-width: 0; }
 .serv-precos-form .serv-aviso { display: block; padding: 8px 10px; border-radius: 8px; background: rgba(214, 160, 60, .14); }
 .serv-precos, .serv-vinculos { overflow-wrap: anywhere; }
+
+/* Mural de Luz: lista de intencoes para a equipe ler e aprovar. */
+.mural-adm__lista { display: grid; gap: 10px; margin: 8px 0 16px; padding: 0; list-style: none; }
+.mural-adm__item { padding: 12px 14px; border: 1px solid var(--admin-line, rgba(255, 255, 255, .14)); border-radius: 10px; overflow-wrap: anywhere; }
+.mural-adm__texto { margin: 0 0 6px; }
+.mural-adm__acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }

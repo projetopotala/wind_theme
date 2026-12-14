@@ -14,6 +14,7 @@ import { createOrganizarCurso } from "./organizar-curso.js";
 import { createNovoCurso } from "./novo-curso.js";
 import { createInscricoesCursos } from "./inscricoes-cursos.js";
 import { createCursosPainel } from "./cursos-painel.js";
+import { createMuralPainel } from "./mural-painel.js";
 import { createServicosAtendimento } from "./servicos-atendimento.js";
 import { createOperationsClient } from "./operations/client.js";
 import { createOperationsController } from "./operations/controller.js";
@@ -41,6 +42,7 @@ let cadastroGuiado = null;
 let editarSite = null;
 let organizarCurso = null;
 let cursosPainel = null;
+let muralPainel = null;
 let pagamentosPix = null;
 let usuarioAtual = null;
 const firstAccess = isAdminFirstAccess(window.location);
@@ -94,7 +96,7 @@ async function abrirOperacao(client, access) {
   operationsController = createOperationsController({
     root: panel,
     client: operations,
-    onRendered: () => { appointmentPanel?.render(); atendimentosPanel?.render(); cursosPainel?.render(); },
+    onRendered: () => { appointmentPanel?.render(); atendimentosPanel?.render(); cursosPainel?.render(); muralPainel?.render(); },
     onNavigate(section) {
       panel.querySelector(`[data-admin-nav] [data-section="${section}"]`)?.click();
     },
@@ -111,6 +113,7 @@ async function abrirOperacao(client, access) {
   createNovoCurso({ root: panel, operations, client, onSalvo() { operationsController?.render(); void cursosPainel?.recarregar(); } });
   /* Lista simples de cursos (cartoes com contagem de interessados e pedidos). */
   cursosPainel = createCursosPainel({ root: panel, operations, client });
+  muralPainel = createMuralPainel({ root: panel, client });
   cursosPainel?.render();
   /* Inscricoes de cursos: fila dos pedidos feitos pelos alunos (decisoes no banco, com auditoria). */
   createInscricoesCursos({ root: panel, client });
