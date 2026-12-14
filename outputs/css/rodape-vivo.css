@@ -1,0 +1,57 @@
+/* Rodapé Vivo. Escopado em .rodape-vivo; as regras de html.rv-* só existem quando a pessoa liga uma opção. */
+.rodape-vivo {
+  background: #1d1712;
+  color: #efe4d4;
+  border-top: 1px solid rgba(196, 154, 93, .35);
+  /* respiro embaixo: o botão flutuante do Assistente não pode cobrir os controles */
+  padding: clamp(28px, 5vw, 56px) clamp(20px, 5vw, 72px) 104px;
+  font: 400 .95rem/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.rodape-vivo__grade {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 28px 36px;
+}
+.rodape-vivo h2 { margin: 0 0 10px; font: 600 .78rem/1.2 system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: #c49a5d; }
+.rodape-vivo p { margin: 0 0 10px; opacity: .85; }
+.rodape-vivo ul { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
+.rodape-vivo address { font-style: normal; opacity: .85; }
+.rodape-vivo a { color: #efe4d4; text-decoration-color: rgba(196, 154, 93, .6); text-underline-offset: 3px; }
+.rodape-vivo a:hover,
+.rodape-vivo a:focus-visible { color: #fff; text-decoration-color: #c49a5d; }
+.rodape-vivo a:focus-visible,
+.rodape-vivo button:focus-visible,
+.rodape-vivo input:focus-visible { outline: 2px solid #c49a5d; outline-offset: 3px; }
+.rodape-vivo__tamanhos { display: flex; gap: 8px; margin: 0 0 12px; }
+.rodape-vivo button {
+  font: inherit;
+  color: #efe4d4;
+  background: transparent;
+  border: 1px solid rgba(239, 228, 212, .35);
+  border-radius: 999px;
+  padding: 6px 14px;
+  min-height: 36px;
+  cursor: pointer;
+}
+.rodape-vivo button[aria-pressed="true"] { background: #c49a5d; border-color: #c49a5d; color: #1d1712; font-weight: 600; }
+.rodape-vivo__opcao { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; min-height: 28px; cursor: pointer; }
+.rodape-vivo__opcao input { width: 18px; height: 18px; accent-color: #c49a5d; }
+.rodape-vivo__restaurar { margin-top: 6px; font-size: .88rem; }
+
+/* Opções de leitura escolhidas pela pessoa */
+html.rv-texto-1 { font-size: 112.5%; }
+html.rv-texto-2 { font-size: 125%; }
+html.rv-links a { text-decoration: underline !important; text-underline-offset: 3px; }
+html.rv-sem-movimento *,
+html.rv-sem-movimento *::before,
+html.rv-sem-movimento *::after {
+  animation-duration: .001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: .001ms !important;
+  scroll-behavior: auto !important;
+}
+@media (max-width: 640px) {
+  .rodape-vivo { padding-inline: 16px; }
+}

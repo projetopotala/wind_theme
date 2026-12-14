@@ -389,17 +389,6 @@ export default Object.freeze({
    }
   },
   {
-   "chave": "voce-nao-precisa-participar-de-tudo-botao-1",
-   "tipo": "botao",
-   "secao": "Você não precisa participar de tudo",
-   "rotulo": "Botão: Ver programação atual ↗",
-   "seletor": "#conteudo > section:nth-child(6) > div:nth-child(2) > div:nth-child(2) > a:nth-child(1)",
-   "original": {
-    "text": "Ver programação atual ↗",
-    "href": "https://www.institutopotala.com/programacao"
-   }
-  },
-  {
    "chave": "voce-nao-precisa-participar-de-tudo-botao-2",
    "tipo": "botao",
    "secao": "Você não precisa participar de tudo",

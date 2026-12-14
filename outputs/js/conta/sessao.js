@@ -14,6 +14,7 @@
 
 import { ErroDeConta } from "./mensagens.js";
 import { FABRICAS, criarPerfil, paraData } from "./modelos.js";
+import { normalizarCpf, normalizarTelefone } from "./documentos-pessoais.js";
 
 export const COLECOES = Object.freeze(Object.keys(FABRICAS));
 
@@ -208,6 +209,13 @@ export function criarSessao({ autenticacao, dados = null, agora = () => new Date
 
     async atualizarPerfil(parcial = {}) {
       const usuarioId = exigirConta();
+      /* Telefone e CPF sao opcionais, mas, se vierem, tem de ser validos (o banco confere de novo). */
+      for (const [campo, normalizar] of [["telefone", normalizarTelefone], ["cpf", normalizarCpf]]) {
+        if (!(campo in parcial)) continue;
+        const { valor, erro } = normalizar(parcial[campo]);
+        if (erro) throw new ErroDeConta(erro);
+        parcial = { ...parcial, [campo]: valor };
+      }
       const perfil = criarPerfil({
         ...(estado.perfil || { nome: estado.usuario.nome }),
         ...parcial,
@@ -235,9 +243,19 @@ export function criarSessao({ autenticacao, dados = null, agora = () => new Date
       return aposUsarDados(await dados.inscricoesCursos());
     },
 
+    async cursosPublicos() {
+      exigirConta();
+      return aposUsarDados(await dados.cursosPublicos());
+    },
+
     async cancelarInscricaoCurso(id) {
       exigirConta();
       return aposUsarDados(await dados.cancelarInscricaoCurso(id));
+    },
+
+    async criarPagamentoCurso(pedido) {
+      exigirConta();
+      return aposUsarDados(await dados.criarPagamentoCurso(pedido));
     },
 
     async opcoesAtendimento() {
@@ -248,6 +266,11 @@ export function criarSessao({ autenticacao, dados = null, agora = () => new Date
     async horariosAtendimento() {
       exigirConta();
       return aposUsarDados(await dados.horariosAtendimento());
+    },
+
+    async selecaoAtendimento() {
+      exigirConta();
+      return aposUsarDados(await dados.selecaoAtendimento());
     },
 
     async agendaProfissional() {
@@ -268,6 +291,42 @@ export function criarSessao({ autenticacao, dados = null, agora = () => new Date
     async solicitarAtendimento(pedido) {
       const usuarioId = exigirConta();
       return aposUsarDados(await dados.solicitarAtendimento(pedido, usuarioId));
+    },
+
+    async pagamentosPix() {
+      exigirConta();
+      return aposUsarDados(await dados.pagamentosPix());
+    },
+
+    async pilotosPix() {
+      exigirConta();
+      return aposUsarDados(await dados.pilotosPix());
+    },
+
+    async opcoesPagamentoPix() {
+      exigirConta();
+      return aposUsarDados(await dados.opcoesPagamentoPix());
+    },
+    async relogioDoServidor() {
+      exigirConta();
+      return aposUsarDados(await dados.relogioDoServidor?.() ?? null);
+    },
+    async contextoPedidos() {
+      exigirConta();
+      return aposUsarDados(await dados.contextoPedidos());
+    },
+    async estadosLiberacao(pedidos) {
+      exigirConta();
+      return aposUsarDados(await dados.estadosLiberacao(pedidos));
+    },
+    async contextosSalaCliente(pedidos) {
+      exigirConta();
+      return aposUsarDados(await dados.contextosSalaCliente(pedidos));
+    },
+
+    async criarPagamentoPix(pedido) {
+      exigirConta();
+      return aposUsarDados(await dados.criarPagamentoPix(pedido));
     },
 
     async solicitarHorarioAtendimento(pedido) {

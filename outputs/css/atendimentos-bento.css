@@ -1,0 +1,195 @@
+/* Abertura de "Técnicas, oráculos e astrologias" em grade bento (MagicBento).
+   Escopo: somente .care-bento, criado por js/atendimentos/descoberta-bento.js. */
+
+.care-bento {
+  --cb-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --cb-surface: linear-gradient(180deg, #fffaf2 0%, #f8efe0 100%);
+  --cb-edge: rgba(36, 71, 60, 0.16);
+  --cb-highlight: rgba(255, 255, 255, 0.9);
+  --cb-shadow: 0 22px 40px -30px rgba(33, 55, 46, 0.4), 0 8px 16px -12px rgba(33, 55, 46, 0.18);
+  --cb-ink: #21372e;
+  --cb-muted: rgba(33, 55, 46, 0.74);
+  --cb-accent: #24473c;
+  --cb-glow-rgb: 36, 71, 60;
+  --cb-glow-alpha: 0.6;
+  --cb-spot-alpha: 0.09;
+  --cb-spot-size: 300px;
+  --cb-border-size: 225px;
+  --cb-radius: 20px;
+  --cb-pad: 20px;
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: minmax(190px, auto);
+  grid-auto-flow: row dense;
+  gap: 12px;
+  width: 100%;
+  max-width: 78rem;
+  margin: 0 auto 1.3rem;
+  color: var(--cb-ink);
+  -webkit-tap-highlight-color: transparent;
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+  .care-bento {
+    --cb-spring: linear(0, 0.0603, 0.2033, 0.3821, 0.5633, 0.7258, 0.8584, 0.9574, 1.0242, 1.0634, 1.0809, 1.0828, 1.0747, 1.0613, 1.046, 1.0313, 1.0186, 1.0085, 1.0012, 0.9965, 0.994, 0.9931, 0.9933, 0.9941, 0.9953, 0.9966, 0.9978, 0.9988, 1);
+  }
+}
+
+.care-bento__cell { position: relative; min-width: 0; min-height: 0; --cb-delay: 0ms; }
+.care-bento__cell[data-slot="intro"] { grid-column: span 2; grid-row: span 2; }
+.care-bento__cell[data-slot="leitura"] { grid-column: span 2; }
+
+.care-bento[data-entrada] .care-bento__cell { opacity: 0; transform: translate3d(0, 16px, 0) scale(0.97); }
+.care-bento[data-entrada] .care-bento__cell[data-state="in"] {
+  opacity: 1;
+  transform: none;
+  transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1) var(--cb-delay), transform 760ms var(--cb-spring) var(--cb-delay);
+}
+
+.care-bento__card {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--cb-radius);
+  background: var(--cb-surface);
+  box-shadow: var(--cb-shadow);
+  color: var(--cb-ink);
+  text-decoration: none;
+  isolation: isolate;
+  outline: none;
+  transform: scale(var(--cb-press, 1));
+}
+
+a.care-bento__card { cursor: pointer; }
+a.care-bento__card:focus-visible { box-shadow: var(--cb-shadow), 0 0 0 3px var(--cb-accent); }
+
+.care-bento__luz {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  background: radial-gradient(
+    var(--cb-spot-size) circle at var(--cb-x, -999px) var(--cb-y, -999px),
+    rgba(var(--cb-glow-rgb), calc(var(--cb-spot-alpha) * var(--cb-hot, 0))) 0%,
+    rgba(var(--cb-glow-rgb), calc(var(--cb-spot-alpha) * var(--cb-hot, 0) * 0.84)) 30%,
+    rgba(var(--cb-glow-rgb), calc(var(--cb-spot-alpha) * var(--cb-hot, 0) * 0.32)) 60%,
+    rgba(var(--cb-glow-rgb), 0) 100%
+  );
+  pointer-events: none;
+}
+
+.care-bento__aro {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--cb-edge), inset 0 1px 0 var(--cb-highlight);
+  pointer-events: none;
+}
+
+.care-bento__borda {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  box-sizing: border-box;
+  padding: 1px;
+  border-radius: inherit;
+  background:
+    radial-gradient(
+      var(--cb-border-size) circle at var(--cb-x, -999px) var(--cb-y, -999px),
+      rgba(var(--cb-glow-rgb), calc(var(--cb-glow-alpha) * var(--cb-near, 0))) 0%,
+      rgba(var(--cb-glow-rgb), calc(var(--cb-glow-alpha) * var(--cb-near, 0) * 0.84)) 30%,
+      rgba(var(--cb-glow-rgb), calc(var(--cb-glow-alpha) * var(--cb-near, 0) * 0.32)) 60%,
+      rgba(var(--cb-glow-rgb), 0) 100%
+    ),
+    radial-gradient(
+      circle at var(--cb-wx, -999px) var(--cb-wy, -999px),
+      rgba(var(--cb-glow-rgb), 0) calc(var(--cb-wr, 0px) - 110px),
+      rgba(var(--cb-glow-rgb), calc(var(--cb-glow-alpha) * var(--cb-wa, 0) * 0.32)) calc(var(--cb-wr, 0px) - 52px),
+      rgba(var(--cb-glow-rgb), calc(var(--cb-glow-alpha) * var(--cb-wa, 0) * 0.94)) calc(var(--cb-wr, 0px) - 10px),
+      rgba(var(--cb-glow-rgb), calc(var(--cb-glow-alpha) * var(--cb-wa, 0))) calc(var(--cb-wr, 0px) - 3px),
+      rgba(var(--cb-glow-rgb), 0) var(--cb-wr, 0px)
+    );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+
+.care-bento__conteudo {
+  position: relative;
+  z-index: 2;
+  box-sizing: border-box;
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  padding: var(--cb-pad);
+}
+
+.care-bento__card[data-tipo="intro"] .care-bento__conteudo { justify-content: center; gap: 14px; padding: clamp(22px, 3vw, 36px); }
+.care-bento__card[data-tipo="nota"] .care-bento__conteudo { justify-content: center; }
+
+.care-bento h2 {
+  margin: 0;
+  color: var(--cb-ink);
+  font: 400 clamp(1.8rem, 3.2vw, 2.7rem) / 1.12 Georgia, serif;
+}
+
+.care-bento h3 {
+  margin: 0;
+  color: var(--cb-ink);
+  font: 400 1.35rem / 1.2 Georgia, serif;
+}
+
+.care-bento p {
+  max-width: 44rem;
+  margin: 0;
+  color: var(--cb-muted);
+  line-height: 1.55;
+}
+
+.care-bento__topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+.care-bento__kicker {
+  color: var(--cb-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.care-bento__seta { color: var(--cb-accent); font-size: 1.15rem; line-height: 1; transition: transform 320ms var(--cb-spring); }
+a.care-bento__card:hover .care-bento__seta,
+a.care-bento__card:focus-visible .care-bento__seta { transform: translate(3px, -3px); }
+
+.care-bento__titulo {
+  margin-top: auto;
+  color: var(--cb-accent);
+  font: 400 1.35rem / 1.2 Georgia, serif;
+}
+
+a.care-bento__card:hover .care-bento__titulo { text-decoration: underline; text-underline-offset: 0.2em; }
+
+@media (max-width: 899px) {
+  .care-bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .care-bento__cell[data-slot="intro"] { grid-row: span 1; }
+  .care-bento__cell[data-slot="nota"] { grid-column: span 2; }
+  .care-bento__cell[data-slot="leitura"] { grid-column: span 1; }
+}
+
+@media (max-width: 559px) {
+  .care-bento { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(150px, auto); }
+  .care-bento__cell[data-slot] { grid-column: span 1; grid-row: span 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .care-bento__cell, .care-bento__seta { transition: none !important; }
+}

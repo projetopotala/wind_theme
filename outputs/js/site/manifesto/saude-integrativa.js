@@ -291,17 +291,6 @@ export default Object.freeze({
    }
   },
   {
-   "chave": "o-cuidado-pode-mudar-com-o-tempo-botao-2",
-   "tipo": "botao",
-   "secao": "O cuidado pode mudar com o tempo",
-   "rotulo": "Botão: Terapias no site oficial ↗",
-   "seletor": "#conteudo > section:nth-child(7) > div:nth-child(2) > div:nth-child(2) > a:nth-child(2)",
-   "original": {
-    "text": "Terapias no site oficial ↗",
-    "href": "https://www.institutopotala.com/terapias"
-   }
-  },
-  {
    "chave": "rodape-p-1",
    "tipo": "texto",
    "secao": "Rodapé",

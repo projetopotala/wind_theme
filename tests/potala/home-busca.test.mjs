@@ -72,11 +72,12 @@ test("o texto da secao faz a busca achar o que o bloco nao diz", () => {
    * de `atividades.html`, e nunca esteve no resumo do bloco. A busca dizia que
    * o Potala nao ensina desenho.
    */
-  for (const palavra of ["desenho", "violino", "fotografia", "xadrez"]) {
+  for (const palavra of ["violino", "fotografia", "xadrez"]) {
     assert.equal(procurarBloco(DEFAULT_HOME_BLOCKS, palavra), null, `"${palavra}" nao devia estar nos blocos`);
     const comIndice = procurarBloco(DEFAULT_HOME_BLOCKS, palavra, indice);
     assert.equal(comIndice?.id, "atividades", `"${palavra}" devia levar a Atividades`);
   }
+  assert.equal(procurarBloco(DEFAULT_HOME_BLOCKS, "desenho", indice)?.id, "atendimentos", "o elenco agora inclui Desenho Sistêmico");
 });
 
 test("a pagina nao passa na frente de um titulo", () => {

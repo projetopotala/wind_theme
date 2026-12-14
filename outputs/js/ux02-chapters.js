@@ -22,7 +22,9 @@ list.innerHTML = chapters.map((chapter, index) => {
       <span>${String(index + 1).padStart(2, "0")}</span>
     </button>
     <article class="chapter-card" aria-labelledby="chapter-title-${esc(chapter.id)}">
-      <div class="chapter-image" style="background-image:url('${esc(chapter.media || "media/home-travessia.webp")}')" role="img" aria-label="${esc(chapter.alt || chapter.title)}"></div>
+      <div class="chapter-image" style="background-image:url('${esc(chapter.media || "media/home-travessia.webp")}')" role="img" aria-label="${esc(chapter.alt || chapter.title)}">
+        <div class="decay-card" data-src="${esc(chapter.media || "media/home-travessia.webp")}" data-seed="${4 + index}"></div>
+      </div>
       <div class="chapter-copy">
         <p class="chapter-number">${String(index + 1).padStart(2, "0")} / ${chapterTotal} · ${esc(chapter.category)}</p>
         <h2 id="chapter-title-${esc(chapter.id)}">${esc(chapter.title)}</h2>
@@ -35,7 +37,12 @@ list.innerHTML = chapters.map((chapter, index) => {
           <section><h3>O que diferencia esta área?</h3><p>${esc(content.difference)}</p></section>
           <section><h3>Como começar?</h3><p>${esc(content.start)}</p></section>
         </div>` : ""}
-        <a class="chapter-action" href="${esc(chapter.href)}">${esc(content?.cta || `Conhecer ${chapter.title}`)} <span aria-hidden="true">→</span></a>
+        ${chapter.id === "atendimentos"
+          ? `<nav class="chapter-paths" aria-label="Caminhos do cuidado">
+              <a class="chapter-action" href="${esc(chapter.href)}">Conhecer os Atendimentos <span aria-hidden="true">→</span></a>
+              <a class="chapter-action chapter-action--oraculos" href="oraculos.html">Conhecer os Oráculos <span aria-hidden="true">→</span></a>
+            </nav>`
+          : `<a class="chapter-action" href="${esc(chapter.href)}">${esc(content?.cta || `Conhecer ${chapter.title}`)} <span aria-hidden="true">→</span></a>`}
       </div>
     </article>
   </li>`;

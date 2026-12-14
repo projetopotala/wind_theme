@@ -25,6 +25,8 @@ export const LEGAIS_APROVADOS = new Set();
 
 const PAGINAS_PRIVADAS = new Set([
   "admin.html", "blog-admin.html", "confirmar-conta.html", "meu-potala.html", "redefinir-senha.html", "sala-atendimento.html",
+  // cadastro-profissional fica oculto (ver docs/cadastro-profissional/PROTECAO.md); pix-demo-harness e so de desenvolvimento.
+  "cadastro-profissional.html", "pix-demo-harness.html",
 ]);
 // Protótipos fora da navegação pública: o gerador não os toca (sem canonical, rewrite ou sitemap).
 const PROTOTIPOS = new Set(["ux02-travessia.html"]);

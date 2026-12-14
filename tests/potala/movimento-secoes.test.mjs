@@ -41,44 +41,38 @@ test("sem observador de interseção o conteúdo aparece inteiro", () => {
   assert.deepEqual(revelados, ["titulo:is-revelado", "texto:is-revelado"]);
 });
 
-test("Atendimentos mantém todo o conteúdo dos capítulos anteriores", () => {
+test("Atendimentos mantém acolhimento, formas de acesso e descoberta de práticas", () => {
   const obrigatorios = [
     "Atendimentos",
-    "&amp; caminhos para cuidar",
-    "Cada pessoa chega com uma história diferente.",
+    "O cuidado começa por onde você está.",
     "Compreender vem antes de escolher.",
-    "Mais de 150 possibilidades, sem uma resposta única.",
-    "Oráculos e linguagens de autoconhecimento.",
-    "O cuidado precisa caber na vida real.",
+    "Mais de 150 possibilidades de cuidado",
+    "Céu de agora",
     "Você não precisa escolher sozinho.",
     "Presencial e online",
     "Ambulatórios",
     "Atendimento solidário",
-    "Corpo",
-    "Emoções e relações",
+    "Corpo, toque e movimento",
+    "Escuta e acolhimento",
     "Energia e presença",
-    "Orientação",
-    "Cuidar também é aprender.",
+    "Símbolos e ciclos",
   ];
   for (const trecho of obrigatorios) assert.ok(html.includes(trecho), `sumiu do conteúdo: ${trecho}`);
 
-  for (const destino of ["recepcao.html", "institutopotala.com/oraculos", "institutopotala.com/terapias", "travessia.html"]) {
+  for (const destino of ["recepcao.html", "travessia.html"]) {
     assert.ok(html.includes(destino), `sumiu o destino: ${destino}`);
   }
-  assert.ok(html.includes('data-resource-hero="atendimentos"'), "a busca e os caminhos continuam na página");
+  assert.match(html, /data-care-directory-search/);
 });
 
-test("a página é lida como capítulos, e o índice leva a todos eles", () => {
-  const capitulos = [...html.matchAll(/data-capitulo="([\w-]+)"/g)].map((item) => item[1]);
-  assert.deepEqual(capitulos, ["inicio", "caminhos", "orientacao", "possibilidades", "oraculos", "acesso", "primeiro-passo"]);
-
-  const links = [...html.matchAll(/data-capitulo-link="([\w-]+)"/g)].map((item) => item[1]);
-  assert.deepEqual(links, capitulos.slice(1), "o índice cobre os capítulos depois da abertura");
-  for (const alvo of links) assert.ok(html.includes(`id="${alvo}"`), `o índice aponta para uma âncora que existe: ${alvo}`);
-
-  assert.match(html, /data-leitura-progresso/);
-  assert.match(html, /data-fio-da-jornada/);
-  assert.match(html, /js\/sections\/movimento\.js/);
+test("a navegação fixa do Atlas aponta para as seções e acompanha a leitura", () => {
+  const menu = html.match(/<nav class="atlas-nav"[\s\S]*?<\/nav>/)?.[0] || "";
+  const links = [...menu.matchAll(/href="#([\w-]+)"/g)].map((item) => item[1]);
+  assert.deepEqual(links, ["caminhos", "orientacao", "explorar-atendimentos", "tecnicas", "lista-oraculos", "astrologias", "catalogo"]);
+  for (const alvo of links) assert.ok(html.includes(`id="${alvo}"`), alvo);
+  assert.match(html, /href="oraculos\.html">Conhecer os Oráculos/);
+  assert.match(html, /data-atlas-progress/);
+  assert.match(html, /js\/atendimentos\/atlas\.js/);
 });
 
 test("o movimento é opcional: sem JS e com movimento reduzido a leitura continua inteira", () => {
@@ -118,7 +112,7 @@ test("Quem somos mantém o conteúdo e ganha capítulos", () => {
     "Conhecer um lugar é importante.",
   ];
   for (const trecho of obrigatorios) assert.ok(quemSomos.includes(trecho), `sumiu do conteúdo: ${trecho}`);
-  for (const destino of ["travessia.html", "institutopotala.com/quemsomos"]) {
+  for (const destino of ["travessia.html"]) {
     assert.ok(quemSomos.includes(destino), `sumiu o destino: ${destino}`);
   }
 
@@ -200,7 +194,7 @@ test("nenhum capítulo repete o título de outro", () => {
 
 /* Toda seção redesenhada fala a mesma língua de movimento. */
 const SECOES_COM_TRAVESSIA = [
-  "atendimentos", "quem-somos", "recepcao", "cursos", "atividades",
+  "quem-somos", "recepcao", "cursos", "atividades",
   "cultura", "programacao", "profissionais", "saude-integrativa", "marketplace",
 ];
 

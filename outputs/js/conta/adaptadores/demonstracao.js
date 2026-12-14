@@ -185,12 +185,17 @@ export function criarDadosDemonstracao({
   return {
     async perfil(usuario) {
       garantirSemente(usuario.id);
-      return criarPerfil(ler(chave(usuario.id, "perfil")) || { usuarioId: usuario.id, nome: usuario.nome });
+      const guardado = ler(chave(usuario.id, "perfil"));
+      return criarPerfil(guardado ? { ...guardado, cpf: "" } : { usuarioId: usuario.id, nome: usuario.nome });
     },
 
     async salvarPerfil(perfil) {
       const modelo = criarPerfil(perfil);
-      escrever(chave(modelo.usuarioId, "perfil"), { ...modelo, interesses: [...modelo.interesses] });
+      /*
+       * O CPF NUNCA vai para o armazenamento do navegador (nem em demonstracao): a copia guardada vai sem ele.
+       * Na sessao em curso a tela continua mostrando o que foi digitado; ao recarregar, o campo volta vazio.
+       */
+      escrever(chave(modelo.usuarioId, "perfil"), { ...modelo, cpf: "", interesses: [...modelo.interesses] });
       return modelo;
     },
 
@@ -225,7 +230,9 @@ export function criarDadosDemonstracao({
     },
 
     async inscricoesCursos() { return []; },
+    async cursosPublicos() { return []; },
     async cancelarInscricaoCurso() { return null; },
+    async criarPagamentoCurso() { return { mensagem: "O pagamento não está disponível na demonstração." }; },
 
     async opcoesAtendimento() {
       return [
@@ -235,6 +242,7 @@ export function criarDadosDemonstracao({
     },
 
     async horariosAtendimento() { return []; },
+    async selecaoAtendimento() { return null; },
 
     /* Demonstração não tem profissional vinculado: agenda de quem atende sempre vazia. */
     async agendaProfissional() { return []; },
@@ -244,6 +252,16 @@ export function criarDadosDemonstracao({
     async solicitarHorarioAtendimento() {
       throw new Error("Agendamentos reais exigem uma conta conectada ao ambiente homologado.");
     },
+
+    /* PAY-02: a demonstracao nunca cobra nem fala com provedor de pagamento. */
+    async pagamentosPix() { return []; },
+    async pilotosPix() { return []; },
+    async opcoesPagamentoPix() { return []; },
+  async relogioDoServidor() { return null; },
+  async contextoPedidos() { return []; },
+  async contextosSalaCliente() { return []; },
+  async estadosLiberacao() { return []; },
+    async criarPagamentoPix() { return { mensagem: "O pagamento não está disponível na demonstração." }; },
 
     async cancelarAtendimento() {
       throw new Error("Cancelamento real exige uma conta conectada ao ambiente homologado.");

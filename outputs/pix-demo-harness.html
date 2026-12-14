@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>PIX-DEMO-01 — Homologação visual</title>
+  <link rel="stylesheet" href="/css/conta.css">
+</head>
+<body class="mp-body">
+  <main class="mp-pagina" id="conteudo">
+    <header class="mp-vista-cabecalho">
+      <p class="mp-kicker">Harness visual isolado</p>
+      <h1>Prévia Pix demonstrativa</h1>
+      <p>Dados sintéticos para conferir a interface. Esta página não abre sessão, não consulta banco e não possui integração financeira.</p>
+    </header>
+    <div class="mp-vista" data-harness>
+      <section class="mp-secao">
+        <h2>Atendimento</h2>
+        <button class="mp-botao mp-botao-secundario" type="button" data-acao="abrir-pix-demo" data-demo-tipo="atendimento" data-demo-item="Atendimento de exemplo" data-demo-profissional="Profissional de exemplo" data-demo-modalidade="Online" data-demo-horario="10 de dezembro de 2026, 14:00" data-demo-preco="R$ 150,00">Visualizar pagamento Pix</button>
+      </section>
+      <section class="mp-secao">
+        <h2>Curso</h2>
+        <button class="mp-botao mp-botao-secundario" type="button" data-acao="abrir-pix-demo" data-demo-tipo="curso" data-demo-item="Curso de exemplo" data-demo-profissional="Facilitador de exemplo" data-demo-modalidade="Presencial" data-demo-horario="" data-demo-preco="R$ 199,00">Visualizar pagamento Pix</button>
+      </section>
+      <div data-paineis></div>
+    </div>
+  </main>
+  <script type="module">
+    import { abrirPixDemonstrativo, fecharPixDemonstrativo, painelPixDemonstrativo } from "/js/conta/pagamentos/pix-demonstracao.js";
+    const raiz = document.querySelector("[data-harness]");
+    raiz.querySelector("[data-paineis]").innerHTML = painelPixDemonstrativo("atendimento") + painelPixDemonstrativo("curso");
+    raiz.addEventListener("click", (evento) => {
+      const botao = evento.target.closest("[data-acao]");
+      if (!botao) return;
+      if (botao.dataset.acao === "abrir-pix-demo") abrirPixDemonstrativo(raiz, botao);
+      if (botao.dataset.acao === "fechar-pix-demo") fecharPixDemonstrativo(raiz, botao);
+    });
+    const abrir = new URLSearchParams(location.search).get("abrir");
+    if (["atendimento", "curso"].includes(abrir)) {
+      abrirPixDemonstrativo(raiz, raiz.querySelector(`[data-demo-tipo="${abrir}"]`));
+    }
+  </script>
+</body>
+</html>

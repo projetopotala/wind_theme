@@ -141,7 +141,7 @@ export default Object.freeze({
    "rotulo": "Parágrafo 5",
    "seletor": "#pautas > div:nth-child(3) > article:nth-child(1) > div:nth-child(2) > p:nth-child(3)",
    "original": {
-    "text": "O que novas pesquisas ajudam a compreender sobre memória, emoção e convivência."
+    "text": "O que a experiência cotidiana ajuda a perceber sobre memória, emoção e convivência."
    }
   },
   {

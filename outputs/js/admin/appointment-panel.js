@@ -198,6 +198,8 @@ export function createAppointmentPanel({ root, client, enabled = APPOINTMENT_ADM
     APPOINTMENT_INVALID: "Revise os dados da reserva: algum campo não confere com a solicitação.",
     APPOINTMENT_FAILED: "Não foi possível confirmar a reserva. Nada foi gravado; tente novamente em instantes.",
     APPOINTMENT_OVERLAP: "Conflito de agenda: o profissional (ou a sala) já tem outro horário nesse período. Escolha outro horário.",
+    APPOINTMENT_PAYMENT_REQUIRED: "Este atendimento exige pagamento recebido antes da confirmação. Aguarde a compensação e confira a situação financeira na Central.",
+    APPOINTMENT_CHARGES_DISABLED: "Este atendimento exige pagamento antecipado, mas as cobranças estão bloqueadas. A reserva não foi confirmada.",
   });
   /* Qualquer falha descarta as linhas em memoria, entao o fallback precisa
      mandar recarregar: sem isso o painel fica vazio sem dizer o que fazer. */

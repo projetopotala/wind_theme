@@ -19,6 +19,7 @@
 import { SUPABASE_CONFIG } from "../../supabase/config.js";
 import { DadosIndisponiveis, ErroDeConta, codigoDoErro } from "../mensagens.js";
 import { FABRICAS, criarPerfil, criarUsuario } from "../modelos.js";
+import { corpoDoPedidoDePagamento, resultadoDaResposta } from "../pagamentos/painel-pix.js";
 
 export const TABELAS = Object.freeze({
   salvos: "saved_items",
@@ -259,28 +260,49 @@ export function criarAutenticacaoSupabase({
 export function criarDadosSupabase({ client } = {}) {
   if (!client?.from) throw new TypeError("Um cliente Supabase é obrigatório.");
 
+  /*
+   * Telefone e CPF vivem em colunas proprias de public.profiles (so a propria
+   * pessoa le e grava, por RLS). Enquanto o banco nao tiver as colunas (42703),
+   * o perfil continua funcionando como antes e os dois campos aparecem
+   * desativados: nada e perdido e nada quebra.
+   */
+  let colunasDeContato = null;
+  const COLUNAS_BASE = "id, display_name, avatar_url, city, bio, interests, updated_at";
+  const COLUNA_AUSENTE = "42703";
+
   return {
     async perfil(usuario) {
-      const { data, error } = await client
+      let consulta = await client
         .from("profiles")
-        .select("id, display_name, avatar_url, city, bio, interests, updated_at")
+        .select(`${COLUNAS_BASE}, phone, cpf`)
         .eq("id", usuario.id)
         .maybeSingle();
+      if (consulta.error && String(consulta.error.code) === COLUNA_AUSENTE) {
+        colunasDeContato = false;
+        consulta = await client.from("profiles").select(COLUNAS_BASE).eq("id", usuario.id).maybeSingle();
+      } else if (!consulta.error) {
+        colunasDeContato = true;
+      }
+      const { data, error } = consulta;
       if (error) throw falhouDados(error);
-      if (!data) return criarPerfil({ usuarioId: usuario.id, nome: usuario.nome });
+      const contatoIndisponivel = colunasDeContato === false;
+      if (!data) return criarPerfil({ usuarioId: usuario.id, nome: usuario.nome, contatoIndisponivel });
       return criarPerfil({
         usuarioId: data.id,
         nome: data.display_name || usuario.nome,
         avatarUrl: data.avatar_url,
         cidade: data.city,
         bio: data.bio,
+        telefone: data.phone,
+        cpf: data.cpf,
+        contatoIndisponivel,
         interesses: data.interests,
         atualizadoEm: data.updated_at,
       });
     },
 
     async salvarPerfil(perfil) {
-      const { error } = await client.from("profiles").upsert({
+      const linha = {
         id: perfil.usuarioId,
         display_name: perfil.nome,
         avatar_url: perfil.avatarUrl,
@@ -288,8 +310,19 @@ export function criarDadosSupabase({ client } = {}) {
         bio: perfil.bio,
         interests: perfil.interesses,
         updated_at: perfil.atualizadoEm,
-      });
-      if (error) throw falhouDados(error);
+      };
+      /* Vazio vira NULL: o banco nao guarda "" como se fosse um numero. */
+      if (colunasDeContato !== false) {
+        linha.phone = perfil.telefone || null;
+        linha.cpf = perfil.cpf || null;
+      }
+      const { error } = await client.from("profiles").upsert(linha);
+      if (error) {
+        /* 23514 = check_violation: o servidor recusou telefone/CPF invalido. Sem repetir o valor. */
+        if (String(error.code) === "23514") throw new ErroDeConta("PERFIL_DADOS_INVALIDOS");
+        /* So codigo e mensagem: `details` de um erro do banco pode trazer a linha inteira (com o CPF). */
+        throw falhouDados({ code: error.code, message: error.message });
+      }
       return perfil;
     },
 
@@ -353,10 +386,29 @@ export function criarDadosSupabase({ client } = {}) {
       return Array.isArray(data) ? data : [];
     },
 
+    /* Catálogo público, somente leitura. Não solicita inscrição nem cria pagamento. */
+    async cursosPublicos() {
+      const { data, error } = await client.rpc("list_public_courses");
+      if (error) throw falhouDados(error);
+      return Array.isArray(data) ? data : [];
+    },
+
     async cancelarInscricaoCurso(id) {
       const { data, error } = await client.rpc("cancel_my_course_enrollment_request", { p_id: id });
       if (error) throw falhouDados(error);
       return data;
+    },
+
+    async criarPagamentoCurso({ pedidoId, idempotencia, nome, documento }) {
+      const { data, error } = await client.functions.invoke("create-course-payment", {
+        body: corpoDoPedidoDePagamento({ pedidoId, idempotencia, nome, documento }),
+      });
+      if (!error) return resultadoDaResposta(200, data);
+      const resposta = error.context;
+      if (!resposta || typeof resposta.status !== "number") throw falhouDados(error);
+      let corpo = null;
+      try { corpo = await resposta.json(); } catch { corpo = null; }
+      return resultadoDaResposta(resposta.status, corpo);
     },
 
     async opcoesAtendimento() {
@@ -368,6 +420,20 @@ export function criarDadosSupabase({ client } = {}) {
     async horariosAtendimento() {
       const { data, error } = await client.rpc("list_available_appointment_slots", { p_offering_id: null });
       if (error) throw falhouDados(error);
+      return Array.isArray(data) ? data : [];
+    },
+
+    /*
+     * MP-03: profissionais elegiveis e preco oficial por oferta, decididos no banco (list_appointment_selection).
+     * Funcao ausente (Preview antes da migration): null, e a tela segue sem seletor de profissional e sem preco.
+     */
+    /* Somente a funcao inexistente (PGRST202/42883) devolve null = modo anterior. Sessao expirada, 42501 e rede lancam erro: nunca viram modo legado. */
+    async selecaoAtendimento() {
+      const { data, error } = await client.rpc("list_appointment_selection");
+      if (error) {
+        if (["PGRST202", "42883"].includes(error.code)) return null;
+        throw falhouDados(error);
+      }
       return Array.isArray(data) ? data : [];
     },
 
@@ -492,6 +558,78 @@ export function criarDadosSupabase({ client } = {}) {
         throw new ErroDeConta("ATENDIMENTO_SEM_RECIBO");
       }
       return { id: data.id, status: data.status };
+    },
+
+    /* PAY-02: leitura dos PROPRIOS pagamentos (RLS + grant de colunas; sem documento, sem id do provedor). So roda com a chave de exibicao ligada. */
+    async pagamentosPix() {
+      const { data, error } = await client.from("appointment_payments")
+        .select("request_id, status, amount_cents, pix_copy_paste, pix_expires_at, hold_expires_at, updated_at")
+        .order("created_at", { ascending: false }).limit(50);
+      if (error) throw falhouDados(error);
+      return Array.isArray(data) ? data : [];
+    },
+
+    /* PAY-08: o banco devolve somente pedidos desta conta com piloto vigente. */
+    async pilotosPix() {
+      const { data, error } = await client.rpc("pay_my_pilot_requests");
+      if (error) throw falhouDados(error);
+      return Array.isArray(data) ? data : [];
+    },
+
+    /* PAY-11: valor e elegibilidade decididos pelo servidor para os pedidos desta conta. */
+    async opcoesPagamentoPix() {
+      const { data, error } = await client.rpc("pay_my_appointment_payment_options");
+      if (error) throw falhouDados(error);
+      return Array.isArray(data) ? data : [];
+    },
+
+    /* FIN-PROD-10B: hora do servidor (ms) para corrigir a contagem quando o relogio do aparelho esta errado. Funcao ausente ou
+       falha: null, e a tela segue com o relogio local. Leitura pura; nao decide nada. */
+    async relogioDoServidor() {
+      const { data, error } = await client.rpc("pay_server_now");
+      if (error) return null;
+      const ms = Date.parse(String(data ?? ""));
+      return Number.isFinite(ms) ? ms : null;
+    },
+
+    /* PAG-UX-04: oferta, profissional, horario e valor oficial de cada pedido desta conta (leitura; nao cria cobranca). */
+    async contextoPedidos() {
+      const { data, error } = await client.rpc("my_appointment_request_context");
+      if (error) {
+        if (FUNCAO_AUSENTE.has(String(error.code))) return [];
+        throw falhouDados(error);
+      }
+      return Array.isArray(data) ? data : [];
+    },
+    /* HOM-PROD-08: situacao da liberacao automatica (leitura; nao grava nada). So pedidos desta conta ainda sem horario confirmado.
+       Banco sem a migration, erro ou resposta fora do contrato: ignora o item e a tela segue exatamente como antes. */
+    async estadosLiberacao(pedidos) {
+      const alvo = (Array.isArray(pedidos) ? pedidos : []).filter((pedido) => ["recebida", "em_contato"].includes(pedido?.status) && UUID_DO_RECIBO.test(String(pedido.id || "")));
+      const lidos = await Promise.all(alvo.map(async (pedido) => {
+        const { data, error } = await client.rpc("my_appointment_release_state", { p_request_id: pedido.id });
+        return error || typeof data?.state !== "string" ? null : { request_id: pedido.id, state: data.state };
+      }));
+      return lidos.filter(Boolean);
+    },
+    async contextosSalaCliente(pedidos) {
+      const confirmados = (Array.isArray(pedidos) ? pedidos : []).filter((pedido) =>
+        pedido?.status === "encerrada" && pedido?.reservaId && pedido?.modalidade === "online" && UUID_DO_RECIBO.test(String(pedido.id || "")));
+      return Promise.all(confirmados.map(async (pedido) => {
+        const { data, error } = await client.rpc("appointment_room_context", { p_request_id: pedido.id });
+        return { request_id: pedido.id, state: error ? "unavailable" : data?.role === "client" && typeof data.state === "string" ? data.state : "unavailable" };
+      }));
+    },
+
+    /* PAY-02: unica chamada que pode gerar cobranca; so acontece por clique do cliente. O servidor decide valor, servico e travas. */
+    async criarPagamentoPix({ pedidoId, idempotencia, nome, documento }) {
+      if (!UUID_DO_RECIBO.test(String(pedidoId)) || !UUID_DO_RECIBO.test(String(idempotencia))) throw new ErroDeConta("ATENDIMENTO_SEM_RECIBO");
+      const { data, error } = await client.functions.invoke("create-appointment-payment", { body: corpoDoPedidoDePagamento({ pedidoId, idempotencia, nome, documento }) });
+      if (!error) return resultadoDaResposta(200, data);
+      const resposta = error.context;
+      if (!resposta || typeof resposta.status !== "number") throw falhouDados(error);
+      let corpo = null;
+      try { corpo = await resposta.json(); } catch { corpo = null; }
+      return resultadoDaResposta(resposta.status, corpo);
     },
 
     async cancelarAtendimento(id) {

@@ -48,7 +48,7 @@ import { mountPortalHeader } from "./shared/portal-header.js";
 
   function mountLegacyNavigation() {
     const current = body.dataset.section || "inicio";
-    if (["quem-somos", "recepcao", "atendimentos", "cursos", "atividades", "profissionais", "programacao", "cultura", "saude-integrativa", "marketplace", "inspiracao"].includes(current)) mountPortalHeader({ current, ...(current === "atendimentos" ? { travessiaHref: "travessia.html" } : {}) });
+    if (["quem-somos", "recepcao", "atendimentos", "cursos", "atividades", "profissionais", "cadastro-profissional", "programacao", "cultura", "saude-integrativa", "marketplace", "inspiracao"].includes(current)) mountPortalHeader({ current, ...(current === "atendimentos" ? { travessiaHref: "travessia.html" } : {}) });
     if (temBarra(current)) {
       const navigation = document.createElement("nav");
       navigation.className = "site-nav";
@@ -125,6 +125,16 @@ import { mountPortalHeader } from "./shared/portal-header.js";
    * e uma falha aqui não derruba a Travessia nem a seção. Na Home o botão vem na
    * marcação da jornada; nas outras páginas a própria conta o cria.
    */
+  /*
+   * RODAPÉ VIVO: contato, mapa, dúvidas e sugestões, acessibilidade.
+   *
+   * Também carregado à parte e por último; só acrescenta uma faixa depois do
+   * rodapé que a página já tem. Se falhar, a página fica como estava.
+   */
+  import("./shared/rodape-vivo.js")
+    .then(({ montarRodapeVivo }) => montarRodapeVivo())
+    .catch((error) => console.warn("Rodapé Vivo indisponível.", error));
+
   if (origemConhecida) {
     import("./conta/conta.js")
       .then(({ montarConta }) => montarConta())

@@ -249,6 +249,7 @@ const comCodigo = (code) => Object.assign(new Error("interno"), { code });
 for (const [rotulo, erro, mensagem] of [
   ["vinculo operacional (PT422)", comCodigo("APPOINTMENT_CLIENT_LINK"), /vínculo operacional/],
   ["conflito de agenda (23P01)", comCodigo("APPOINTMENT_OVERLAP"), /Conflito de agenda/],
+  ["pagamento exigido (PT402)", comCodigo("APPOINTMENT_PAYMENT_REQUIRED"), /exige pagamento recebido antes da confirmação/],
   ["falha generica do servidor", comCodigo("APPOINTMENT_FAILED"), /Nada foi gravado/],
   ["erro sem codigo (rede)", new Error("Failed to fetch"), /Nada foi gravado/],
 ]) {

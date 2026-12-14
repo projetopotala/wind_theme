@@ -33,7 +33,7 @@ test("depois do fim da noite no dia o formulario ja comeca no dia seguinte", () 
 });
 
 test("consulta confirmada: antes da janela diz quando a sala abre; dentro dela mostra Entrar na sala", () => {
-  const pedido = { id: "a199a61e-0000-4000-8000-000000000000", modalidade: "online", inicio: "2026-11-16T18:00:00Z", fim: "2026-11-16T19:00:00Z" };
+  const pedido = { id: "a199a61e-0000-4000-8000-000000000000", modalidade: "online", inicio: "2026-11-16T18:00:00Z", fim: "2026-11-16T19:00:00Z", salaCliente: "open" };
   const cedo = ligacaoDaSala(pedido, "confirmada", new Date("2026-11-16T15:00:00Z"));
   assert.doesNotMatch(cedo, /Entrar na sala/);
   assert.match(cedo, /A sala abre hoje às 14:45/);

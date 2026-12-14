@@ -1,0 +1,159 @@
+#astrologias:has(.care-sky:not([hidden])) .care-astro-abertura {
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  padding-block: clamp(.5rem, 2vw, 1.4rem) 1rem;
+}
+
+#astrologias:has(.care-sky:not([hidden])) .care-astro-orbita { display: none; }
+
+.care-sky {
+  --sky-ink: #f8eedc;
+  --sky-muted: #d2c6ad;
+  --sky-gold: #edcc91;
+  --sky-line: #d7b98343;
+  margin: .6rem 0 clamp(1.7rem, 3vw, 2.7rem);
+  padding: clamp(1rem, 3.5vw, 2.55rem);
+  border: 1px solid #6f6147;
+  border-radius: .9rem;
+  background:
+    radial-gradient(ellipse at 21% 36%, #324038 0%, transparent 57%),
+    linear-gradient(135deg, #25342b, #16211d 69%);
+  color: var(--sky-ink);
+  box-shadow: 0 1rem 2.8rem #32281a22;
+}
+
+.care-sky[hidden] { display: none; }
+
+.care-sky__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--sky-line);
+}
+
+.care-sky__status {
+  display: flex;
+  gap: .48rem;
+  align-items: center;
+  margin: 0 0 .4rem;
+  color: var(--sky-gold);
+  font-size: .8rem;
+  font-weight: 650;
+  letter-spacing: .035em;
+}
+.care-sky__status span:first-child { width: .44rem; height: .44rem; border-radius: 50%; background: currentColor; }
+.care-sky__status[data-sky-status="agora"] span:first-child { background: #9cd5ac; box-shadow: 0 0 .6rem #a4d9b18c; }
+
+.care-sky h4 { margin: 0; color: var(--sky-ink); font: 400 clamp(2.15rem, 5vw, 3.6rem)/1.02 Georgia, serif; }
+.care-sky__timestamp { margin: .55rem 0 0; color: var(--sky-muted); font-size: .89rem; }
+
+.care-sky__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(1.25rem, 4vw, 3.4rem);
+  padding: clamp(1.15rem, 2.5vw, 2rem) 0;
+}
+
+.care-sky__figure { display: grid; justify-items: center; min-width: 0; margin: 0; }
+.care-sky__figure canvas { display: block; width: min(100%, 32rem); height: auto; aspect-ratio: 1; }
+.care-sky__caption { display: grid; gap: .35rem; color: var(--sky-muted); font-size: .83rem; text-align: center; }
+.care-sky__caption span:first-child { color: var(--sky-gold); font-weight: 650; }
+
+.care-sky__panel {
+  min-width: 0;
+  padding: clamp(.9rem, 2.6vw, 1.4rem);
+  border: 1px solid var(--sky-line);
+  border-radius: .6rem;
+  background: #15211dba;
+}
+.care-sky__control { display: grid; min-width: 0; gap: .34rem; color: var(--sky-muted); font-size: .81rem; font-weight: 650; }
+.care-sky select, .care-sky input, .care-sky button {
+  min-height: 44px;
+  border: 1px solid var(--sky-line);
+  border-radius: .35rem;
+  background: #26362d;
+  color: var(--sky-ink);
+  font: inherit;
+}
+.care-sky select, .care-sky input { width: 100%; max-width: 100%; padding: .45rem .65rem; color-scheme: dark; font-size: .94rem; }
+.care-sky button { padding: .45rem .65rem; cursor: pointer; touch-action: manipulation; }
+.care-sky button:hover { border-color: #e8c78eaf; }
+.care-sky button:disabled { opacity: .55; cursor: default; }
+.care-sky :focus-visible { outline: 2px solid var(--sky-gold); outline-offset: 3px; }
+
+.care-sky__reading { margin: .9rem 0 .85rem; padding-block: .85rem; border-block: 1px solid var(--sky-line); }
+.care-sky__reading p { margin: 0; font-size: .91rem; line-height: 1.55; }
+.care-sky__reading .care-sky__method { margin-bottom: .42rem; color: var(--sky-gold); font-size: .76rem; }
+.care-sky__reading h5 { margin: 0 0 .44rem; color: var(--sky-ink); font: 400 clamp(1.25rem, 2.7vw, 1.72rem)/1.12 Georgia, serif; }
+
+.care-sky__views { display: flex; flex-wrap: wrap; gap: .4rem; }
+.care-sky__views button { font-size: .83rem; }
+.care-sky__views button[aria-pressed="true"] { border-color: #dfbc7fa8; background: #534a33; color: #fff1d6; }
+
+.care-sky__data {
+  max-height: 13.4rem;
+  min-height: 7rem;
+  margin-top: .45rem;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #b19a6c71 transparent;
+}
+.care-sky__data :is(ul, li) { margin: 0; padding: 0; list-style: none; }
+.care-sky__data ul > li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .3rem .6rem;
+  padding: .54rem .45rem;
+  border-bottom: 1px solid var(--sky-line);
+  font-size: .84rem;
+}
+.care-sky__data li:has(button) { display: block; padding: 0; }
+.care-sky__data ul > li + li { margin-top: 0; }
+.care-sky__data button {
+  display: flex;
+  width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3rem .5rem;
+  padding: .38rem .45rem;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+.care-sky__data button:is(:hover, [aria-pressed="true"]) { background: #d6b88324; }
+.care-sky__data button span:last-child { margin-left: auto; }
+.care-sky__data span { color: var(--sky-muted); }
+.care-sky__data .care-sky__glyph { min-width: 1.4rem; color: var(--sky-gold); font: 1.2rem "Segoe UI Symbol", sans-serif; text-align: center; }
+.care-sky__data > p { margin: .5rem 0; color: var(--sky-muted); font-size: .88rem; }
+
+.care-sky__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: .8rem 1rem;
+  padding-top: .95rem;
+  border-top: 1px solid var(--sky-line);
+}
+.care-sky__buttons { display: flex; flex-wrap: wrap; gap: .4rem; }
+.care-sky__buttons button { min-width: 44px; font-size: .91rem; }
+.care-sky__buttons .care-sky__now { padding-inline: .9rem; border-color: #e4c185; background: #e5c18b; color: #28251d; font-weight: 700; }
+.care-sky__buttons .care-sky__now:hover { background: #f4d6a4; }
+.care-sky__note { margin: .85rem 0 0; color: var(--sky-muted); font-size: .78rem; line-height: 1.5; }
+
+@media (max-width: 760px) {
+  .care-sky__grid { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .care-sky__figure canvas { width: min(100%, 29rem); }
+  .care-sky__head > .care-sky__control { width: 100%; }
+}
+
+@media (max-width: 420px) {
+  .care-sky__controls > .care-sky__control { width: 100%; }
+  .care-sky__views button, .care-sky__buttons button { padding-inline: .5rem; }
+  .care-sky__data button span:last-child { margin-left: 0; }
+}

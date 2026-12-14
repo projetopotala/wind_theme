@@ -27,6 +27,7 @@ async function montar({ comCorrecao = true } = {}) {
   `);
   for (const a of readdirSync(DIR).sort()) {
     if (a === CORRECAO && !comCorrecao) continue;
+    if (!comCorrecao && a.startsWith("202612020001")) continue; // PAG-SEC-01 redefine a sala sobre a correcao: sem ela, nao se aplica
     await db.exec(readFileSync(new URL(a, DIR), "utf8"));
   }
   await db.exec("grant usage on schema public, auth to anon, authenticated; grant execute on function auth.uid() to anon, authenticated");

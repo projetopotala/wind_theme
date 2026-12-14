@@ -545,17 +545,6 @@ export default Object.freeze({
    }
   },
   {
-   "chave": "comece-pelo-que-desperta-curiosidade-botao-3",
-   "tipo": "botao",
-   "secao": "Comece pelo que desperta curiosidade",
-   "rotulo": "Botão: Cursos no site oficial",
-   "seletor": "#continuar > div:nth-child(2) > div:nth-child(2) > a:nth-child(3)",
-   "original": {
-    "text": "Cursos no site oficial",
-    "href": "https://www.institutopotala.com/cursos"
-   }
-  },
-  {
    "chave": "outras-partes-da-pagina-imagem-1",
    "tipo": "imagem",
    "secao": "Outras partes da página",

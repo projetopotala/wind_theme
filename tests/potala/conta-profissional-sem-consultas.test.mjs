@@ -19,7 +19,8 @@ test("profissional com vínculo e zero consultas vê a própria agenda vazia, se
 test("cliente sem vínculo continua com a interface de cliente", () => {
   const html = atendimentos.renderizar({ perfisProfissionais: [], agendaProfissional: [], atendimentoDisponivel: true });
   assert.doesNotMatch(html, /mp-agenda-profissional/);
-  assert.match(html, /mp-atendimentos-resumo/);
+  assert.match(html, /data-sem-atendimentos/);
+  assert.match(html, /Solicitar um atendimento/);
 });
 test("profissional que também é cliente mantém os dois papéis", () => {
   const pedido = { id: "c3d1a4f2-0000-4000-8000-000000000001", servico: "S", modalidade: "online", status: "recebida" };
@@ -56,7 +57,7 @@ test("migration: só a própria conta, perfil ativo, sem anon, e profissional de
 test("app lê os perfis profissionais e a demonstração devolve vazio", () => {
   const app = readFileSync(new URL("../../outputs/js/conta/spa/app.js", import.meta.url), "utf8");
   assert.match(app, /sessao\.perfisProfissionais\(\)/);
-  assert.match(app, /dados\.perfisProfissionais \|\|= \[\]/);
+  assert.match(app, /resultado\.perfisProfissionais \|\|= \[\]/);
   const demo = readFileSync(new URL("../../outputs/js/conta/adaptadores/demonstracao.js", import.meta.url), "utf8");
   assert.match(demo, /async perfisProfissionais\(\) \{ return \[\]; \}/);
 });

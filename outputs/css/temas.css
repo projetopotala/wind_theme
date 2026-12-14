@@ -1,0 +1,49 @@
+/* Temas de cuidado. Tudo escopado em .temas-page; reaproveita os tokens de section-guided.css. */
+.temas-page .temas-aviso .guided-prose { max-width: 62ch; }
+.temas-page .temas-lista { padding: clamp(40px, 7vw, 96px) clamp(20px, 5vw, 72px); }
+.temas-page .temas-lista__cabeca { max-width: 1120px; margin: 0 auto 28px; }
+.temas-page .temas-lista__cabeca h2 { margin: 6px 0 0; max-width: 20ch; font-size: clamp(1.8rem, 3.2vw, 2.6rem); }
+.temas-page .temas-aviso h2 { max-width: 22ch; }
+.temas-page .temas-grade {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 18px;
+}
+.temas-page .temas-card {
+  background: var(--guided-surface, #2d241d);
+  border: 1px solid var(--guided-line, rgba(239, 228, 212, .2));
+  border-radius: 18px;
+  padding: 24px 22px 20px;
+  color: var(--guided-cream, #efe4d4);
+  scroll-margin-top: 90px;
+}
+.temas-page .temas-card h3 { margin: 0 0 8px; font-size: 1.25rem; line-height: 1.25; }
+.temas-page .temas-card > p { margin: 0 0 16px; opacity: .86; line-height: 1.55; }
+.temas-page .temas-card ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.temas-page .temas-card li a {
+  display: block;
+  padding: 12px 14px;
+  border: 1px solid var(--guided-line, rgba(239, 228, 212, .2));
+  border-radius: 12px;
+  color: inherit;
+  text-decoration: none;
+  font-weight: 600;
+  transition: border-color .2s ease, background-color .2s ease;
+}
+.temas-page .temas-card li a span { display: block; margin-top: 4px; font-weight: 400; font-size: .92rem; opacity: .8; line-height: 1.45; }
+.temas-page .temas-card li a:hover,
+.temas-page .temas-card li a:focus-visible {
+  border-color: var(--guided-gold, #c49a5d);
+  background: rgba(196, 154, 93, .1);
+  outline: none;
+}
+.temas-page .temas-card li a:focus-visible { box-shadow: 0 0 0 2px var(--guided-gold, #c49a5d); }
+@media (max-width: 640px) {
+  .temas-page .temas-lista { padding-inline: 16px; }
+  .temas-page .temas-card { padding: 20px 16px 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .temas-page .temas-card li a { transition: none; }
+}

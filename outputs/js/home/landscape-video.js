@@ -12,8 +12,7 @@
  * pior do que está sem ele.
  */
 
-/* Abaixo disto o fundo é a webp RETRATO, enquadrada para a tela em pé. Um vídeo
-   16:9 coberto num telefone vira uma tira do meio, e a composição se perde. */
+/* Na Home, abaixo desta largura o fundo é a WebP enquadrada para a tela em pé. */
 const LARGURA_MINIMA = 720;
 
 const CONEXOES_LENTAS = new Set(["slow-2g", "2g"]);
@@ -41,9 +40,9 @@ export function instanteDoProgresso(progresso, duracao) {
  * `navigator.connection`, e recusar por isso tiraria o vídeo justamente do
  * desktop onde ele roda bem.
  */
-export function videoVale({ largura, movimentoReduzido, conexao } = {}) {
+export function videoVale({ largura, larguraMinima = LARGURA_MINIMA, movimentoReduzido, conexao } = {}) {
   if (movimentoReduzido) return false;
-  if (!(largura >= LARGURA_MINIMA)) return false;
+  if (!(largura >= larguraMinima)) return false;
   if (conexao?.saveData) return false;
   if (conexao?.effectiveType && CONEXOES_LENTAS.has(conexao.effectiveType)) return false;
   return true;
@@ -60,6 +59,7 @@ export function videoVale({ largura, movimentoReduzido, conexao } = {}) {
 export function createLandscapeVideo(paisagem, {
   janela = globalThis,
   documento = paisagem?.ownerDocument,
+  larguraMinima = LARGURA_MINIMA,
   lerProgresso = () => Number.parseFloat(
     documento?.documentElement?.style?.getPropertyValue("--journey-scroll-progress") || "0",
   ),
@@ -70,6 +70,7 @@ export function createLandscapeVideo(paisagem, {
   const reduzido = janela.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
   if (!videoVale({
     largura: janela.innerWidth,
+    larguraMinima,
     movimentoReduzido: reduzido,
     conexao: janela.navigator?.connection,
   })) {

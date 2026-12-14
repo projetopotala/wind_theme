@@ -17,7 +17,7 @@ export type Documento = { url: string; titulo: string; descricao: string; texto:
 type Fetch = typeof fetch;
 
 export const PAGINAS_DO_ASSISTENTE = [
-  "transcender.html", "travessia.html", "quem-somos.html", "recepcao.html", "atendimentos.html",
+  "transcender.html", "travessia.html", "quem-somos.html", "recepcao.html", "atendimentos.html", "oraculos.html",
   "atendimentos-conceito.html", "saude-integrativa.html", "especialistas.html", "profissionais.html",
   "cursos.html", "atividades.html", "programacao.html", "workshops.html", "mentorias.html",
   "grupos-de-estudo.html", "eventos.html", "cultura.html", "experiencias-culturais.html",

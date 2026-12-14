@@ -37,7 +37,9 @@ test("não cria páginas que ficaram fora do escopo", async () => {
    * nasce, e não de raspão, meio pronta, porque era fácil aproveitar o
    * gabarito da vizinha.
    */
-  const forbidden = ["para-empresas.html", "trabalhe-conosco.html"];
+  // `para-empresas.html` saiu da lista em 2026-12-11: foi pedida e construída
+  // de propósito (página de convite, sem pacote nem preço, com teste próprio).
+  const forbidden = ["trabalhe-conosco.html"];
   await Promise.all(forbidden.map(async (file) => {
     await assert.rejects(readFile(new URL(file, outputs), "utf8"));
   }));
@@ -79,7 +81,8 @@ test("Programação orienta sem congelar agenda temporária", async () => {
     assert.match(html, new RegExp(`<h3 id="categoria-[a-z-]+">${categoria} `), `o índice perdeu ${categoria}`);
   }
 
-  assert.match(html, /institutopotala\.com\/programacao/);
+  assert.match(html, /href="atendimentos\.html"/);
+  assert.match(html, /href="cursos\.html"/);
   assert.doesNotMatch(html, /R\$\s*\d|\b\d{1,2}\/\d{1,2}\/2026\b/);
 });
 

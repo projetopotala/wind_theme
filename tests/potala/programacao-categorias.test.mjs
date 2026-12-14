@@ -135,15 +135,10 @@ test("cada grupo liga a lista ao proprio cabecalho", () => {
   }
 });
 
-test("a agenda oficial continua a um clique", () => {
-  /*
-   * O link desceu para o encerramento junto com o bloco de destaques que saiu —
-   * e não foi apagado com ele. A introdução da página diz que "os detalhes
-   * atuais permanecem no site oficial"; sem o link, isso vira uma instrução
-   * para procurar sozinho.
-   */
-  assert.match(html, /institutopotala\.com\/programacao/);
+test("a programação mantém caminhos internos para horários e orientação", () => {
+  assert.match(html, /href="atendimentos\.html"/);
+  assert.match(html, /href="cursos\.html"/);
   assert.match(html, /<a class="guided-link" href="recepcao\.html">/);
   const encerramento = /<section class="guided-closing"[\s\S]*?<\/section>/.exec(html)?.[0] || "";
-  assert.match(encerramento, /institutopotala\.com\/programacao/, "o link ficou fora do encerramento");
+  assert.match(encerramento, /href="recepcao\.html"/, "a orientação ficou fora do encerramento");
 });

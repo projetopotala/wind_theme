@@ -235,7 +235,12 @@ export function confirmarPasso(passo, s, { idsAntes = {}, refs = {} } = {}) {
   const novo = (col) => (s?.[col] || []).filter((x) => !(idsAntes[col] || new Set()).has(x.id));
   if (passo.tipo === "definition.save") return novo("activity_definitions").find((d) => normalizarNome(d.title) === normalizarNome(p.title) && d.kind === p.kind) || null;
   if (passo.tipo === "offering.save") {
-    if (p.id) { const t = (s?.activity_offerings || []).find((o) => o.id === p.id); return t && (t.professional_id || null) === (p.professional_id || null) ? t : null; }
+    if (p.id) {
+      const t = (s?.activity_offerings || []).find((o) => o.id === p.id);
+      /* Ativar/desativar só conta como gravado se o estado relido do banco realmente mudou (uma recusa não pode parecer sucesso). */
+      const ativoConfere = typeof p.active !== "boolean" || (t?.active !== false) === p.active;
+      return t && (t.professional_id || null) === (p.professional_id || null) && ativoConfere ? t : null;
+    }
     return novo("activity_offerings").find((o) => o.definition_id === p.definition_id && normalizarNome(o.title) === normalizarNome(p.title)) || null;
   }
   if (passo.tipo === "schedule.save") {

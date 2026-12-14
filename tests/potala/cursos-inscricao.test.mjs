@@ -40,7 +40,7 @@ test("Meu Potala: estados claros; solicitada nunca aparece como matriculado; can
     { id: "3", status: "matriculada", course_title: "C", price_cents: 0 },
   ]);
   assert.doesNotMatch(html, /<b>A<\/b>/);
-  assert.match(html, /Inscrição solicitada[\s\S]*Aguardando pagamento[\s\S]*Matriculado/);
+  assert.match(html, /Inscrição solicitada[\s\S]*Aguardando pagamento[\s\S]*Matrícula confirmada/);
   assert.equal((html.match(/data-form="cancelar-inscricao-curso"/g) || []).length, 2, "matriculada nao tem cancelar do aluno");
   const so = vista.renderizar({ inscricoes: [], progressos: [], agora: new Date(), inscricoesCursos: [{ id: "1", status: "solicitada", course_title: "A" }] });
   assert.match(so, /Seus pedidos de inscrição/);

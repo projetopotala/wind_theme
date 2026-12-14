@@ -4,30 +4,33 @@ import {esc,money,dateLocal,today,time,day,translate,badge,action,table,cell,loo
 import {renderAgenda,tabelaDaAgenda} from "./agenda-views.js";
 
 export {esc,money,dateLocal,today,translate,action};
-const stats=items=>`<div class="op-stats">${items.map(([title,value,detail])=>`<article><p>${esc(title)}</p><strong>${esc(value)}</strong><small>${esc(detail||"")}</small></article>`).join("")}</div>`;
+const stats=items=>`<div class="op-stats">${items.map(([title,value,detail,destaque])=>`<article${destaque?' class="is-atencao"':''}><p>${esc(title)}</p><strong>${esc(value)}</strong><small>${esc(detail||"")}</small></article>`).join("")}</div>`;
+const plural=(n,um,varios)=>n===1?um:varios;
 const scheduleTable=(s,items)=>tabelaDaAgenda(s,items,{agora:Date.now()});
 function dashboard(s,o){
  const list=s.schedule_items.filter(item=>day(item.starts_at)===o.date&&active(item)).sort((a,b)=>a.starts_at.localeCompare(b.starts_at));
  const now=Date.now();const busy=new Set(list.filter(item=>item.room_id&&Date.parse(item.starts_at)<=now&&Date.parse(item.ends_at)>now).map(item=>item.room_id));
  const shortages=list.flatMap(item=>resourceNeeds(s,item).filter(n=>n.shortage).map(n=>`<li><strong>${esc(item.title)}</strong>: faltam ${esc(n.shortage)} ${esc(lookup(s,'inventory_items',n.item_id))}. ${action('Planejar recursos','schedule',item.id)}</li>`));
  const pending=s.rooms.filter(row=>row.status==='unconfirmed').length;
+ const abertas=s.maintenance_orders.filter(row=>row.status==='open').length;
+ const pendencias=pending+shortages.length+abertas+novosDoSite(o);
  return heading('Central operacional','Um olhar para o Instituto','Agenda, espaços e cuidado — todos conectados.',action('Nova reserva','schedule'))+
  `<nav class="op-dashboard-shortcuts" aria-label="Ações prioritárias"><a href="#appointment-triage">Solicitações recebidas <span>Revisar atendimentos</span></a><button type="button" data-op-action="goto-agenda">Agenda de hoje <span>Ver horários e filtros</span></button></nav>`+
  `<div class="op-local-note"><span class="op-dot"></span> Banco do Portal · ${esc(o.date.split('-').reverse().join('/'))}</div>`+
- stats([['Salas em uso agora',busy.size,'Neste instante'],['Salas disponíveis',s.rooms.filter(r=>r.status==='available'&&!busy.has(r.id)&&!s.maintenance_orders.some(m=>m.room_id===r.id&&m.status==='open')).length,'Com cadastro confirmado'],['Atividades hoje',list.length,'Exclui cancelamentos'],['Participações previstas',list.reduce((n,r)=>n+r.participants,0),'Soma por atividade']])+
+ stats([['Salas em uso agora',busy.size,'Neste instante'],['Salas disponíveis',s.rooms.filter(r=>r.status==='available'&&!busy.has(r.id)&&!s.maintenance_orders.some(m=>m.room_id===r.id&&m.status==='open')).length,'Com cadastro confirmado'],['Atividades hoje',list.length,'Exclui cancelamentos'],['Participações previstas',list.reduce((n,r)=>n+r.participants,0),'Soma por atividade'],['Pendências',pendencias,pendencias?'Salas, recursos, manutenção e site':'Tudo em ordem',pendencias>0]])+
  (!s.rooms.length?`<article class="op-welcome"><span class="op-eyebrow">Vamos organizar a casa</span><h3>Comece pelos espaços do Potala</h3><p>Prepare os dez cadastros e confirme os nomes, capacidades, acessibilidade e horários antes de reservar.</p>${action('Preparar as 10 salas','setup')}</article>`:'')+
- `<div class="op-columns"><section class="op-card"><h3>Próximas atividades</h3>${scheduleTable(s,s.schedule_items.filter(row=>active(row)&&Date.parse(row.ends_at)>now).sort((a,b)=>a.starts_at.localeCompare(b.starts_at)).slice(0,6))}</section><section class="op-card"><h3>Precisa de atenção</h3><ul class="op-alerts">${pending?`<li>${pending} salas aguardam confirmação do cadastro. ${action('Revisar','goto-rooms')}</li>`:''}${shortages.join('')}${s.maintenance_orders.filter(row=>row.status==='open').map(row=>`<li>Manutenção: ${esc(row.description)}</li>`).join('')}${novosDoSite(o)?`<li>${esc(novosDoSite(o))} ${novosDoSite(o)===1?'mensagem nova':'mensagens novas'} pelo site nos últimos 7 dias. ${action('Ver','goto-reports')}</li>`:''}${!pending&&!shortages.length&&!s.maintenance_orders.some(row=>row.status==='open')&&!novosDoSite(o)?'<li>Nenhuma pendência identificada.</li>':''}</ul></section></div>`+
+ `<div class="op-columns"><section class="op-card"><h3>Próximas atividades</h3>${scheduleTable(s,s.schedule_items.filter(row=>active(row)&&Date.parse(row.ends_at)>now).sort((a,b)=>a.starts_at.localeCompare(b.starts_at)).slice(0,6))}</section><section class="op-card"><h3>Precisa de atenção</h3><ul class="op-alerts">${pending?`<li>${pending} ${plural(pending,'sala aguarda','salas aguardam')} confirmação do cadastro. ${action('Revisar','goto-rooms')}</li>`:''}${shortages.join('')}${s.maintenance_orders.filter(row=>row.status==='open').map(row=>`<li>Manutenção: ${esc(row.description)}</li>`).join('')}${novosDoSite(o)?`<li>${esc(novosDoSite(o))} ${novosDoSite(o)===1?'mensagem nova':'mensagens novas'} pelo site nos últimos 7 dias. ${action('Ver','goto-reports')}</li>`:''}${!pending&&!shortages.length&&!s.maintenance_orders.some(row=>row.status==='open')&&!novosDoSite(o)?'<li class="op-alerts__ok">Tudo em ordem por aqui. Nenhuma pendência no momento.</li>':''}</ul></section></div>`+
  `<div data-appointment-admin></div>`;
 }
 const DIA=86400000;
-const TIPO_RECEBIDO={curso:'Interesse em curso','experiencia-cultural':'Interesse cultural','retorno-recepcao':'Retorno da Recepção'};
+const TIPO_RECEBIDO={curso:'Interesse em curso','experiencia-cultural':'Interesse cultural','retorno-recepcao':'Retorno da Recepção','cadastro-profissional':'Cadastro de profissional'};
 function novosDoSite(o){return (o.recebidos?.interesses||[]).filter(row=>Date.now()-Date.parse(row.created_at)<7*DIA).length;}
 /* O que visitantes enviaram pelas seções. Vem de public.site_interests, carregado à parte da operação. */
 function recebidosDoSite(o){
  const r=o.recebidos;
  if(!r)return '';
  if(r.erro)return `<section class="op-card"><h3>Recebido pelo site</h3><p class="op-muted">${esc(r.erro)}</p></section>`;
- const detalhe=row=>{const d=row.details||{};if(row.kind==='curso')return [d.modality,(d.availability||[]).join(', '),d.goal,d.contact?`Contato: ${d.contact}`:''].filter(Boolean).join(' · ');return '';};
+ const detalhe=row=>{const d=row.details||{};if(row.kind==='curso')return [d.modality,(d.availability||[]).join(', '),d.goal,d.contact?`Contato: ${d.contact}`:''].filter(Boolean).join(' · ');if(row.kind==='retorno-recepcao'&&row.page==='/atendimentos.html')return d.suggestion||'';if(row.kind==='cadastro-profissional')return [d.email,d.whatsapp,d.cidade,d.estado,d.especialidades].filter(Boolean).join(' · ');return '';};
  return `<section class="op-card"><h3>Recebido pelo site</h3><p class="op-muted">${esc(r.inscritos)} ${r.inscritos===1?'pessoa inscrita':'pessoas inscritas'} nas inspirações do Blog. Comentários são moderados na <a href="/blog">mesa do Blog</a>.</p>${table(['Quando','Tipo','Assunto','Detalhes'],(r.interesses||[]).map(row=>cell(esc(new Date(row.created_at).toLocaleString('pt-BR')),esc(TIPO_RECEBIDO[row.kind]||row.kind),`<strong>${esc(row.subject)}</strong>`,esc(detalhe(row)))))}</section>`;
 }
 function rooms(s,o){

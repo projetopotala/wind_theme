@@ -43,7 +43,15 @@
       "destination": "/meu-potala.html"
     },
     {
+      "source": "/meu-potala/",
+      "destination": "/meu-potala.html"
+    },
+    {
       "source": "/meu-potala/:path*",
+      "destination": "/meu-potala.html"
+    },
+    {
+      "source": "/meu-potala/:path+/",
       "destination": "/meu-potala.html"
     },
     {
@@ -103,8 +111,16 @@
       "destination": "/mentorias.html"
     },
     {
+      "source": "/oraculos",
+      "destination": "/oraculos.html"
+    },
+    {
       "source": "/palacio",
       "destination": "/palacio.html"
+    },
+    {
+      "source": "/para-empresas",
+      "destination": "/para-empresas.html"
     },
     {
       "source": "/politica-de-compra-troca-cancelamento",
@@ -141,6 +157,10 @@
     {
       "source": "/saude-integrativa",
       "destination": "/saude-integrativa.html"
+    },
+    {
+      "source": "/temas",
+      "destination": "/temas.html"
     },
     {
       "source": "/termos-de-uso",
