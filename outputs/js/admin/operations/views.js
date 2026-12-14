@@ -24,6 +24,7 @@ function dashboard(s,o){
 }
 const DIA=86400000;
 const TIPO_RECEBIDO={curso:'Interesse em curso','experiencia-cultural':'Interesse cultural','retorno-recepcao':'Retorno da Recepção','cadastro-profissional':'Cadastro de profissional'};
+const ORIGEM_AVISO={blog:'Inspirações do Blog','avise-programacao':'Avise-me · Programação'};
 function novosDoSite(o){return (o.recebidos?.interesses||[]).filter(row=>Date.now()-Date.parse(row.created_at)<7*DIA).length;}
 /* O que visitantes enviaram pelas seções. Vem de public.site_interests, carregado à parte da operação. */
 function recebidosDoSite(o){
@@ -31,7 +32,12 @@ function recebidosDoSite(o){
  if(!r)return '';
  if(r.erro)return `<section class="op-card"><h3>Recebido pelo site</h3><p class="op-muted">${esc(r.erro)}</p></section>`;
  const detalhe=row=>{const d=row.details||{};if(row.kind==='curso')return [d.modality,(d.availability||[]).join(', '),d.goal,d.contact?`Contato: ${d.contact}`:''].filter(Boolean).join(' · ');if(row.kind==='retorno-recepcao'&&row.page==='/atendimentos.html')return d.suggestion||'';if(row.kind==='cadastro-profissional')return [d.email,d.whatsapp,d.cidade,d.estado,d.especialidades].filter(Boolean).join(' · ');return '';};
- return `<section class="op-card"><h3>Recebido pelo site</h3><p class="op-muted">${esc(r.inscritos)} ${r.inscritos===1?'pessoa inscrita':'pessoas inscritas'} nas inspirações do Blog. Comentários são moderados na <a href="/blog">mesa do Blog</a>.</p>${table(['Quando','Tipo','Assunto','Detalhes'],(r.interesses||[]).map(row=>cell(esc(new Date(row.created_at).toLocaleString('pt-BR')),esc(TIPO_RECEBIDO[row.kind]||row.kind),`<strong>${esc(row.subject)}</strong>`,esc(detalhe(row)))))}</section>`;
+ return `<section class="op-card"><h3>Recebido pelo site</h3><p class="op-muted">${esc(r.inscritos)} ${r.inscritos===1?'pessoa na lista de avisos':'pessoas na lista de avisos'} (inspirações do Blog e Avise-me). Comentários são moderados na <a href="/blog">mesa do Blog</a>.</p>${table(['Quando','Tipo','Assunto','Detalhes'],(r.interesses||[]).map(row=>cell(esc(new Date(row.created_at).toLocaleString('pt-BR')),esc(TIPO_RECEBIDO[row.kind]||row.kind),`<strong>${esc(row.subject)}</strong>`,esc(detalhe(row)))))}</section>`+listaDeAvisos(r);
+}
+/* Quem pediu para ser avisado: só a administração lê (RLS). A equipe avisa manualmente. */
+function listaDeAvisos(r){
+ const linhas=r.inscricoes||[];
+ return `<section class="op-card"><h3>Lista de avisos</h3><p class="op-muted">E-mails de quem pediu para ser avisado. O envio é manual, feito pela equipe.</p>${linhas.length?table(['Quando','E-mail','Origem'],linhas.map(row=>cell(esc(new Date(row.created_at).toLocaleString('pt-BR')),esc(row.email),esc(ORIGEM_AVISO[row.source]||row.source)))):'<p class="op-empty">Ninguém pediu aviso ainda.</p>'}</section>`;
 }
 function rooms(s,o){
  const measures=occupancy(s,dateBounds(o.date));
