@@ -186,6 +186,37 @@ function colunaAcessibilidade(doc, storage) {
   return c;
 }
 
+// "Quero voltar para…": atalhos para as portas principais, só links comuns.
+// Fora daqui, de propósito: cadastro profissional (oculto) e Marketplace (é outro site).
+export const DESTINOS_VOLTAR = Object.freeze([
+  Object.freeze({ texto: "Travessia (início)", href: "travessia.html" }),
+  Object.freeze({ texto: "Atendimentos", href: "atendimentos.html" }),
+  Object.freeze({ texto: "Cursos", href: "cursos.html" }),
+  Object.freeze({ texto: "Programação", href: "programacao.html" }),
+  Object.freeze({ texto: "Atividades", href: "atividades.html" }),
+  Object.freeze({ texto: "Arte e Cultura", href: "cultura.html" }),
+  Object.freeze({ texto: "Blog", href: "blog.html" }),
+  Object.freeze({ texto: "Revista", href: "revista.html" }),
+]);
+
+export function destinosVoltar(pagina = "") {
+  const atual = String(pagina || "").split("?")[0].split("#")[0].split("/").pop();
+  return DESTINOS_VOLTAR.filter((d) => d.href !== atual);
+}
+
+export function montarVoltar(doc, { pagina = "" } = {}) {
+  const c = el(doc, "nav", { classe: "rodape-vivo__voltar", attrs: { "aria-labelledby": "rv-voltar" } });
+  c.append(el(doc, "h2", { texto: "Quero voltar para…", attrs: { id: "rv-voltar" } }));
+  const ul = el(doc, "ul");
+  for (const d of destinosVoltar(pagina)) {
+    const li = el(doc, "li");
+    li.append(ancora(doc, d.texto, d.href));
+    ul.append(li);
+  }
+  c.append(ul);
+  return c;
+}
+
 export const ORIGEM_NOVIDADES = "avise-rodape";
 const MSG_EMAIL_INVALIDO = "Informe um e-mail válido.";
 
@@ -247,7 +278,7 @@ export function montarRodapeVivo({ doc = document, storage = globalThis.localSto
   const faixa = el(doc, "aside", { classe: "rodape-vivo", attrs: { "aria-label": "Contato e acessibilidade" } });
   const grade = el(doc, "div", { classe: "rodape-vivo__grade" });
   const armazenamento = storage || { getItem: () => null, setItem: () => {} };
-  grade.append(colunaContato(doc), colunaDuvidas(doc), colunaAcessibilidade(doc, armazenamento), montarNovidades(doc));
+  grade.append(colunaContato(doc), colunaDuvidas(doc), colunaAcessibilidade(doc, armazenamento), montarVoltar(doc, { pagina: doc.location?.pathname }), montarNovidades(doc));
   faixa.append(grade);
   rodape.after(faixa);
   return faixa;
