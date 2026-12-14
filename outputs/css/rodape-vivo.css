@@ -40,6 +40,21 @@
 .rodape-vivo__opcao input { width: 18px; height: 18px; accent-color: #c49a5d; }
 .rodape-vivo__restaurar { margin-top: 6px; font-size: .88rem; }
 
+/* Quero voltar para…: atalhos em linha inteira, acima das novidades */
+.rodape-vivo__voltar { grid-column: 1 / -1; padding-top: 22px; border-top: 1px solid rgba(239, 228, 212, .18); }
+.rodape-vivo__voltar ul { display: flex; flex-wrap: wrap; gap: 8px 10px; margin: 0; }
+.rodape-vivo__voltar a {
+  display: inline-block;
+  box-sizing: border-box;
+  min-height: 36px;
+  padding: 5px 14px;
+  border: 1px solid rgba(239, 228, 212, .35);
+  border-radius: 999px;
+  text-decoration: none;
+}
+.rodape-vivo__voltar a:hover,
+.rodape-vivo__voltar a:focus-visible { border-color: #c49a5d; background: rgba(196, 154, 93, .14); }
+
 /* Quero receber novidades: linha inteira abaixo das três colunas */
 .rodape-vivo__novidades { grid-column: 1 / -1; padding-top: 22px; border-top: 1px solid rgba(239, 228, 212, .18); }
 .rodape-vivo__form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 8px; }
