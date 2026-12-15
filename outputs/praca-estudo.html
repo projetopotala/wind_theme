@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#f4efdf"><meta name="robots" content="noindex">
+<title>Praça dos Atendimentos · Instituto Potala</title>
+<link rel="stylesheet" href="css/atendimentos-ceu.css">
+<link rel="stylesheet" href="css/praca-estudo.css">
+<script type="module" src="js/atendimentos/praca-estudo.js"></script>
+<script type="module" src="js/atendimentos/ceu-de-agora.js"></script>
+</head>
+<body><a class="skip" href="#principal">Ir para o conteúdo</a>
+<header class="mast"><a class="wordmark" href="#praca"><img src="media/potala-mark-header.webp" alt="" width="41" height="41"><span>Instituto <b>Potala</b></span></a>
+<nav aria-label="Principal"><a href="#busca">Buscar</a><a class="schedule" href="https://wind-theme.vercel.app/meu-potala/atendimentos">Agendar <span aria-hidden="true">↗</span></a></nav></header>
+<main id="principal"><section class="arrival" id="praca" aria-labelledby="title">
+<div class="column"><p class="kicker"><span aria-hidden="true">✳</span> Mapa de visita</p>
+<h1 id="title">Praça dos <em>Atendimentos</em></h1>
+<p class="welcome">O que traz você ao Instituto hoje? Escolha um lugar no mapa ou comece por uma conversa.</p>
+<div class="entry"><a class="button" href="#escuta">É minha primeira visita <span aria-hidden="true">→</span></a><a class="line" href="#busca">Já sei o que procuro</a></div>
+</div>
+<div class="map"><picture><source media="(max-width:700px)" srcset="media/estudo-praca/praca-movel.webp"><img src="media/estudo-praca/praca.webp" width="1200" height="800" alt="Maquete ilustrada de uma praça imaginária com pavilhão de escuta, observatório e sala dos oráculos." fetchpriority="high"></picture>
+<nav class="labels" aria-label="Lugares da praça"><a class="pin escuta" href="#escuta"><span aria-hidden="true">◌</span> Escuta</a><a class="pin ceu" href="#observatorio"><span aria-hidden="true">☼</span> Observatório</a><a class="pin oraculo" href="#oraculos"><span aria-hidden="true">✧</span> Oráculos</a></nav>
+</div></section>
+<div class="legend"><span>Explore por assunto</span><nav aria-label="Acesso direto aos lugares"><a href="#escuta">Escuta e cuidado</a><a href="#oraculos">Leituras simbólicas</a><a href="#observatorio">Astrologias</a><a href="#busca">Técnicas e profissionais</a></nav></div>
+<div class="inside"><a class="back" href="#praca">← Voltar à praça</a></div>
+<section id="escuta" class="room listening"><div class="listening-copy"><p class="eyeline">Pavilhão da escuta</p><h2 tabindex="-1">Começar por uma <em>conversa.</em></h2><p>Você pode chegar com uma pergunta, uma preferência ou só a vontade de conhecer. A Recepção ajuda a entender como funciona o encontro e quais formatos estão disponíveis.</p><a class="button" href="https://wind-theme.vercel.app/recepcao.html#fale-conosco">Conversar com a Recepção →</a><details><summary>Quero explorar por conta própria</summary><ul><li><a href="https://wind-theme.vercel.app/atendimentos.html?busca=psicoterapia#explorar-atendimentos">Psicoterapia e escuta</a></li><li><a href="https://wind-theme.vercel.app/atendimentos.html#categoria-massagens">Massagens e técnicas manuais</a></li><li><a href="https://wind-theme.vercel.app/atendimentos.html?modalidade=online#explorar-atendimentos">Opções online</a></li><li><a href="https://wind-theme.vercel.app/especialistas.html">Conhecer os profissionais</a></li></ul></details></div><figure class="listening-art"><img src="media/estudo-praca/praca-movel.webp" loading="lazy" width="800" height="533" alt=""></figure></section>
+<section id="oraculos" class="room oracle"><div class="room-header"><p class="eyeline">Sala dos Oráculos</p><h2 tabindex="-1">À mesa dos <em>símbolos.</em></h2><p>Entre por uma imagem. Observe a linguagem de cada leitura ou coloque duas tradições lado a lado.</p></div>
+<div class="cabinet"><div class="frame"><img id="oracle-art" alt="" src="media/oraculos-reais/baralho-cigano.webp" width="400" height="400" loading="lazy"></div><div class="caption"><label for="oracle-pick">Escolha uma leitura</label><select id="oracle-pick" disabled><option value="baralho-cigano">Baralho Cigano</option></select><p id="oracle-family" class="eyeline">Baralhos e oráculos de cartas</p><h3 id="oracle-name">Baralho Cigano</h3><p id="oracle-desc">Imagens do cotidiano ajudam a refletir sobre amor, trabalho, escolhas e novos começos.</p><a id="oracle-details" class="button" href="https://wind-theme.vercel.app/oraculos.html#baralho-cigano">Abrir ficha e agendamento →</a><button type="button" class="line" id="compare-btn" aria-controls="compare" aria-expanded="false" hidden>Comparar duas leituras</button><p role="status" id="room-status"></p></div></div>
+<div class="comparison" id="compare" hidden><div><h3>Leituras lado a lado</h3><label for="other">Segunda leitura</label><select id="other"></select></div><div class="pair" id="pair"></div><p>As interpretações são simbólicas. A Recepção confirma quem conduz cada encontro e os horários disponíveis.</p></div>
+<a class="small-link" href="https://wind-theme.vercel.app/oraculos.html">Percorrer o acervo de Oráculos ↗</a></section>
+<dialog id="case" aria-labelledby="case-title"><div class="modal-inner"><button id="close-case" type="button" aria-label="Fechar ficha">Fechar ×</button><p id="case-family" class="eyeline"></p><h2 id="case-title"></h2><p id="case-desc"></p><h3>Como acontece a leitura</h3><p id="case-session"></p><p>Horários, profissionais e formato dependem da oferta publicada.</p><a id="case-book" class="button" href="https://wind-theme.vercel.app/atendimentos.html#catalogo">Consultar disponibilidade →</a><a id="case-help" class="line" href="https://wind-theme.vercel.app/recepcao.html#fale-conosco">Perguntar à Recepção</a></div></dialog>
+<section id="observatorio" class="room sky"><div class="room-header"><p class="eyeline">Observatório da praça</p><h2 tabindex="-1">O céu <em>de agora.</em></h2><p>Veja as posições calculadas para a cidade e o horário escolhidos. Mude a linha de leitura para explorar as interpretações simbólicas.</p></div><div id="astrologias"><div class="care-sky" role="region" aria-labelledby="ceu-de-agora-titulo" data-live-sky hidden>
+            <header class="care-sky__head">
+              <div>
+                <p class="care-sky__status" data-sky-status="agora"><span aria-hidden="true"></span><span data-sky-mode>Ao vivo</span></p>
+                <h4 id="ceu-de-agora-titulo">Céu de agora</h4>
+                <p class="care-sky__timestamp"><time data-sky-timestamp></time> · horário de Brasília</p>
+              </div>
+              <label class="care-sky__control">Local do mapa
+                <select data-sky-city>
+                  <option value="indaiatuba">Indaiatuba, SP</option>
+                  <option value="saoPaulo">São Paulo, SP</option>
+                </select>
+              </label>
+            </header>
+
+            <div class="care-sky__grid">
+              <figure class="care-sky__figure">
+                <canvas width="500" height="500" role="img" aria-label="Mapa zodiacal de posições, casas e aspectos" data-sky-chart>As posições, os aspectos e as casas do mapa estão descritos ao lado.</canvas>
+                <figcaption class="care-sky__caption">
+                  <span data-sky-moon></span>
+                  <span data-sky-retrogrades></span>
+                  <span data-sky-angles></span>
+                </figcaption>
+              </figure>
+
+              <div class="care-sky__panel">
+                <label class="care-sky__control">Linha de leitura
+                  <select data-sky-reading>
+                    <option value="moderna">Ocidental moderna</option>
+                    <option value="tradicional">Ocidental tradicional</option>
+                    <option value="vedica">Védica · Jyotish</option>
+                  </select>
+                </label>
+                <div class="care-sky__reading">
+                  <p class="care-sky__method" data-sky-method></p>
+                  <h5 data-sky-reading-title></h5>
+                  <p data-sky-reading-text></p>
+                </div>
+                <div class="care-sky__views" role="group" aria-label="Dados do mapa">
+                  <button type="button" data-sky-view="planetas" aria-pressed="true">Planetas</button>
+                  <button type="button" data-sky-view="aspectos" aria-pressed="false">Aspectos</button>
+                  <button type="button" data-sky-view="casas" aria-pressed="false">Casas</button>
+                </div>
+                <div class="care-sky__data" role="region" aria-label="Planetas" tabindex="0" data-sky-data></div>
+              </div>
+            </div>
+
+            <div class="care-sky__controls">
+              <label class="care-sky__control">Data e hora
+                <input type="datetime-local" min="2000-01-01T00:00" max="2099-12-31T23:59" data-sky-date>
+              </label>
+              <div class="care-sky__buttons" role="group" aria-label="Explorar o tempo">
+                <button type="button" data-sky-step="-1" aria-label="Voltar uma hora">−1 h</button>
+                <button type="button" data-sky-step="1" aria-label="Avançar uma hora">+1 h</button>
+                <button type="button" data-sky-play aria-pressed="false">Animar</button>
+                <button type="button" class="care-sky__now" data-sky-now>Agora</button>
+              </div>
+            </div>
+            <p class="care-sky__note">Posições geocêntricas calculadas com <a href="https://github.com/cosinekitty/astronomy">Astronomy Engine</a>. As leituras são simbólicas e coletivas.</p>
+          </div></div><a class="small-link" href="https://wind-theme.vercel.app/atendimentos.html#astrologias">Conhecer as abordagens de Astrologia ↗</a></section>
+<section id="busca" class="room search"><p class="eyeline">Índice da praça</p><h2 tabindex="-1">O que você <em>procura?</em></h2><p>Busque por nome, tema ou técnica. Nos resultados, refine por formato ou profissional.</p><form action="https://wind-theme.vercel.app/atendimentos.html#explorar-atendimentos"><label for="query">Buscar no elenco do Instituto</label><div><input type="search" id="query" name="busca" placeholder="Por exemplo, acupuntura" required><button class="button">Buscar →</button></div></form><nav aria-label="Outras formas de encontrar atendimento"><a href="https://wind-theme.vercel.app/atendimentos.html#tecnicas">Todas as técnicas ↗</a><a href="https://wind-theme.vercel.app/especialistas.html">Profissionais ↗</a><a href="https://wind-theme.vercel.app/atendimentos.html#catalogo">Ofertas publicadas ↗</a></nav></section></main>
+<footer><span>Instituto Cultural Potala · Indaiatuba</span><a href="https://wind-theme.vercel.app/recepcao.html#fale-conosco">Recepção ↗</a></footer></body></html>

@@ -1,0 +1,198 @@
+/* Uma única paisagem percorre a Praça, a margem e o observatório. */
+.percurso {
+  --marfim: #fff4dc;
+  --champanhe: #edc78c;
+  --margem: #131c19;
+  position: relative;
+  isolation: isolate;
+  background: var(--margem);
+}
+.percurso__janela {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  margin-bottom: -100svh;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: -1;
+}
+.percurso__paisagem, .percurso__sombra, .percurso__reflexo, .praca-previa {
+  position: absolute;
+  inset: 0;
+}
+.percurso__paisagem img, .percurso__agua {
+  width: 100%;
+  height: max(160svh, 150vw);
+  max-width: none;
+  object-fit: cover;
+  object-position: 60% 10%;
+  display: block;
+  transform: translate3d(0,var(--camera-y,0px),0);
+}
+.percurso__reflexo {
+  background: radial-gradient(ellipse at 76% 66%, #ffdf8d40, transparent 24%), linear-gradient(116deg,transparent 46%,#ffe2ae23 50%,transparent 55%);
+  mix-blend-mode: screen;
+  animation: luz-na-margem 9s ease-in-out infinite alternate;
+}
+@keyframes luz-na-margem { from {opacity:.15;transform:translateX(-2%)} to {opacity:.8;transform:translateX(2%)} }
+.percurso__sombra {
+  background: linear-gradient(90deg,#07140fe6, #07140f94 30%,transparent 65%),linear-gradient(0deg,#08120ec9,transparent 27%,transparent 82%,#0b110f44);
+}
+.praca-previa {
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  animation: praca-revelar 2.6s cubic-bezier(.16,.84,.32,1) forwards;
+}
+.praca-previa img {
+  width: 100%;
+  height: max(160svh, 150vw);
+  max-width: none;
+  object-fit: cover;
+  object-position: 60% 10%;
+  transform-origin: 62% 28%;
+  animation: praca-previa-zoom 2.6s cubic-bezier(.16,.84,.32,1) forwards;
+}
+@keyframes praca-previa-zoom {
+  from { transform: scale(1.28); filter: blur(0); }
+  to { transform: scale(1.62); filter: blur(16px); }
+}
+@keyframes praca-revelar {
+  0%, 38% { opacity: 1; }
+  100% { opacity: 0; visibility: hidden; }
+}
+.praca-chegada {
+  position: relative;
+  min-height: 96svh;
+  display: flex;
+  align-items: center;
+  padding: clamp(6rem,12svh,9rem) var(--atlas-gutter) 9rem;
+  box-sizing: border-box;
+  color: var(--marfim);
+}
+.praca-chegada__texto { max-width: 56rem; }
+.percurso__rubrica { margin:0 0 1.35rem; color:var(--champanhe); font:700 .78rem/1.3 var(--atlas-sans); letter-spacing:.18em; text-transform:uppercase; }
+#inicio.praca-chegada h1 {
+  margin: 0 0 2.25rem;
+  color:var(--marfim);
+  font: 400 clamp(4.7rem,8.6vw,9rem)/.88 var(--atlas-display);
+  letter-spacing: -.035em;
+}
+.praca-chegada h1 em { font-weight:400; color:#f2d7ac; }
+.praca-chegada__entrar,.praca-chegada__buscar,.praca-chegada__margem a { display:inline-flex; align-items:center; min-height:44px; font:650 .91rem/1.4 var(--atlas-sans); }
+.praca-chegada__entrar { padding:.6rem 1.25rem; gap:1.8rem; background:#f0d3a3; color:#1e2418; text-decoration:none; }
+.praca-chegada__entrar:hover {background:#ffe4ae}
+.praca-chegada__buscar { margin-left:1.2rem; color:var(--marfim); text-underline-offset:.33em; }
+.praca-chegada__margem { position:absolute; bottom:2rem; left:var(--atlas-gutter); right:var(--atlas-gutter); display:flex; gap:clamp(.8rem,3vw,3rem); flex-wrap:wrap; border-top:1px solid #ebce9380; }
+.praca-chegada__margem a {color:#fff6e7; text-decoration:none; padding-block:.45rem;}
+.praca-chegada__margem a:hover {text-decoration:underline}
+.percurso .atlas-nav {background:#101b17ef;border-color:#d7b57e50;}
+.percurso #caminhos {color:var(--marfim);padding-block:clamp(4rem,13svh,9rem);}
+.percurso .atlas-section-head p,.percurso #caminhos .atlas-inline {color:#f1dbb7;}
+#caminhos .atlas-intent__tabs {background:#101c17df;}
+#caminhos .atlas-intent__tabs a { color:#fff0d7;border-color:#f1d4a84d; }
+#caminhos .atlas-intent__tabs a[aria-selected=true] {background:#dab480;color:#182218;}
+#caminhos .atlas-intent__tabs a:hover:not([aria-selected=true]) {background:#344235;}
+.percurso .care-diretorio {background:transparent;border:0;padding-block:0;}
+.percurso__repertorio {max-width:83rem;margin:auto;color:var(--marfim);border-block:1px solid #dbbb815f;}
+.percurso__repertorio > summary,.familias-indice > summary {cursor:pointer;padding:1.05rem .3rem;min-height:44px;font:700 .95rem/1.5 var(--atlas-sans);}
+.percurso__repertorio[open] {padding:1.4rem;background:#f4eddf;color:#16251c;}
+.percurso .care-diretorio-grade > section {
+  margin:0; padding:clamp(4.2rem,10svh,8rem) 0;
+  border:0; background:transparent; color:var(--marfim);
+}
+.percurso .care-diretorio-grade > section h3[id] {color:var(--marfim);font-size:clamp(4.3rem,8vw,8.5rem);line-height:.95;}
+.percurso .care-diretorio-grade > section > .atlas-territory-intro,
+.percurso .care-astro-abertura__texto > p { color:#f7e8cf;text-shadow:0 2px 12px #07110e; }
+.percurso .care-tecnicas-layout {align-items:start;}
+.percurso .care-spiral, .percurso .care-orbit {background:linear-gradient(120deg,#17271be8,#101814d6); border-color:#ebc68a5c;box-shadow:none;}
+.familias-indice {color:#fff3de; background:#102019ee; border-block:1px solid #d1b18377; padding:.2rem 1.1rem;}
+.familias-indice .care-tecnicas-grupos {background:#f0e9dc;color:#1b322d;padding:.5rem .8rem;}
+.percurso .care-diretorio-nota,.percurso .care-diretorio-nota a,.percurso .oracle-index a {color:#fff0d4;}
+.percurso #lista-oraculos {--sala-tinta:#201f1a;--sala-papel:#fff4df;}
+.percurso .oracle-carousel-view {border-color:#d2b27966;}
+.percurso .oracle-carousel-view > summary {color:#ffe7bf;}
+.percurso .oracle-gallery {background:#1d2320ed;color:#fff2db;}
+.percurso .oracle-gallery__plate {background:radial-gradient(ellipse,#404634,#1a231b 78%);}
+.percurso .oracle-index {background:#17231ee6;padding:.7rem 1rem;}
+.percurso #care-oracle-list,.percurso .care-astro-lista {background:#f1ebdf;color:#172921;}
+.percurso .care-sky {background:linear-gradient(115deg,#0b1a29dd,#10202aeb);border-color:#b99d6f66;box-shadow:none;}
+.percurso .care-sky__panel {background:#0b1b25e6;}
+.care-sky__timestamp [data-sky-local] {display:block;color:#f5dba9;}
+.percurso .care-astro-abertura__texto .care-kicker {color:var(--champanhe);}
+.percurso .care-astro-abertura {background:transparent;}
+.percurso .care-sky__head h4 {color:#fff1d6;}
+.percurso .care-sky__figure {position:relative;}
+.percurso .care-sky__figure canvas {position:relative;z-index:1;}
+.care-sky__figure::before {content:"";position:absolute;inset:0 2% 10%;pointer-events:none;background:radial-gradient(ellipse,#559fa544,transparent 68%);animation:luz-na-margem 7s ease-in-out infinite alternate;}
+.percurso .oracle-gallery .oracle-gallery__caption {min-width:0;}
+.percurso .margem-oraculos {border:0;}
+.percurso .atlas-astro-guide {color:var(--atlas-ink);}
+.percurso .care-elenco-lista a {text-underline-offset:.2em;}
+.percurso .percurso__janela[data-fora] .percurso__reflexo {animation-play-state:paused;}
+@media (max-width:720px) {
+  .praca-chegada { min-height:91svh;align-items:flex-start;padding-top:clamp(7rem,20svh,11rem);padding-bottom:10rem; }
+  #inicio.praca-chegada h1 {font-size:clamp(3.85rem,16vw,6rem);margin-bottom:1.7rem;}
+  .praca-chegada__buscar {display:flex;margin:.25rem 0 0;}
+  .praca-chegada__margem {display:grid;grid-template-columns:auto auto;gap:0 .9rem;bottom:.85rem;}
+  .praca-chegada__margem a {font-size:.8rem;}
+  .percurso__sombra {background:linear-gradient(90deg,#07140f99,transparent 93%),linear-gradient(0deg,#08120eef,transparent 40%,#1019144d);}
+  .percurso .care-tecnicas-layout {grid-template-columns:minmax(0,1fr);}
+  .percurso .care-diretorio-grade > section {padding-block:3.7rem;}
+}
+@media (prefers-reduced-motion:reduce) {
+  .percurso__reflexo,.care-sky__figure::before {animation:none;}
+  .percurso__paisagem img {transform:none; height:100%;object-position:50% 32%;}
+  .praca-previa { display: none; }
+}
+
+
+.percurso__agua {position:absolute;top:0;left:0;opacity:0;transition:opacity .7s;pointer-events:none;}
+.percurso__agua[data-pronto] {opacity:.8;}
+.praca-pausa {margin-left:auto;background:#14201bab;color:#fff2da;border:1px solid #b8a17966;align-self:center;padding:.55rem .8rem;min-height:44px;cursor:pointer;font:600 .78rem var(--atlas-sans);}
+.percurso.paisagem-pausada .percurso__reflexo {animation-play-state:paused;}
+.percurso #lista-oraculos {background:transparent;padding:clamp(4.2rem,10svh,8rem) 0;}
+.percurso #astrologias .care-sky {background:linear-gradient(115deg,#0a1923cd,#0a1827e8);border-color:#eac67f44;}
+.percurso #lista-oraculos .care-elenco-lista a {color:#253629;}
+.percurso .care-orbit__stage,.percurso .care-spiral__stage {background:radial-gradient(ellipse at bottom,#8d6d493e,transparent 60%);}
+.percurso .care-orbit__stage::after {background:linear-gradient(90deg,#121d17ad,transparent 16%,transparent 84%,#121d17ad);}
+.familia-em-foco__texto {padding:clamp(1.1rem,3.4vw,3.5rem);background:#14251ee8;color:#fff4db;border-top:1px solid #d8bc83;}
+.familia-em-foco__texto h4 {margin:0;font:400 clamp(2.2rem,4vw,4rem)/1 var(--atlas-display);}
+.familia-em-foco__texto p {color:#ecd9b7;margin:1rem 0;}
+.familia-em-foco__texto button {color:#ffe3b7;font:700 .92rem var(--atlas-sans);background:none;border:0;padding:0;min-height:44px;text-decoration:underline;text-underline-offset:.28em;cursor:pointer;}
+.ceu-locais {display:flex;align-items:end;gap:.5rem;flex-wrap:wrap;}
+@media(max-width:720px){.praca-pausa {position:absolute;right:0;bottom:calc(100% + .45rem);font-size:.72rem;} .familia-em-foco__texto {padding:1.25rem;}}
+@media(prefers-reduced-motion:reduce){.percurso__agua,.praca-pausa{display:none;}}
+
+.percurso::after {content:"";display:block;height:clamp(4rem,12vh,9rem);background:linear-gradient(transparent,#142724);pointer-events:none;}
+.atlas .atlas-welcome {background:linear-gradient(#142724,#233b32);color:#fff0d8;}
+.atlas .atlas-access {width:100%;box-sizing:border-box;padding-inline:var(--atlas-gutter);background:linear-gradient(#233b32,#142b24);color:#fff0d8;}
+.atlas .atlas-access__grid article {background:#172d25;border-color:#d1ad725e;}
+.atlas .atlas-access__grid :is(p,a,h3) {color:#f1dec1;}
+@media (prefers-reduced-motion:reduce) {.percurso::after {height:4rem;}}
+
+/* A borda do instrumento encontra a circunferência traçada pelo canvas. */
+.percurso #astrologias:not(.atlas-astro--filtrado) .care-astro-abertura {
+  position:relative; display:grid; grid-template-columns:minmax(0,1fr) minmax(10rem,.55fr);
+  align-items:center; gap:clamp(1.5rem,6vw,7rem);
+  min-height:clamp(23rem,58svh,40rem); padding:clamp(2rem,6vw,5rem) 0;
+}
+.percurso #astrologias .care-astro-abertura__texto {position:relative;z-index:2;}
+.margem-leitura {position:relative;z-index:3;justify-self:center;display:grid;justify-items:start;gap:1.1rem;color:#fff3da;text-decoration:none;}
+.margem-leitura img {display:block;width:clamp(7rem,13vw,12rem);height:auto;aspect-ratio:1;object-fit:cover;transform:rotate(-7deg);border:1px solid #ddbf85;box-shadow:0 1rem 2rem #04100ed6;}
+.margem-leitura span {padding:.4rem .8rem;background:#101c1be8;border-left:2px solid #cba266;font:600 .8rem/1.5 var(--atlas-sans);}
+.margem-leitura strong {display:block;color:#f7deaf;font:400 clamp(1.45rem,2.4vw,2.3rem)/1.1 var(--atlas-display);}
+.margem-leitura:hover strong,.margem-leitura:focus-visible strong {text-decoration:underline;text-underline-offset:.15em;}
+.margem-arco {position:absolute;z-index:2;pointer-events:none;aspect-ratio:1;border-radius:50%;opacity:0;
+  border:2px solid #e5c88a;box-shadow:0 0 0 5px #101e221c,inset 0 0 0 6px #c8af732b,0 0 36px #dfc59035;}
+.margem-arco::before,.margem-arco::after,.margem-arco i {content:"";position:absolute;inset:5%;border-radius:50%;border:1px solid #e0c9969e;}
+.margem-arco::before {inset:1.8%;border:0;background:repeating-conic-gradient(from 0deg,#f9e5ae 0deg 1deg,transparent 1deg 6deg);mask-image:radial-gradient(closest-side,transparent 92%,black 93%);}
+.margem-arco i {inset:13%;border-color:#debe7f70;}
+.oracle-gallery__pair thead img {display:block;object-fit:cover;margin:0 0 .65rem;width:clamp(3rem,6vw,5rem);height:auto;aspect-ratio:1;box-shadow:0 3px 9px #24251f33;}
+.percurso #astrologias.atlas-astro--filtrado .margem-leitura,.percurso #astrologias.atlas-astro--filtrado .margem-arco {display:none;}
+@media(max-width:720px) {
+  .percurso #astrologias:not(.atlas-astro--filtrado) .care-astro-abertura {grid-template-columns:minmax(0,1fr);gap:1rem;min-height:0;padding-block:2rem;}
+  .margem-leitura {justify-self:end;display:flex;align-items:end;gap:.8rem;margin:1rem .5rem .5rem 0;}
+  .margem-leitura img {width:4.8rem;}
+}
+@media(prefers-reduced-motion:reduce){.margem-arco{display:none;}}

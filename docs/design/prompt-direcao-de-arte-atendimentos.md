@@ -1,0 +1,41 @@
+# Prompt para o Codex · Direção de arte e interação de Atendimentos
+
+Assuma a direção de arte e a implementação da página de Atendimentos do Instituto Potala. Trabalhe na cópia que serve `http://127.0.0.1:4205/atendimentos.html`. Confirme o diretório servido e capture a abertura atual em desktop e celular antes da primeira edição. A entrega é a nova experiência funcionando nesse mesmo endereço.
+
+O cliente já viu uma floresta cinematográfica, uma Praça ilustrada e uma página editorial com foto retangular ao lado de três opções. A crítica persistiu. Mude a silhueta da primeira tela, o enquadramento dos objetos, a distribuição de cor e o gesto de escolha. A pessoa que chega com uma pergunta precisa conseguir conversar, explorar uma leitura ou marcar horário logo na entrada.
+
+## Ideia visual
+
+Monte uma mesa de luz vista de cima. Sobre ela, componha uma folha translúcida com uma pergunta, um conjunto de búzios e um disco celeste gravado. Um feixe oblíquo atravessa o quadro e revela a textura de cada material. Esses são os três destinos da entrada. Mantenha “Atendimentos” como título e “Conversar”, “Explorar Oráculos” e “Ver o céu” como links visíveis. A expressão “mesa de luz” orienta a direção de arte. A interface deve gastar suas palavras com quem está chegando.
+
+No desktop, faça a carta atravessar a margem inferior e o arco do disco entrar cortado pela borda direita. Abra espaço de leitura dentro da composição. No celular, use um novo enquadramento com um único objeto grande, três escolhas de toque e ações visíveis para buscar e agendar. Ao selecionar Oráculos, a concha se aproxima e a mesma concha reaparece na abertura do acervo. Quem já sabe o nome de uma prática pode ir diretamente à busca.
+
+## Cor, material e tipografia
+
+- Faça o primeiro quadro em ultramarino vivo `#333BCB` e marfim de papel `#F9F1DF`. Use açafrão luminoso `#FFB647` com tinta escura `#17152A` no botão de agendamento. Diferencie foco e seleção também por contorno ou forma.
+- Em Oráculos, use laca vermelha `#B43028`, marfim e sombras cor de vinho. No Observatório, use noite azul `#131A39`, verde mineral `#65E0C3` nos dados selecionados e açafrão na marca de tempo. Dê a cada território uma cor dominante em área ampla. Reserve o marfim aos trechos de leitura prolongada.
+- Trabalhe com os tipos locais do projeto. Use Instrument Serif em escala grande e Manrope em controles e legendas. Combine fotografia macro, sombras de contato e textura de papel. Priorize material autorizado da equipe, dos instrumentos e do acervo. Use imagens geradas para composições ilustrativas. Identifique sua origem na entrega. Preserve os pixels originais das miniaturas históricas e componha o restante do quadro com luz e material.
+
+## Quatro cenas para implementar
+
+1. **Chegada.** Deixe o primeiro quadro pronto para leitura e clique assim que o HTML aparecer. Ao focar ou tocar num destino, mova a luz pelo material em cerca de 350 ms. Ao entrar, faça uma única transição do objeto para a seção. Use máscaras CSS ou View Transitions quando disponíveis, com destino direto como base. Se produzir vídeo, filme ou componha um gesto que tenha significado, como uma mão abrindo um baralho. Ofereça reprodução e pausa e reserve um bom quadro estático para a entrada.
+2. **Grande Praça.** Dê à Praça uma função de anfitriã. Apresente uma pergunta por vez, com liberdade para trocar de caminho. “Estou repensando minha carreira” pode revelar Astrologia Vocacional, explicar como é a conversa e abrir sua ficha. “Quero conhecer práticas corporais” pode levar às famílias de técnicas. Ao mudar a escolha, atualize a imagem, a explicação e o próximo passo no mesmo lugar. Deixe a busca nominal e o elenco completo sempre ao alcance. Recupere os textos institucionais aprovados e suas relações com a Recepção.
+3. **Oráculos.** Use o Circular Carousel como uma mesa curva de imagens. Mostre a peça da frente em detalhe e deixe aparecer partes das vizinhas. Arrastar, tocar nas setas e usar o teclado devem chegar à mesma seleção. Ao abrir a ficha, aplique o Holo Card apenas ao material fotografado. O texto permanece imóvel. Em “Comparar leituras”, coloque Búzios e I-Ching lado a lado com os mesmos campos editoriais e textos reais. Mostre o instrumento, como a consulta acontece e o botão de agendamento de cada escolha. Em tela estreita, agrupe as duas respostas por pergunta para que a diferença caiba no mesmo campo de visão.
+4. **Céu de agora.** O disco vira o mapa calculado para Indaiatuba. Exiba cidade, data, hora e linha de leitura junto ao mapa. Ao avançar uma hora, anime as posições entre os dois estados calculados. Ao tocar num planeta, realce o mesmo corpo na tabela. Ao trocar entre moderna, tradicional e védica, apresente o método e o texto correspondentes. Use a Option Wheel para percorrer as 27 especialidades e conserve um seletor acessível. Posicione a ação de atendimento junto à leitura escolhida. Use a efeméride e o conteúdo editorial que o portal já possui.
+
+## Engenharia e entrega
+
+Reaproveite carrossel, ficha, comparador, roda e cálculo celeste já presentes no repositório. Aplique o comportamento dos componentes React Bits com a tecnologia compatível com a rota. Reserve WebGL a um efeito localizado que apresente ganho visível sobre CSS ou Canvas. Mantenha a rolagem nativa, a opção de pausar movimento contínuo e uma composição estática completa com `prefers-reduced-motion`. Carregue módulos de cada território quando ele se aproximar da tela. Preserve contraste WCAG AA, foco visível e alvos de toque confortáveis.
+
+Conserve as 145 técnicas, os 77 oráculos, as 27 astrologias, o conteúdo editável, os links diretos e os filtros existentes. Use somente profissionais e ofertas publicados. Quando faltar uma oferta, encaminhe à Recepção com o nome da especialidade. Preserve o nome escolhido ao chegar ao Meu Potala.
+
+Abra a página em **1440 × 900** e **390 × 844** e confira o percurso também a 320 px. Faça três tarefas completas: encontrar uma técnica pelo nome, explicar a diferença entre Búzios e I-Ching usando a comparação e chegar ao pedido de atendimento a partir de uma dúvida sobre carreira. Confira também o mapa em dois horários e duas linhas de leitura. Entregue capturas reais de antes e depois, um registro curto da interação principal e a URL local funcionando. Compare as primeiras telas com a animação pausada. Se ainda aparecer a mesma foto retangular ao lado das mesmas três opções, refaça a composição antes de encerrar.
+
+## Referências para consultar durante a execução
+
+- **In Pieces**, Website of the Month no CSS Design Awards. Estude como um vocabulário de formas e cores sustenta uma exposição inteira. No Potala, a forma que atravessa as cenas é o círculo do feixe, da lente e do instrumento celeste. [Premiação](https://www.cssdesignawards.com/wotm/in-pieces/26171/)
+- **Closer to Johannes Vermeer**, Webby de instituições culturais. Observe a relação entre ampliação e comparação de detalhes recorrentes. Transfira esse princípio para o que a pessoa aprende ao aproximar duas leituras do Potala. [Webby](https://winners.webbyawards.com/2023/websites-and-mobile-sites/general-desktop-mobile-sites/cultural-institutions/249469/closer-to-johannes-vermeer) · [Projeto pelo Rijksmuseum](https://www.rijksmuseum.nl/en/press/rijksmuseum-launches-vermeer-digital-experience-and-extends-exhibition-opening-hours-following-unprecedented-demand)
+- **Immersive Garden**, Awwwards Site of the Day. A ficha destaca baixo-relevo, navegação rápida e transição do menu. Aproveite a profundidade aparente dos materiais e ofereça um percurso rápido para quem veio agendar. [Premiação e vídeos](https://www.awwwards.com/sites/immersive-garden-website)
+- **Eyes on the Earth**, Webby de visualização de dados. Observe a relação entre fenômeno, instante e informação consultável. Aplique-a ao mapa do Potala e identifique as interpretações simbólicas. [Projeto e premiação pela NASA/JPL](https://www.jpl.nasa.gov/news/nasa-wins-3-2021-webby-awards-2-peoples-voice-honors/)
+
+Consulte também as referências de interação originais do pedido. [Circular Carousel](https://reactbits.dev/components/circular-carousel) · [Holo Card](https://reactbits.dev/components/holo-card) · [Option Wheel](https://reactbits.dev/components/option-wheel)

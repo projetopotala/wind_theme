@@ -4,8 +4,34 @@ import {
 } from "../../vendor/astronomy-engine-2.1.19.js";
 
 export const LOCAIS = {
-  indaiatuba: { lat: -23.09, lon: -47.23 },
-  saoPaulo: { lat: -23.55, lon: -46.63 },
+  indaiatuba: { nome: "Indaiatuba, SP", lat: -23.09, lon: -47.23, fuso: "America/Sao_Paulo" },
+  aracaju: { nome: "Aracaju, SE", lat: -10.91, lon: -37.07, fuso: "America/Maceio" },
+  belem: { nome: "Belém, PA", lat: -1.46, lon: -48.50, fuso: "America/Belem" },
+  beloHorizonte: { nome: "Belo Horizonte, MG", lat: -19.92, lon: -43.94, fuso: "America/Sao_Paulo" },
+  boaVista: { nome: "Boa Vista, RR", lat: 2.82, lon: -60.67, fuso: "America/Boa_Vista" },
+  brasilia: { nome: "Brasília, DF", lat: -15.79, lon: -47.88, fuso: "America/Sao_Paulo" },
+  campoGrande: { nome: "Campo Grande, MS", lat: -20.47, lon: -54.62, fuso: "America/Campo_Grande" },
+  cuiaba: { nome: "Cuiabá, MT", lat: -15.60, lon: -56.10, fuso: "America/Cuiaba" },
+  curitiba: { nome: "Curitiba, PR", lat: -25.43, lon: -49.27, fuso: "America/Sao_Paulo" },
+  florianopolis: { nome: "Florianópolis, SC", lat: -27.60, lon: -48.55, fuso: "America/Sao_Paulo" },
+  fortaleza: { nome: "Fortaleza, CE", lat: -3.73, lon: -38.53, fuso: "America/Fortaleza" },
+  goiania: { nome: "Goiânia, GO", lat: -16.68, lon: -49.25, fuso: "America/Sao_Paulo" },
+  joaoPessoa: { nome: "João Pessoa, PB", lat: -7.12, lon: -34.86, fuso: "America/Fortaleza" },
+  macapa: { nome: "Macapá, AP", lat: 0.04, lon: -51.07, fuso: "America/Belem" },
+  maceio: { nome: "Maceió, AL", lat: -9.67, lon: -35.74, fuso: "America/Maceio" },
+  manaus: { nome: "Manaus, AM", lat: -3.12, lon: -60.02, fuso: "America/Manaus" },
+  natal: { nome: "Natal, RN", lat: -5.79, lon: -35.21, fuso: "America/Fortaleza" },
+  palmas: { nome: "Palmas, TO", lat: -10.18, lon: -48.33, fuso: "America/Araguaina" },
+  portoAlegre: { nome: "Porto Alegre, RS", lat: -30.03, lon: -51.23, fuso: "America/Sao_Paulo" },
+  portoVelho: { nome: "Porto Velho, RO", lat: -8.76, lon: -63.90, fuso: "America/Porto_Velho" },
+  recife: { nome: "Recife, PE", lat: -8.06, lon: -34.88, fuso: "America/Recife" },
+  rioBranco: { nome: "Rio Branco, AC", lat: -9.97, lon: -67.81, fuso: "America/Rio_Branco" },
+  rioDeJaneiro: { nome: "Rio de Janeiro, RJ", lat: -22.91, lon: -43.17, fuso: "America/Sao_Paulo" },
+  salvador: { nome: "Salvador, BA", lat: -12.97, lon: -38.50, fuso: "America/Bahia" },
+  saoLuis: { nome: "São Luís, MA", lat: -2.53, lon: -44.30, fuso: "America/Fortaleza" },
+  saoPaulo: { nome: "São Paulo, SP", lat: -23.55, lon: -46.63, fuso: "America/Sao_Paulo" },
+  teresina: { nome: "Teresina, PI", lat: -5.09, lon: -42.80, fuso: "America/Fortaleza" },
+  vitoria: { nome: "Vitória, ES", lat: -20.32, lon: -40.34, fuso: "America/Sao_Paulo" },
 };
 export const SIGNOS = ["Áries", "Touro", "Gêmeos", "Câncer", "Leão", "Virgem", "Libra", "Escorpião", "Sagitário", "Capricórnio", "Aquário", "Peixes"];
 export const GLIFOS = [..."♈♉♊♋♌♍♎♏♐♑♒♓"];

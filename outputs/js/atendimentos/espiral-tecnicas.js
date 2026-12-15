@@ -1,3 +1,4 @@
+import { revelarElemento } from "./movimento.js";
 const espiral = document.querySelector("[data-care-spiral]");
 const palco = espiral.querySelector("[data-care-spiral-stage]");
 const controleRotacao = espiral.querySelector("[data-care-spiral-play]");
@@ -21,6 +22,7 @@ const categorias = Array.from(lista.querySelectorAll(".care-tecnicas-grupo"), (g
 
   cartao.addEventListener("click", () => {
     centralizar(indice);
+    lista.closest(".familias-indice").open = true;
     grupo.open = true;
     resumo.focus({ preventScroll: true });
     resumo.scrollIntoView({ block: "nearest", behavior: "instant" });
@@ -42,9 +44,23 @@ let noQuadro = false;
 let pausado = false;
 let sobPonteiro = false;
 
+const foco = document.querySelector("[data-family-focus]");
+const tituloFamilia = foco.querySelector("[data-family-title]");
+const exemplos = foco.querySelector("[data-family-examples]");
+let familiaEmFoco = -1;
+foco.querySelector("button").addEventListener("click", () => categorias[familiaEmFoco].cartao.click());
 function pintar() {
   const total = categorias.length;
   const central = ciclar(Math.round(posicao), total);
+  if (familiaEmFoco !== central) {
+    familiaEmFoco = central;
+    const {grupo, nome} = categorias[central];
+    tituloFamilia.textContent = nome;
+    exemplos.textContent = [...grupo.querySelectorAll("li")].slice(0, 3)
+      .map(item => (item.querySelector(".care-elenco-detalhe") || item).textContent.trim()).join(" · ");
+    revelarElemento(tituloFamilia, 10);
+    revelarElemento(exemplos, 6);
+  }
   // Hélice contínua, com projeção 3D feita pela perspectiva do palco.
   categorias.forEach(({ cartao }, indice) => {
     const distancia = ciclar(indice - posicao + total / 2, total) - total / 2;
@@ -63,7 +79,7 @@ function pintar() {
 
 function rotacaoAtiva() {
   return !pausado && !movimentoReduzido.matches && !sobPonteiro && !arrasto
-    && !espiral.contains(document.activeElement);
+    && !espiral.contains(document.activeElement) && !foco.contains(document.activeElement) && !foco.matches(":hover");
 }
 
 function agendar() {
@@ -103,6 +119,14 @@ function centralizar(indice) {
   mover(maisProximo + deslocamento);
 }
 
+document.addEventListener("praca:familia", evento => {
+  const indice = categorias.findIndex(({grupo}) => grupo.id === evento.detail);
+  if (indice < 0) return;
+  pausado = true;
+  centralizar(indice);
+  atualizarControle();
+});
+
 function anunciarDestino() {
   const indice = ciclar(Math.round(destino), categorias.length);
   anuncio.textContent = categorias[indice].nome;
@@ -131,6 +155,7 @@ controleRotacao.addEventListener("click", () => {
 });
 movimentoReduzido.addEventListener("change", atualizarControle);
 document.addEventListener("visibilitychange", agendar);
+for (const evento of ["focusin","focusout","pointerenter","pointerleave"]) foco.addEventListener(evento, () => queueMicrotask(agendar));
 espiral.addEventListener("focusin", agendar);
 espiral.addEventListener("focusout", () => queueMicrotask(agendar));
 espiral.addEventListener("pointerenter", (evento) => {
@@ -189,6 +214,7 @@ palco.addEventListener("click", (evento) => {
 
 function sincronizarFiltros() {
   espiral.hidden = categorias.some(({ grupo }) => grupo.hidden);
+  foco.hidden = espiral.hidden;
   agendar();
 }
 

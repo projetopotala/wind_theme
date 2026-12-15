@@ -87,6 +87,10 @@ function atualizar() {
     secao.hidden = visiveis === 0;
     total += visiveis;
   }
+  if (filtroAtual && filtroMudou) {
+    const familia = diretorio.querySelector(".care-tecnicas-grupo:not([hidden])");
+    if (familia) familia.closest(".familias-indice").open = true;
+  }
   filtroAnterior = filtroAtual;
   const fichaOracular = fichaOracularDaConsulta(consulta, fichasOraculares);
   const relacionados = recusando ? [{ label: "Conversar com a Recepção", href: "recepcao.html#fale-conosco" }]

@@ -153,6 +153,154 @@
 .care-diretorio-grade .care-elenco-detalhe { display: inline; text-align: left; }
 .care-orbit :focus-visible { outline: 2px solid var(--care-orbit-gold); outline-offset: 3px; }
 
+.care-astro-wheel {
+  --astro-paper: #f9ecd6;
+  --astro-gold: #edcb91;
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  overflow: hidden;
+  margin-block: 1.25rem .8rem;
+  border: 1px solid #66583e;
+  border-radius: .65rem;
+  background: #19241e;
+  color: var(--astro-paper);
+}
+
+.care-astro-wheel[hidden], .care-astro-wheel__links button[hidden] { display: none; }
+
+.care-astro-wheel__picker {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
+  background: radial-gradient(ellipse at 8% 47%, #394337, transparent 67%), #19241e;
+}
+
+.care-astro-wheel__stage {
+  --astro-row: 80px;
+  --astro-inset: clamp(1.4rem, 5vw, 5rem);
+  position: relative;
+  min-height: 22rem;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: pan-x pinch-zoom;
+  user-select: none;
+}
+
+.care-astro-wheel__stage::before {
+  position: absolute;
+  inset: 50% .9rem auto;
+  height: 4.75rem;
+  border-block: 1px solid #e8c89139;
+  background: linear-gradient(90deg, #e8c8910c, transparent 83%);
+  content: "";
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.care-astro-wheel__option {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: var(--astro-inset);
+  width: min(95%, calc(100% - var(--astro-inset) - 1.5rem));
+  padding-block: .35rem;
+  color: #eeebd7;
+  font: 400 clamp(1.35rem, 2.5vw, 2.35rem)/1.08 Georgia, serif;
+  overflow-wrap: anywhere;
+  opacity: var(--astro-opacity, 0);
+  filter: blur(var(--astro-blur, 0));
+  transform-origin: left center;
+  cursor: pointer;
+}
+
+.care-astro-wheel__option[aria-selected="true"] { z-index: 2; color: var(--astro-gold); }
+.care-astro-wheel__option.care-astro-wheel__option--fora { opacity: 0; pointer-events: none; }
+.care-astro-wheel__stage--dragging, .care-astro-wheel__stage--dragging .care-astro-wheel__option { cursor: grabbing; }
+
+.care-astro-wheel__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: .7rem clamp(.9rem, 3vw, 1.5rem);
+  border-top: 1px solid #e8c89137;
+  background: #17211c;
+}
+.care-astro-wheel__controls p { margin: 0; color: #e2dcc8; font-size: .85rem; }
+.care-astro-wheel__steps { display: flex; align-items: center; gap: .45rem; }
+.care-astro-wheel__steps span { min-width: 3.45rem; text-align: center; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.care-astro-wheel__steps button, .care-astro-wheel__open, .care-astro-wheel__links button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.care-astro-wheel__steps button { width: 44px; border: 1px solid #edcb9170; border-radius: 50%; font-size: 1.18rem; }
+.care-astro-wheel__steps button:hover:not(:disabled) { border-color: var(--astro-gold); color: var(--astro-gold); }
+.care-astro-wheel__steps button:disabled { opacity: .45; cursor: default; }
+
+.care-astro-wheel__preview {
+  position: relative;
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  padding: clamp(1.3rem, 4vw, 3.35rem);
+  border-left: 1px solid #e8c89137;
+  background: radial-gradient(ellipse at 85% 12%, #6c563a57, transparent 60%), #23352b;
+}
+.care-astro-wheel__preview img { width: 7.3rem; height: auto; margin: -.7rem 0 .7rem; filter: brightness(1.55); }
+.care-astro-wheel__preview h4 {
+  margin: 0;
+  color: var(--astro-paper);
+  font: 400 clamp(1.55rem, 3.2vw, 2.55rem)/1.06 Georgia, serif;
+  overflow-wrap: anywhere;
+}
+.care-astro-wheel__preview p { max-width: 44ch; margin: .75rem 0 .9rem; color: #efe8d5; line-height: 1.55; }
+.care-astro-wheel__preview .care-astro-wheel__open {
+  padding-inline: .85rem;
+  border: 1px solid #edcb9190;
+  border-radius: .3rem;
+  color: var(--astro-gold);
+  font-weight: 700;
+}
+.care-astro-wheel__open:hover { background: #edcb9116; }
+.care-astro-wheel__open span { padding-left: .2rem; }
+.care-astro-wheel :focus-visible { outline: 2px solid var(--astro-gold); outline-offset: -3px; }
+.care-astro-wheel--single { grid-template-columns: minmax(0, 1fr); }
+.care-astro-wheel--single .care-astro-wheel__picker { display: none; }
+.care-astro-wheel--single .care-astro-wheel__preview { isolation: isolate; overflow: hidden; border: 0; }
+.care-astro-wheel--single .care-astro-wheel__preview img {
+  position: absolute;
+  z-index: -1;
+  top: -.65rem;
+  right: clamp(-1rem, 4vw, 3rem);
+  width: clamp(8rem, 20vw, 13rem);
+  opacity: .38;
+}
+.care-astro-wheel__links { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem 1.35rem; }
+.care-astro-wheel__links button { font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
+
+@media (max-width: 680px) {
+  .care-astro-wheel { grid-template-columns: minmax(0, 1fr); }
+  .care-astro-wheel__stage { --astro-row: 74px; min-height: 17rem; }
+  .care-astro-wheel__option { font-size: clamp(1.16rem, 5.4vw, 1.7rem); }
+  .care-astro-wheel__preview { isolation: isolate; overflow: hidden; border-top: 1px solid #e8c89137; border-left: 0; }
+  .care-astro-wheel__preview img { position: absolute; z-index: -1; top: -1.25rem; right: -.95rem; width: 8.3rem; opacity: .33; }
+}
+
+@media (max-width: 350px) {
+  .care-astro-wheel__option { font-size: 1.07rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .care-astro-wheel__option { filter: none; }
+}
+
 .care-specialty {
   width: min(51rem, calc(100% - 2rem));
   max-height: min(48rem, calc(100dvh - 2rem));

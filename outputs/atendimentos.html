@@ -7,8 +7,6 @@
   <meta name="description" content="Conheça os atendimentos do Instituto Potala e encontre um caminho de cuidado adequado ao seu momento.">
   <title>Atendimentos — Instituto Potala</title>
   <script>document.documentElement.classList.add("js");</script>
-  <link rel="preload" as="image" href="media/atendimentos-portal.webp" media="(min-width: 681px)" type="image/webp">
-  <link rel="preload" as="image" href="media/atendimentos-portal-mobile.webp" media="(max-width: 680px)" type="image/webp">
   <link rel="stylesheet" href="css/secoes.css">
   <link rel="stylesheet" href="css/atendimentos.css">
   <link rel="stylesheet" href="css/atendimentos-redesign.css">
@@ -16,6 +14,10 @@
   <link rel="stylesheet" href="css/atendimentos-astrologias.css">
   <link rel="stylesheet" href="css/atendimentos-ceu.css">
   <link rel="stylesheet" href="css/atendimentos-atlas.css">
+  <link rel="stylesheet" href="css/atendimentos-abertura.css">
+  <link rel="stylesheet" href="css/atendimentos-oraculos.css">
+  <link rel="stylesheet" href="css/atendimentos-percurso.css">
+  <script type="module" src="js/atendimentos/percurso.js"></script>
   <script type="module" src="js/atendimentos/atlas.js"></script>
   <script type="module" src="js/secoes.js"></script>
   <script type="module" src="js/atendimentos/diretorio.js"></script>
@@ -27,32 +29,36 @@
 
   <main class="care-page atlas" id="conteudo">
 
-    <section class="care-hero atlas-hero" id="inicio" aria-labelledby="care-title" data-atlas-hero>
-      <picture class="atlas-hero__media" aria-hidden="true">
-        <source media="(max-width: 680px)" srcset="media/atendimentos-portal-mobile.webp">
-        <img src="media/atendimentos-portal.webp" alt="" width="1672" height="941" fetchpriority="high" decoding="async">
-      </picture>
-      <div class="atlas-hero__veil" aria-hidden="true"></div>
-      <div class="atlas-hero__glow" aria-hidden="true"></div>
-      <div class="atlas-shell atlas-hero__inner">
-        <div class="atlas-hero__copy">
-          <p class="atlas-eyebrow"><span aria-hidden="true"></span> Instituto Potala · Indaiatuba</p>
-          <h1 id="care-title">Atendimentos</h1>
-          <p class="atlas-hero__line">O cuidado começa por onde você está.</p>
-          <p class="atlas-hero__lead">Explore práticas corporais, abordagens de escuta e leituras simbólicas. Encontre uma consulta ou converse com quem pode ajudar você a escolher.</p>
-          <div class="atlas-actions">
-            <a class="atlas-button atlas-button--primary" href="#caminhos">Encontrar meu caminho <span aria-hidden="true">↓</span></a>
-            <a class="atlas-button atlas-button--glass" href="/meu-potala/atendimentos">Solicitar atendimento <span aria-hidden="true">↗</span></a>
-          </div>
-        </div>
-        <a class="atlas-hero__sky" href="#astrologias">
-          <span class="atlas-hero__sky-icon" aria-hidden="true">✧</span>
-          <span><strong>Céu de agora</strong><small>Mapa em tempo real</small></span>
-          <span aria-hidden="true">↗</span>
-        </a>
+    <div class="percurso">
+      <div class="percurso__janela" aria-hidden="true">
+        <picture class="percurso__paisagem">
+          <source media="(max-width: 720px)" srcset="media/atendimentos-editorial/praca-continua-mobile.webp">
+          <img src="media/atendimentos-editorial/praca-continua.webp" width="1024" height="1536" fetchpriority="high" alt="">
+        </picture>
+        <video class="percurso__agua" data-src="media/atendimentos-editorial/reflexos-praca.mp4" muted playsinline loop preload="none"></video>
+        <div class="percurso__reflexo"></div>
+        <picture class="praca-previa" aria-hidden="true">
+          <source media="(max-width: 720px)" srcset="media/atendimentos-editorial/praca-continua-mobile.webp">
+          <img src="media/atendimentos-editorial/praca-continua.webp" alt="" width="1024" height="1536">
+        </picture>
+        <div class="percurso__sombra"></div>
       </div>
-      <div class="atlas-progress" aria-hidden="true"><span data-atlas-progress></span></div>
-    </section>
+      <section id="inicio" class="praca-chegada" aria-labelledby="care-title">
+        <div class="praca-chegada__texto">
+          <p class="percurso__rubrica">Atendimentos</p>
+          <h1 id="care-title">O que te trouxe<br>ao <em>Potala?</em></h1>
+          <a class="praca-chegada__entrar" href="#caminhos">Explorar a Praça <span aria-hidden="true">↓</span></a>
+          <a class="praca-chegada__buscar" href="#explorar-atendimentos" data-atlas-find>Ver repertório completo</a>
+        </div>
+        <nav class="praca-chegada__margem" aria-label="Ir direto a um atendimento">
+          <a id="escolha-conversar" href="#orientacao">Conversar com a Recepção</a>
+          <a id="escolha-oraculos" href="#lista-oraculos">Oráculos</a>
+          <a id="escolha-ceu" href="#ceu-de-agora">Céu de Agora</a>
+          <a href="/meu-potala/atendimentos">Agendar atendimento ↗</a>
+          <button class="praca-pausa" type="button" hidden aria-pressed="false">Pausar paisagem</button>
+        </nav>
+        <div class="atlas-progress" aria-hidden="true"><span data-atlas-progress></span></div>
+      </section>
 
     <nav class="atlas-nav" aria-label="Nesta página" data-atlas-nav>
       <div class="atlas-shell atlas-nav__inner">
@@ -69,14 +75,15 @@
     <section class="atlas-intent atlas-shell" id="caminhos" aria-labelledby="caminhos-title">
       <div id="intencoes" class="atlas-anchor" aria-hidden="true"></div>
       <div class="atlas-section-head">
-        <h2 id="caminhos-title">Por onde você quer começar?</h2>
-        <p>Escolha o que faz sentido para o seu momento e veja por onde começar.</p>
+        <h2 id="caminhos-title">Os caminhos da Praça</h2>
+        <p>Escolha a pergunta que mais se aproxima da sua.</p>
       </div>
 
       <div class="atlas-intent__grid" data-atlas-tabs id="possibilidades">
         <nav class="atlas-intent__tabs" aria-label="Escolher por intenção" data-atlas-tablist>
           <a href="#caminho-escuta"><span>Preciso conversar</span><span aria-hidden="true">↗</span></a>
           <a href="#caminho-corpo"><span>Quero cuidar do corpo</span><span aria-hidden="true">↗</span></a>
+          <a href="#caminho-carreira"><span>Estou repensando minha carreira</span><span aria-hidden="true">↗</span></a>
           <a href="#caminho-presenca"><span>Quero explorar energia e presença</span><span aria-hidden="true">↗</span></a>
           <a href="#caminho-simbolos"><span>Tenho perguntas sobre um ciclo</span><span aria-hidden="true">↗</span></a>
         </nav>
@@ -88,6 +95,10 @@
           <article class="atlas-scene" id="caminho-corpo">
             <img src="media/tecnicas/massagens.webp" width="1200" height="800" alt="" loading="lazy" decoding="async">
             <div class="atlas-scene__copy"><h3>Corpo, toque e movimento</h3><p>Explore massagens, técnicas manuais e práticas corporais. As fichas explicam como cada atendimento acontece.</p><a href="#categoria-massagens" data-atlas-details>Conhecer massagens e técnicas manuais <span aria-hidden="true">↗</span></a></div>
+          </article>
+          <article class="atlas-scene" id="caminho-carreira">
+            <img src="media/astrologias/05-vocacional.jpg" width="480" height="360" alt="" loading="lazy">
+            <div class="atlas-scene__copy"><h3>Astrologia Vocacional</h3><p>Uma conversa sobre seus interesses, seu modo de trabalhar e os sentidos que você atribui à carreira. O mapa serve de ponto de partida para explorar essas escolhas.</p><a href="?busca=Astrologia+Vocacional#explorar-atendimentos" data-abrir-escola="Astrologia Vocacional">Conhecer a leitura e agendar <span aria-hidden="true">↗</span></a></div>
           </article>
           <article class="atlas-scene" id="caminho-presenca">
             <img src="media/tecnicas/reiki.webp" width="1200" height="800" alt="" loading="lazy" decoding="async">
@@ -102,32 +113,8 @@
       <a class="atlas-inline" href="#explorar-atendimentos" data-atlas-find>Já sei o que procuro <span aria-hidden="true">→</span></a>
     </section>
 
-    <section class="atlas-welcome" id="orientacao" aria-labelledby="orientation-title">
-      <div class="atlas-shell atlas-welcome__inner">
-        <figure class="atlas-film" data-atlas-film>
-          <!-- Vídeo de Kaboompics: https://www.pexels.com/video/burning-candles-in-a-spa-6639912/ -->
-          <video aria-hidden="true" muted playsinline loop preload="none" poster="media/atendimentos-hero.webp" data-src="media/atendimentos-hero.mp4"></video>
-          <figcaption><button type="button" hidden data-atlas-play><span aria-hidden="true">▶</span> <span data-atlas-play-label>Reproduzir cena</span></button></figcaption>
-        </figure>
-        <div class="atlas-welcome__copy">
-          <p class="atlas-eyebrow">A primeira conversa</p>
-          <h2 id="orientation-title">Compreender vem antes de escolher.</h2>
-          <p>Se você ainda tem dúvidas, comece pela Recepção. A equipe apresenta o Instituto, explica como funciona a primeira visita e ajuda a consultar formatos e disponibilidade.</p>
-          <div class="atlas-actions"><a class="atlas-button atlas-button--primary" href="recepcao.html#fale-conosco">Conversar com a Recepção <span aria-hidden="true">↗</span></a><a class="atlas-inline" href="especialistas.html">Conhecer a equipe <span aria-hidden="true">→</span></a></div>
-        </div>
-      </div>
-    </section>
-
-    <section class="atlas-access atlas-shell" id="acesso" aria-labelledby="access-title">
-      <h2 id="access-title">Cuidado que cabe na sua rotina.</h2>
-      <div class="atlas-access__grid">
-        <article><h3>Presencial e online</h3><p>O formato depende da oferta e do profissional.</p><a href="?modalidade=online#explorar-atendimentos">Consultar opções online <span aria-hidden="true">↗</span></a></article>
-        <article><h3>Ambulatórios</h3><p>Atendimentos com valores reduzidos vinculados a práticas e programas do Instituto.</p><a href="recepcao.html#fale-conosco">Consultar a Recepção <span aria-hidden="true">↗</span></a></article>
-        <article><h3>Atendimento solidário</h3><p>A Recepção informa as condições de acesso e as próximas iniciativas.</p><a href="recepcao.html#fale-conosco">Entender como participar <span aria-hidden="true">↗</span></a></article>
-      </div>
-    </section>
-
     <section class="care-diretorio" id="explorar-atendimentos" aria-labelledby="diretorio-titulo" data-care-directory>
+      <details class="percurso__repertorio" id="repertorio"><summary>Buscar no repertório completo</summary>
       <div class="care-diretorio-intro">
         <h2 id="diretorio-titulo">Técnicas, oráculos e astrologias</h2>
         <p>Busque pelo nome ou explore as práticas. As ofertas publicadas mostram quais atendimentos você pode solicitar.</p>
@@ -151,10 +138,11 @@
         <ul class="care-busca-caminhos" data-care-directory-links></ul>
         <div class="care-busca-relacionados" data-care-related hidden><p>Outras áreas relacionadas</p><ul></ul></div>
       </div>
+      </details>
       <div class="care-diretorio-grade">
         <section id="tecnicas" aria-labelledby="tecnicas-titulo">
           <h3 id="tecnicas-titulo">Técnicas</h3>
-          <p class="atlas-territory-intro">Mais de 150 possibilidades de cuidado no Instituto. Explore as técnicas por família e abra a ficha de cada prática.</p>
+          <p class="atlas-territory-intro">Explore as nove famílias de técnicas do Instituto. Abra uma prática para conhecer a proposta e consultar o agendamento.</p>
           <div class="care-tecnicas-layout">
             <div class="care-spiral" role="region" aria-roledescription="carrossel" aria-label="Categorias de técnicas" data-care-spiral hidden>
               <div class="care-spiral__stage" data-care-spiral-stage></div>
@@ -168,6 +156,13 @@
               </div>
               <p class="sr-only" role="status" data-care-spiral-status></p>
             </div>
+            <div class="familia-em-foco">
+            <div class="familia-em-foco__texto" data-family-focus hidden>
+              <h4 data-family-title></h4>
+              <p data-family-examples></p>
+              <button type="button" data-family-open>Explorar esta família ↗</button>
+            </div>
+            <details class="familias-indice"><summary>Ver repertório das nove famílias</summary>
             <div class="care-tecnicas-grupos">
               <details class="care-tecnicas-grupo" id="categoria-massagens">
                 <summary>
@@ -387,14 +382,18 @@
                 </ul>
               </details>
             </div>
+            </details>
+            </div>
           </div>
           <p class="care-diretorio-nota">Este elenco não é uma lista de horários disponíveis. Para uma técnica sem oferta publicada, <a href="recepcao.html#fale-conosco">fale com a Recepção</a>.</p>
         </section>
         <section id="lista-oraculos" aria-labelledby="lista-oraculos-titulo">
           <div id="oraculos" class="atlas-anchor" aria-hidden="true"></div>
-          <h3 id="lista-oraculos-titulo">Oráculos</h3>
+          <header class="margem-oraculos"><h3 id="lista-oraculos-titulo" tabindex="-1">Oráculos</h3></header>
           <p class="atlas-territory-intro">Cartas, tarôs, runas e outras linguagens para refletir sobre perguntas e ciclos.</p>
 
+          <details class="oracle-carousel-view" open hidden>
+            <summary>Percorrer as imagens do acervo</summary>
           <div class="care-orbit" role="region" aria-roledescription="carrossel" aria-label="Oráculos" data-care-carousel hidden>
             <div class="care-orbit__stage" data-care-carousel-stage></div>
             <div class="care-orbit__info">
@@ -411,9 +410,44 @@
             </div>
             <p class="sr-only" role="status" data-care-carousel-status></p>
           </div>
-          <div class="care-orbit__links">
-            <button type="button" data-care-carousel-list aria-expanded="false" aria-controls="care-oracle-list" hidden>Ver todos os oráculos</button>
-            <a href="oraculos.html">Conhecer os Oráculos e comparar leituras <span aria-hidden="true">↗</span></a>
+          </details>
+          <div class="oracle-gallery" data-oracle-gallery hidden>
+            <div class="oracle-gallery__spread">
+              <figure class="oracle-gallery__plate">
+                <img data-oracle-image alt="" width="148" height="148" loading="lazy" decoding="async">
+                <figcaption>Acervo de Oráculos · Instituto Potala</figcaption>
+              </figure>
+              <div class="oracle-gallery__caption">
+                <div class="oracle-gallery__samples" role="group" aria-label="Conhecer três linguagens oraculares">
+                  <button type="button" data-oracle-sample="baralho-cigano">Cartas</button>
+                  <button type="button" data-oracle-sample="buzios">Conchas</button>
+                  <button type="button" data-oracle-sample="i-ching">Livro das Mutações</button>
+                </div>
+                <label for="oracle-reading">Escolher no acervo completo</label>
+                <select id="oracle-reading" data-oracle-reading></select>
+                <p class="oracle-gallery__family" data-oracle-family></p>
+                <h4 data-oracle-name></h4>
+                <p data-oracle-summary></p>
+                <div class="oracle-gallery__actions">
+                  <a class="oracle-gallery__open" data-oracle-open href="oraculos.html#baralho-cigano">Abrir ficha e agendamento</a>
+                  <button type="button" data-oracle-compare aria-expanded="false" aria-controls="oracle-comparison">Comparar leituras</button>
+                </div>
+                <p role="status" data-oracle-error hidden>Os resumos estão temporariamente indisponíveis.</p>
+                <button type="button" data-oracle-retry hidden>Tentar carregar resumos</button>
+              </div>
+            </div>
+            <div id="oracle-comparison" class="oracle-gallery__comparison" hidden>
+              <h4>Leituras lado a lado</h4>
+              <label for="oracle-second">Segunda leitura</label>
+              <select id="oracle-second" data-oracle-second></select>
+              <div class="oracle-gallery__pair" data-oracle-pair></div>
+              <p>As interpretações são simbólicas. A Recepção informa quem conduz cada encontro e os horários disponíveis.</p>
+            </div>
+          </div>
+          <div class="oracle-index">
+            <button type="button" data-oracle-index-toggle aria-expanded="false" aria-controls="care-oracle-list" hidden>Ver todos os oráculos</button>
+            <a href="oraculos.html">Conhecer o acervo de Oráculos</a>
+            <a href="oraculos.html#oraculos-duvidas">Dúvidas sobre a consulta</a>
           </div>
           <ul class="care-elenco-lista" id="care-oracle-list">
             <li><a href="oraculos.html#baralho-cigano">Baralho Cigano</a></li>
@@ -502,31 +536,24 @@
               <h3 id="astrologias-titulo">Astrologias</h3>
               <p>Acompanhe o céu em tempo real e encontre uma leitura a partir da pergunta que você quer explorar.</p>
             </div>
-            <div class="care-astro-orbita" aria-hidden="true">
-              <span class="care-astro-orbita__caminho"></span>
-              <span class="care-astro-orbita__centro"><img src="media/astrologias/20-classica.jpg" alt="" width="120" height="120" loading="lazy"></span>
-              <span class="care-astro-orbita__item" style="--inicio: 0%"><span>☉</span></span>
-              <span class="care-astro-orbita__item" style="--inicio: 16.666%"><span>☾</span></span>
-              <span class="care-astro-orbita__item" style="--inicio: 33.333%"><span>✧</span></span>
-              <span class="care-astro-orbita__item" style="--inicio: 50%"><span>♄</span></span>
-              <span class="care-astro-orbita__item" style="--inicio: 66.666%"><span>♃</span></span>
-              <span class="care-astro-orbita__item" style="--inicio: 83.333%"><span>☿</span></span>
-            </div>
+            <a class="margem-leitura" href="#oracle-reading" hidden data-margem-leitura>
+              <img alt="" width="148" height="148" loading="lazy">
+              <span>Voltar à leitura<strong></strong></span>
+            </a>
           </div>
+          <div class="margem-arco" aria-hidden="true"><i></i></div>
 
+          <div class="atlas-anchor" id="ceu-de-agora" aria-hidden="true"></div>
           <div class="care-sky" role="region" aria-labelledby="ceu-de-agora-titulo" data-live-sky hidden>
             <header class="care-sky__head">
               <div>
                 <p class="care-sky__status" data-sky-status="agora"><span aria-hidden="true"></span><span data-sky-mode>Ao vivo</span></p>
                 <h4 id="ceu-de-agora-titulo">Céu de agora</h4>
-                <p class="care-sky__timestamp"><time data-sky-timestamp></time> · horário de Brasília</p>
+                <p class="care-sky__timestamp"><time data-sky-timestamp></time> · horário de Brasília<span data-sky-local></span></p>
               </div>
-              <label class="care-sky__control">Local do mapa
-                <select data-sky-city>
-                  <option value="indaiatuba">Indaiatuba, SP</option>
-                  <option value="saoPaulo">São Paulo, SP</option>
-                </select>
-              </label>
+              <div class="ceu-locais"><label class="care-sky__control">Local do mapa
+                <select data-sky-city aria-label="Local do mapa"></select>
+              </label><button type="button" data-sky-tour aria-pressed="false">Percorrer capitais</button></div>
             </header>
 
             <div class="care-sky__grid">
@@ -552,6 +579,7 @@
                   <h5 data-sky-reading-title></h5>
                   <p data-sky-reading-text></p>
                 </div>
+                <a class="ceu-agendar" href="?busca=Astrologia+Moderna#explorar-atendimentos" data-sky-booking data-abrir-escola="Astrologia Moderna">Consultar Astrologia Moderna ↗</a>
                 <div class="care-sky__views" role="group" aria-label="Dados do mapa">
                   <button type="button" data-sky-view="planetas" aria-pressed="true">Planetas</button>
                   <button type="button" data-sky-view="aspectos" aria-pressed="false">Aspectos</button>
@@ -562,7 +590,7 @@
             </div>
 
             <div class="care-sky__controls">
-              <label class="care-sky__control">Data e hora
+              <label class="care-sky__control">Data e hora de Brasília
                 <input type="datetime-local" min="2000-01-01T00:00" max="2099-12-31T23:59" data-sky-date>
               </label>
               <div class="care-sky__buttons" role="group" aria-label="Explorar o tempo">
@@ -598,6 +626,28 @@
               <button class="atlas-inline" type="button" data-atlas-astro-details hidden>Ver detalhes e agendar <span aria-hidden="true">↗</span></button>
             </article>
           </div>
+          <details class="astro-wheel-view" hidden>
+            <summary>Percorrer as escolas de astrologia</summary>
+          <div class="care-astro-wheel" data-care-astro-wheel hidden>
+            <div class="care-astro-wheel__picker">
+              <div class="care-astro-wheel__stage" data-astro-stage role="listbox" tabindex="0" aria-label="Escolher astrologia" aria-describedby="care-astro-wheel-instructions"></div>
+              <div class="care-astro-wheel__controls">
+                <p id="care-astro-wheel-instructions">Role, arraste ou use as setas</p>
+                <div class="care-astro-wheel__steps" role="group" aria-label="Navegar pelas astrologias">
+                  <button type="button" data-astro-step="-1" aria-label="Astrologia anterior">↑</button>
+                  <span data-astro-position aria-hidden="true"></span>
+                  <button type="button" data-astro-step="1" aria-label="Próxima astrologia">↓</button>
+                </div>
+              </div>
+            </div>
+            <div class="care-astro-wheel__preview">
+              <img src="media/atendimentos-ilustracoes/astrologia.svg" alt="" width="180" height="160" loading="lazy" decoding="async">
+              <h4 data-astro-title></h4>
+              <p data-astro-summary></p>
+              <button class="care-astro-wheel__open" type="button" data-astro-open>Ver detalhes <span aria-hidden="true">↗</span></button>
+            </div>
+          </div>
+          </details>
           <button class="atlas-inline atlas-astro-toggle" type="button" aria-expanded="false" aria-controls="atlas-astrologias-lista" data-atlas-astro-toggle hidden>Ver todas as abordagens <span aria-hidden="true">↓</span></button>
           <ul class="care-elenco-lista" id="atlas-astrologias-lista">
             <li>Astrocartografia</li>
@@ -630,6 +680,34 @@
           </ul>
           <p><a href="recepcao.html#fale-conosco">Perguntar à Recepção sobre Astrologias</a></p>
         </section>
+      </div>
+    </section>
+
+    </div><!-- percurso -->
+
+    <section class="atlas-welcome" id="orientacao" aria-labelledby="orientation-title">
+      <div class="atlas-shell atlas-welcome__inner">
+        <figure class="atlas-film" data-atlas-film>
+          <!-- Vídeo de Kaboompics: https://www.pexels.com/video/burning-candles-in-a-spa-6639912/ -->
+          <video aria-hidden="true" muted playsinline loop preload="none" poster="media/atendimentos-hero.webp" data-src="media/atendimentos-hero.mp4"></video>
+          <figcaption><button type="button" hidden data-atlas-play><span aria-hidden="true">▶</span> <span data-atlas-play-label>Reproduzir cena</span></button></figcaption>
+        </figure>
+        <div class="atlas-welcome__copy" id="abertura-conversar">
+          <p class="atlas-eyebrow">A primeira conversa</p>
+          <h2 id="orientation-title">Compreender vem antes de escolher.</h2>
+          <p>Se você ainda tem dúvidas, comece pela Recepção. A equipe apresenta o Instituto, explica como funciona a primeira visita e ajuda a consultar formatos e disponibilidade.</p>
+          <details class="primeira-visita"><summary>Preciso escolher a prática antes de conversar?</summary><p class="abertura__resumo">Na sua primeira visita ao Potala, você pode trazer uma pergunta ou só pedir orientação. A Recepção ajuda a escolher com quem conversar.</p></details>
+          <div class="atlas-actions"><a class="atlas-button atlas-button--primary" href="recepcao.html#fale-conosco">Conversar com a Recepção <span aria-hidden="true">↗</span></a><a class="atlas-inline" href="especialistas.html">Conhecer a equipe <span aria-hidden="true">→</span></a></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="atlas-access atlas-shell" id="acesso" aria-labelledby="access-title">
+      <h2 id="access-title">Cuidado que cabe na sua rotina.</h2>
+      <div class="atlas-access__grid">
+        <article><h3>Presencial e online</h3><p>O formato depende da oferta e do profissional.</p><a href="?modalidade=online#explorar-atendimentos">Consultar opções online <span aria-hidden="true">↗</span></a></article>
+        <article><h3>Ambulatórios</h3><p>Atendimentos com valores reduzidos vinculados a práticas e programas do Instituto.</p><a href="recepcao.html#fale-conosco">Consultar a Recepção <span aria-hidden="true">↗</span></a></article>
+        <article><h3>Atendimento solidário</h3><p>A Recepção informa as condições de acesso e as próximas iniciativas.</p><a href="recepcao.html#fale-conosco">Entender como participar <span aria-hidden="true">↗</span></a></article>
       </div>
     </section>
 

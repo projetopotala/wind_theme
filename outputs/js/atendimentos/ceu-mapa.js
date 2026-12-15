@@ -55,7 +55,7 @@ export function montarMapa(canvas, selecionar) {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
-    circulo(CENTRO, CENTRO, 219, "#17231f", "#af95667a");
+    circulo(CENTRO, CENTRO, 219, "#17244a", "#af95667a");
     for (const [indice, glifo] of GLIFOS.entries()) {
       const inicio = indice * 30;
       ctx.beginPath();
@@ -71,7 +71,7 @@ export function montarMapa(canvas, selecionar) {
     for (let grau = 0; grau < 360; grau += 5) {
       linha(ponto(grau, 194), ponto(grau, grau % 10 === 0 ? 188 : 191), "#af956685");
     }
-    circulo(CENTRO, CENTRO, 107, "#131f1b", "#af956663");
+    circulo(CENTRO, CENTRO, 107, "#131a39", "#af956663");
 
     for (const [indice, casa] of mapa.casas.entries()) {
       linha(ponto(casa, 108), ponto(casa, 194), "#af95664d");
@@ -104,9 +104,9 @@ export function montarMapa(canvas, selecionar) {
       if (!raio) continue;
       const [x, y] = ponto(planeta.grau, raio);
       const ativo = destaque === planeta.id;
-      const cor = ativo ? "#ffe0a6" : "#ecd5ac";
+      const cor = ativo ? "#65e0c3" : "#ecd5ac";
       linha(ponto(planeta.grau, 188), ponto(planeta.grau, raio + 11), ativo ? cor : "#ad987454");
-      circulo(x, y, 10.5, ativo ? "#5d4930" : "#192c24", "#c7a671a6");
+      circulo(x, y, 10.5, ativo ? "#154945" : "#293659", "#c7a671a6");
       texto(planeta.glifo, [x, y + .5], `15px ${SIMBOLOS}`, cor);
       marcas.push({ x, y, id: planeta.id });
     }
@@ -121,9 +121,32 @@ export function montarMapa(canvas, selecionar) {
     selecionar(marca?.id);
   });
 
-  return (proximoMapa, proximoDestaque) => {
-    mapa = proximoMapa;
+  let quadro = 0;
+  const reduzido = matchMedia("(prefers-reduced-motion: reduce)");
+  const entre = (a, b, t) => normalizar(a + (normalizar(b - a + 180) - 180) * t);
+  return (proximo, proximoDestaque, animar = false) => {
+    cancelAnimationFrame(quadro);
     destaque = proximoDestaque;
-    desenhar();
+    const de = mapa;
+    if (!animar || !de || reduzido.matches) {
+      mapa = proximo;
+      desenhar();
+      return;
+    }
+    const anteriores = new Map(de.planetas.map(p => [p.id, p]));
+    const inicio = performance.now();
+    function avancar(agora) {
+      const t = Math.min(1, (agora - inicio) / 360);
+      const planetas = proximo.planetas.map(p => ({ ...p, grau: entre(anteriores.get(p.id)?.grau ?? p.grau, p.grau, t) }));
+      const porId = new Map(planetas.map(p => [p.id, p]));
+      mapa = t === 1 ? proximo : {
+        ...proximo, asc: entre(de.asc, proximo.asc, t), mc: entre(de.mc, proximo.mc, t),
+        casas: proximo.casas.map((c, i) => entre(de.casas[i], c, t)), planetas,
+        aspectos: proximo.aspectos.map(a => ({ ...a, origem: porId.get(a.origem.id), destino: porId.get(a.destino.id) }))
+      };
+      desenhar();
+      if (t < 1) quadro = requestAnimationFrame(avancar);
+    }
+    quadro = requestAnimationFrame(avancar);
   };
 }

@@ -1,5 +1,5 @@
+import { revelarElemento } from "./movimento.js";
 const atlas = document.querySelector(".atlas");
-const movimentoReduzido = matchMedia("(prefers-reduced-motion: reduce)");
 
 function montarCaminhos(raiz) {
   const menu = raiz.querySelector("[data-atlas-tablist]");
@@ -16,9 +16,12 @@ function montarCaminhos(raiz) {
       link.tabIndex = ativo ? 0 : -1;
       paineis[i].hidden = !ativo;
     });
-    if (animar && !movimentoReduzido.matches) {
-      paineis[indice].getAnimations().forEach((animacao) => animacao.cancel());
-      paineis[indice].animate([{ opacity: .65, transform: "translateY(8px)" }, { opacity: 1, transform: "translateY(0)" }], { duration: 340, easing: "cubic-bezier(.2,.7,.2,1)" });
+    if (animar) {
+      const painel = paineis[indice];
+      revelarElemento(painel.querySelector("img"), 22);
+      revelarElemento(painel.querySelector(".atlas-scene__copy"), 9);
+      const familia = painel.querySelector("[data-atlas-details]")?.hash;
+      if (familia) raiz.dispatchEvent(new CustomEvent("praca:familia", {bubbles:true, detail:familia.slice(1)}));
     }
   }
 
@@ -85,33 +88,6 @@ function montarCena(raiz) {
   document.addEventListener("visibilitychange", () => { if (document.hidden) video.pause(); });
 }
 
-function montarLuz(raiz) {
-  let quadro = 0;
-  let ponteiro;
-  raiz.addEventListener("pointermove", (evento) => {
-    if (movimentoReduzido.matches || evento.pointerType !== "mouse") return;
-    ponteiro = evento;
-    if (quadro) return;
-    quadro = requestAnimationFrame(() => {
-      quadro = 0;
-      const area = raiz.getBoundingClientRect();
-      const x = (ponteiro.clientX - area.left) / area.width - .5;
-      const y = (ponteiro.clientY - area.top) / area.height - .5;
-      raiz.style.setProperty("--atlas-x", `${(x * 16).toFixed(1)}px`);
-      raiz.style.setProperty("--atlas-y", `${(y * 10).toFixed(1)}px`);
-      raiz.style.setProperty("--atlas-light-x", `${(x * 100 + 50).toFixed(1)}%`);
-      raiz.style.setProperty("--atlas-light-y", `${(y * 100 + 50).toFixed(1)}%`);
-    });
-  }, { passive: true });
-  function repousar() {
-    cancelAnimationFrame(quadro);
-    quadro = 0;
-    for (const nome of ["--atlas-x", "--atlas-y", "--atlas-light-x", "--atlas-light-y"]) raiz.style.removeProperty(nome);
-  }
-  raiz.addEventListener("pointerleave", repousar);
-  movimentoReduzido.addEventListener("change", repousar);
-}
-
 function acompanharNavegacao(nav) {
   const progresso = atlas.querySelector("[data-atlas-progress]");
   const capitulos = [...nav.querySelectorAll("a")].map((link) => [link, document.getElementById(link.hash.slice(1))]);
@@ -122,7 +98,9 @@ function acompanharNavegacao(nav) {
     const maximo = document.documentElement.scrollHeight - innerHeight;
     progresso.style.transform = `scaleX(${maximo > 0 ? Math.max(0, Math.min(1, scrollY / maximo)) : 0})`;
     const linha = nav.getBoundingClientRect().bottom + Math.min(220, innerHeight * .3);
-    const ativo = capitulos.findLast(([, capitulo]) => capitulo && !capitulo.hidden && capitulo.getBoundingClientRect().top <= linha)?.[0];
+    const ativo = capitulos.filter(([, capitulo]) => capitulo && !capitulo.hidden)
+      .map(([link, capitulo]) => ({link, y: capitulo.getBoundingClientRect().top}))
+      .filter(({y}) => y <= linha).sort((a,b) => b.y - a.y)[0]?.link;
     if (ativo !== anterior) {
       anterior?.removeAttribute("aria-current");
       ativo?.setAttribute("aria-current", "location");
@@ -153,7 +131,8 @@ function montarAtalhos() {
     const link = evento.target.closest("a");
     if (!link) return;
     const destino = link.hash && document.getElementById(link.hash.slice(1));
-    if (destino?.hidden && ["tecnicas", "lista-oraculos", "astrologias"].includes(destino.id)) limpar?.click();
+    if (destino?.closest(".care-diretorio-grade > section[hidden]") ||
+        (destino?.id === "ceu-de-agora" && destino.closest(".atlas-astro--filtrado"))) limpar?.click();
     if (link.hasAttribute("data-atlas-details") && destino instanceof HTMLDetailsElement) {
       if (destino.hidden || destino.closest("section")?.hidden) limpar?.click();
       destino.open = true;
@@ -173,7 +152,6 @@ function montarAtalhos() {
 
 if (atlas) {
   montarCaminhos(atlas.querySelector("[data-atlas-tabs]"));
-  montarLuz(atlas.querySelector("[data-atlas-hero]"));
   montarCena(atlas.querySelector("[data-atlas-film]"));
   acompanharNavegacao(atlas.querySelector("[data-atlas-nav]"));
   montarAtalhos();
