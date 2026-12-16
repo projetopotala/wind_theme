@@ -31,6 +31,8 @@ test("o acervo completo tem acesso direto e as 77 fichas mantêm seus IDs", () =
   for (const id of ["baralho-cigano", "buzios", "i-ching", "runas-nordicas", "taro-de-marselha", "taro-de-waite", "oraculo-da-deusa", "leitura-oracular-contextual"]) {
     assert.ok(oraculos.includes('id="' + id + '"'));
   }
+  assert.match(atendimentos, /id="acervo-oraculos"[^>]*data-oracle-index/);
+  assert.match(atendimentos, /data-oracle-results/);
   assert.ok(pagina.includes('`#ficha/${item.tipo}/${item.id}`'));
   assert.match(pagina, /tipo === "oraculos" \? await lerOraculos\(\)/);
   assert.match(oraculos, /id="oraculos-duvidas"/);
