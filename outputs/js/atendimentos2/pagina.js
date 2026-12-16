@@ -6,7 +6,8 @@ import { caminhosDaConsulta, recusaConsulta, termosDoElenco } from "../atendimen
 import { astrologias, grupos, lerOraculos, normalizar, tecnicas } from "./acervo.js";
 import { montarCirculos, montarOraculos } from "./galerias.js";
 import { atualizarCenario, passar, revelarNoLugar, semMovimento } from "./passagens.js";
-import { buscarInstituto, pontuarBloco } from "../ux02-institutional-search.js";
+import { pontuarBloco } from "../home/home-busca.js";
+import { buscarInstituto } from "../ux02-institutional-search.js";
 import { montarAbertura, montarMenuDeAgua } from "./movimento.js";
 import { buscarOfertasPublicas, encontrarOfertasExatas, filtrarOfertas, renderizarOfertas } from "../atendimentos/catalogo-publico.js";
 
@@ -14,7 +15,7 @@ const q = (seletor, raiz = document) => raiz.querySelector(seletor);
 const parametros = new URLSearchParams(location.search);
 const modoEditor = parametros.has("editor-site");
 const ancorasBusca = new Set(["explorar-atendimentos", "cine-busca", "cine-gaveta"]);
-const areasRelacionadas = new Set(["atividades", "cursos", "programacao", "profissionais", "blog", "cultura"]);
+const areasRelacionadas = new Set(["atividades", "cursos", "programacao", "profissionais", "blog", "arte-cultura"]);
 const categoriasTecnicas = new Set(grupos.values());
 const secoes = new Map([...document.querySelectorAll("[data-view]")].map(el => [el.id,el]));
 const atalhos = new Map([
