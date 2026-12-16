@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#172921">
+  <meta name="description" content="A Biblioteca Potala reúne artigos científicos de leitura pública sobre práticas integrativas, corpo, meditação, sono e cuidado em comunidade.">
+  <title>Biblioteca Potala — Pesquisa e cuidado</title>
+  <link rel="stylesheet" href="css/atendimentos-atlas.css">
+  <link rel="stylesheet" href="css/acervo-potala.css">
+  <script type="module" src="js/acervo-potala.js"></script>
+  <script type="module" src="js/biblioteca-pesquisa.js"></script>
+</head>
+<body class="biblioteca-potala">
+  <a class="acervo-skip" href="#conteudo">Ir para o conteúdo</a>
+  <header class="biblioteca-barra">
+    <a class="biblioteca-marca" href="travessia.html"><img src="media/potala-mark-transparent.png" alt="" width="48" height="36"><span>Instituto Potala</span></a>
+    <nav aria-label="Navegação principal">
+      <a href="atendimentos.html#leituras-de-cuidado">Atendimentos</a>
+      <a href="#acervo" aria-current="page">Biblioteca</a>
+      <a href="revista.html#publicacoes">Revista</a>
+    </nav>
+  </header>
+  <main id="conteudo">
+    <section class="biblioteca-capa" aria-labelledby="biblioteca-titulo">
+      <picture>
+        <source media="(max-width: 650px)" srcset="media/biblioteca-potala-mobile.webp">
+        <img src="media/biblioteca-potala.webp" alt="" width="1440" height="810" fetchpriority="high" decoding="async">
+      </picture>
+      <div class="acervo-largura biblioteca-capa__texto">
+        <h1 id="biblioteca-titulo">Biblioteca Potala</h1>
+        <p>Pesquisas em texto completo sobre corpo, atenção, práticas integrativas e cuidado em comunidade.</p>
+        <a class="biblioteca-cta" href="#acervo">Pesquisar no acervo <span aria-hidden="true">↓</span></a>
+      </div>
+    </section>
+    <section class="acervo-largura biblioteca-acervo" id="acervo" data-acervo aria-labelledby="acervo-titulo">
+      <header>
+        <h2 id="acervo-titulo">Acervo científico</h2>
+        <p>Explore a seleção por tema ou tipo de estudo. Cada registro leva à publicação original.</p>
+      </header>
+      <div class="biblioteca-layout">
+        <aside class="biblioteca-facetas" aria-label="Busca e filtros">
+          <form class="acervo-filtros" data-acervo-filtros hidden>
+            <label for="biblioteca-busca">Buscar estudo</label>
+            <input id="biblioteca-busca" type="search" placeholder="Ex.: tai chi ou acupuntura" maxlength="100" autocomplete="off" data-acervo-query>
+            <label for="biblioteca-tema">Tema</label>
+            <select id="biblioteca-tema" data-acervo-tema>
+              <option value="">Todos os temas</option>
+              <option value="movimento">Corpo e movimento</option>
+              <option value="mente">Meditação e escuta</option>
+              <option value="praticas">Práticas integrativas</option>
+              <option value="cotidiano">Sono e rotina</option>
+              <option value="comunidade">Comunidade e acesso</option>
+            </select>
+            <label for="biblioteca-tipo">Tipo de estudo</label>
+            <select id="biblioteca-tipo" data-acervo-tipo>
+              <option value="">Todos os tipos</option>
+              <option value="revisao">Revisão e metanálise</option>
+              <option value="ensaio">Ensaio randomizado</option>
+              <option value="observacional">Coorte e estudo qualitativo</option>
+              <option value="economia">Avaliação econômica</option>
+            </select>
+            <button type="reset">Limpar filtros</button>
+          </form>
+          <details class="biblioteca-guia">
+            <summary>Como ler os tipos de estudo</summary>
+            <p>Uma revisão reúne estudos anteriores. Um ensaio compara intervenções em grupos. Uma coorte acompanha pessoas ao longo do tempo para estudar associações. Um estudo qualitativo investiga experiências e perspectivas.</p>
+          </details>
+          <nav class="biblioteca-bases" aria-label="Bases públicas de pesquisa">
+            <h3>Consultar outras bases</h3>
+            <a href="https://pubmed.ncbi.nlm.nih.gov/">PubMed <span aria-hidden="true">↗</span></a>
+            <a href="https://pesquisa.bvsalud.org/portal/">BVS Saúde <span aria-hidden="true">↗</span></a>
+            <a href="https://www.scielo.org/">SciELO <span aria-hidden="true">↗</span></a>
+          </nav>
+        </aside>
+        <div class="biblioteca-lista">
+          <p class="acervo-status" data-acervo-status role="status"></p>
+          <article class="biblioteca-ficha" id="yoga-dor-lombar" data-acervo-item data-tema="movimento" data-tipo="revisao" data-termos="ioga yoga coluna lombalgia PMC9673466 10.1002/14651858.CD010671.pub3">
+            <div>
+              <p class="acervo-metadados">Corpo e movimento <span>·</span> Revisão sistemática</p>
+              <h3>Yoga e dor lombar crônica</h3>
+              <p class="biblioteca-ficha__fonte">Wieland e colaboradores · Cochrane Database of Systematic Reviews · <time datetime="2022">2022</time></p>
+              <p>Compara yoga com ausência de exercício e com outros exercícios em adultos com dor lombar crônica inespecífica. Examina a importância clínica dos efeitos e os eventos adversos.</p>
+            </div>
+            <a class="acervo-link" href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9673466/">Texto completo <span aria-hidden="true">↗</span></a>
+          </article>
+          <article class="biblioteca-ficha" id="tai-chi-equilibrio" data-acervo-item data-tema="movimento" data-tipo="ensaio" data-termos="tai chi taijiquan tai ji quan movimento equilibrio envelhecimento quedas PMC6233748 10.1001/jamainternmed.2018.3915">
+            <div>
+              <p class="acervo-metadados">Corpo e movimento <span>·</span> Ensaio randomizado</p>
+              <h3>Tai Chi e prevenção de quedas em pessoas idosas</h3>
+              <p class="biblioteca-ficha__fonte">Li e colaboradores · JAMA Internal Medicine · <time datetime="2018">2018</time></p>
+              <p>Compara um programa de Tai Ji Quan desenhado para pessoas idosas com risco de queda a exercícios multimodais e alongamento.</p>
+            </div>
+            <a class="acervo-link" href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6233748/">Texto completo <span aria-hidden="true">↗</span></a>
+          </article>
+          <article class="biblioteca-ficha" id="mindfulness-ansiedade" data-acervo-item data-tema="mente" data-tipo="ensaio" data-termos="meditacao atencao plena mbsr ansiedade PMC9647561 10.1001/jamapsychiatry.2022.3679">
+            <div>
+              <p class="acervo-metadados">Meditação e escuta <span>·</span> Ensaio randomizado</p>
+              <h3>Mindfulness e transtornos de ansiedade</h3>
+              <p class="biblioteca-ficha__fonte">Hoge e colaboradores · JAMA Psychiatry · <time datetime="2023">2023</time></p>
+              <p>Compara um programa estruturado de redução do estresse baseado em mindfulness com escitalopram em adultos com diagnóstico de transtorno de ansiedade.</p>
+            </div>
+            <a class="acervo-link" href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9647561/">Texto completo <span aria-hidden="true">↗</span></a>
+          </article>
+          <article class="biblioteca-ficha" id="meditacao-estresse" data-acervo-item data-tema="mente" data-tipo="revisao" data-termos="meditacao mindfulness bem estar estresse PMC4142584 10.1001/jamainternmed.2013.13018">
+            <div>
+              <p class="acervo-metadados">Meditação e escuta <span>·</span> Revisão sistemática e metanálise</p>
+              <h3>Programas de meditação, estresse e bem-estar</h3>
+              <p class="biblioteca-ficha__fonte">Goyal e colaboradores · JAMA Internal Medicine · <time datetime="2014">2014</time></p>
+              <p>Reúne ensaios sobre programas de meditação em adultos e examina desfechos como estresse, atenção, sono e qualidade de vida.</p>
+            </div>
+            <a class="acervo-link" href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4142584/">Texto completo <span aria-hidden="true">↗</span></a>
+          </article>
+          <article class="biblioteca-ficha" id="acupuntura-dor" data-acervo-item data-tema="praticas" data-tipo="revisao" data-termos="medicina chinesa acupuntura dor cronica PMC5927830 10.1016/j.jpain.2017.11.005">
+            <div>
+              <p class="acervo-metadados">Práticas integrativas <span>·</span> Metanálise de dados individuais</p>
+              <h3>Acupuntura em condições de dor crônica</h3>
+              <p class="biblioteca-ficha__fonte">Vickers e colaboradores · The Journal of Pain · <time datetime="2018">2018</time></p>
+              <p>Reanalisa dados individuais de ensaios de acupuntura em quatro grupos de condições crônicas de dor, com comparações que incluem acupuntura simulada.</p>
+            </div>
+            <a class="acervo-link" href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5927830/">Texto completo <span aria-hidden="true">↗</span></a>
+          </article>
+          <article class="biblioteca-ficha" id="regularidade-do-sono" data-acervo-item data-tema="cotidiano" data-tipo="observacional" data-termos="sono descanso regularidade rotina PMC10782501 10.1093/sleep/zsad253">
+            <div>
+              <p class="acervo-metadados">Sono e rotina <span>·</span> Estudo de coorte</p>
+              <h3>Regularidade do sono e saúde ao longo do tempo</h3>
+              <p class="biblioteca-ficha__fonte">Windred e colaboradores · Sleep · <time datetime="2024">2024</time></p>
+              <p>Acompanha participantes do UK Biobank e analisa a associação entre regularidade do sono, duração e mortalidade.</p>
+            </div>
+            <a class="acervo-link" href="https://pmc.ncbi.nlm.nih.gov/articles/PMC10782501/">Texto completo <span aria-hidden="true">↗</span></a>
+          </article>
+          <article class="biblioteca-ficha" id="conexao-social" data-acervo-item data-tema="comunidade" data-tipo="revisao" data-termos="solidao convivencia comunidade envelhecimento relacionamento apoio 10.1371/journal.pmed.1000316 PMC2910600">
+            <div>
+              <p class="acervo-metadados">Comunidade e acesso <span>·</span> Revisão sistemática e metanálise</p>
+              <h3>Vínculos sociais e longevidade</h3>
+              <p class="biblioteca-ficha__fonte">Holt-Lunstad e colaboradores · PLOS Medicine · <time datetime="2010">2010</time></p>
+              <p>Reúne estudos que acompanham indicadores de relações sociais e sobrevivência. Os dados são observacionais.</p>
+            </div>
+            <a class="acervo-link" href="https://journals.plos.org/plosmedicine/article?id=10.1371/journal.pmed.1000316">Texto completo <span aria-hidden="true">↗</span></a>
+          </article>
+          <article class="biblioteca-ficha" id="pics-atencao-primaria" data-acervo-item data-tema="praticas" data-tipo="observacional" data-termos="sus pics pic pnpic politica publica cuidado integrativo integrativas complementares brasil">
+            <div>
+              <p class="acervo-metadados">Práticas integrativas <span>·</span> Estudo qualitativo</p>
+              <h3>Práticas integrativas na atenção primária brasileira</h3>
+              <p class="biblioteca-ficha__fonte">Ribeiro, Gomes e Souza · Interface — Comunicação, Saúde, Educação · <time datetime="2026">2026</time></p>
+              <p>Investiga a implementação das práticas integrativas em um município brasileiro a partir da perspectiva de gestores e profissionais.</p>
+            </div>
+            <a class="acervo-link" href="https://www.scielo.br/j/icse/a/zp7dnqsRwRNW75W8ccF64wK/?lang=pt">Texto completo <span aria-hidden="true">↗</span></a>
+          </article>
+          <article class="biblioteca-ficha" id="tai-chi-custo" data-acervo-item data-tema="movimento" data-tipo="economia" data-termos="tai chi financiamento custo efetividade gestão programas servicos PMC6696718">
+            <div>
+              <p class="acervo-metadados">Corpo e movimento <span>·</span> Avaliação econômica</p>
+              <h3>Tai Ji Quan e avaliação econômica de um programa de prevenção de quedas</h3>
+              <p class="biblioteca-ficha__fonte">Li e colaboradores · JAMA Network Open · <time datetime="2019">2019</time></p>
+              <p>Examina custos e desfechos de um programa específico de Tai Ji Quan em comparação com exercícios multimodais e alongamento.</p>
+            </div>
+            <a class="acervo-link" href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6696718/">Texto completo <span aria-hidden="true">↗</span></a>
+          </article>
+          <article class="biblioteca-ficha" id="acesso-pics" data-acervo-item data-tema="comunidade" data-tipo="revisao" data-termos="sus brasil cuidado integral acesso implantação pnpic">
+            <div>
+              <p class="acervo-metadados">Comunidade e acesso <span>·</span> Revisão de literatura</p>
+              <h3>Acesso às práticas integrativas no SUS</h3>
+              <p class="biblioteca-ficha__fonte">Ruela e colaboradores · Ciência &amp; Saúde Coletiva · <time datetime="2019">2019</time></p>
+              <p>Mapeia trabalhos sobre implementação, acesso e uso de práticas integrativas e complementares no sistema público brasileiro.</p>
+            </div>
+            <a class="acervo-link" href="https://new.scielo.br/j/csc/a/DQgMHT3WqyFkYNX4rRzX74J/?lang=pt">Texto completo <span aria-hidden="true">↗</span></a>
+          </article>
+          <section class="biblioteca-mais" aria-labelledby="biblioteca-mais-titulo">
+            <h3 id="biblioteca-mais-titulo">Pesquisar na Europe PMC</h3>
+            <p>Amplie a busca com o tema e os termos selecionados acima. Os resultados vêm da base pública, com texto completo aberto.</p>
+            <button class="biblioteca-cta" type="button" data-epmc-buscar hidden>Buscar mais estudos <span aria-hidden="true">↗</span></button>
+            <a class="acervo-link" href="https://europepmc.org/" data-epmc-fonte>Abrir busca na Europe PMC <span aria-hidden="true">↗</span></a>
+            <p class="acervo-status" data-epmc-status role="status"></p>
+            <ul class="biblioteca-externos" data-epmc-resultados hidden></ul>
+          </section>
+        </div>
+      </div>
+    </section>
+    <section class="biblioteca-relacionadas">
+      <div class="acervo-largura">
+        <h2>Continue a leitura</h2>
+        <a href="revista.html#publicacoes">Notícias e publicações na Revista Potala <span aria-hidden="true">↗</span></a>
+        <a href="atendimentos-leituras.html">Os três capítulos sobre caminhos de cuidado <span aria-hidden="true">↗</span></a>
+      </div>
+    </section>
+  </main>
+  <footer class="biblioteca-rodape"><p>Instituto Cultural Potala · Indaiatuba, SP</p><a href="atendimentos.html#leituras-de-cuidado">Voltar a Atendimentos</a></footer>
+</body>
+</html>

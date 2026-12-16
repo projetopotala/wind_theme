@@ -21,15 +21,19 @@ test("cada um dos quatro cartões abre a sua leitura no próprio cartão", () =>
   assert.equal((html.match(/<h1[\s>]/g) || []).length, 1);
 });
 
-test("as linhas da capa apontam para os cartões, que existem", () => {
-  for (const id of ["card-musica", "card-longevidade", "card-calor-sono"]) assert.ok(html.includes(`href="#${id}"`), id);
+test("os destaques da abertura apontam para as publicações da Revista", () => {
+  const galeria = html.match(/<section class="revista-capas"[\s\S]*?<\/section>/)?.[0] || "";
+  const alvos = [...galeria.matchAll(/class="capa-pauta" href="#([\w-]+)"/g)].map((m) => m[1]);
+  assert.ok(alvos.length >= 3);
+  for (const id of alvos) assert.match(html, new RegExp(`id="${id}" data-acervo-item`));
 });
 
-test("nenhum bloco foi acrescentado ou deslocado: o rodapé segue como 4º filho de #conteudo", () => {
+test("as publicações e as capas antecedem os ensaios autorais e o rodapé", () => {
   assert.doesNotMatch(html, /magazine-leituras/);
   const main = html.slice(html.indexOf('id="conteudo"'), html.indexOf("</main>"));
-  const filhos = [...main.matchAll(/^ {4}<(header|section|footer)\b/gm)].map((m) => m[1]);
-  assert.deepEqual(filhos, ["header", "section", "section", "footer"]);
+  const filhos = [...main.matchAll(/^ {4}<(header|section|footer)\b[^>]*>/gm)]
+    .map(([abertura, tipo]) => abertura.match(/ id="([^"]+)"/)?.[1] || tipo);
+  assert.deepEqual(filhos, ["header", "capas", "publicacoes", "pautas", "aprendizado", "footer"]);
 });
 
 test("a leitura entra depois do <small> do cartão, sem deslocar h3 e p que o editor do site usa", () => {

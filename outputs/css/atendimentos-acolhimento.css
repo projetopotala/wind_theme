@@ -1,0 +1,76 @@
+.acolhimento-painel {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(1.6rem, 5vw, 5rem);
+  margin-top: clamp(2rem, 6vw, 5rem);
+  padding-top: clamp(1.6rem, 4vw, 3rem);
+  border-top: 1px solid #e9c78369;
+}
+.acolhimento-painel h3 {
+  margin: 0;
+  font: 400 clamp(2.3rem, 4vw, 4rem)/1 var(--atlas-display);
+}
+.acolhimento-painel form {
+  display: grid;
+  max-width: 36rem;
+  gap: .6rem;
+}
+.acolhimento-painel label { color: #f2e1bf; font-weight: 650; }
+.acolhimento-painel label span { font-weight: 400; }
+.acolhimento-painel :is(select, input) {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 44px;
+  margin-bottom: .5rem;
+  padding: .5rem .7rem;
+  background: #f6efe1;
+  color: #172820;
+  border: 1px solid #d8b783;
+  border-radius: .3rem;
+  font: inherit;
+}
+.acolhimento-painel button { justify-self: start; cursor: pointer; }
+.acolhimento-nota { color: #e7d8bb; font-size: .9rem; }
+.acolhimento-revisao {
+  padding: 1rem 1.25rem;
+  border-inline-start: 2px solid #e9c783;
+  background: #0f211b8c;
+}
+.acolhimento-revisao h4 { margin: 0; }
+.acolhimento-filtros {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .8fr);
+  gap: .4rem .75rem;
+  padding-block: .75rem;
+}
+.acolhimento-filtros p { grid-column: 1 / -1; margin: 0; }
+.acolhimento-painel summary, .primeira-visita summary,
+.acolhimento-resultados summary {
+  display: list-item;
+  align-content: center;
+  min-height: 44px;
+  padding-block: .45rem;
+  font-weight: 730;
+  cursor: pointer;
+}
+.acolhimento-lista details, #perguntas-atendimentos,
+.acolhimento-resultados details { border-top: 1px solid #a49d7668; }
+.acolhimento-lista a, .acolhimento-resultados a { display: inline-block; padding-block: .5rem; }
+.acolhimento-lista a { color: #ffe1aa; }
+.acolhimento-resultados { margin-block: 1.2rem; }
+.acolhimento-resultados h3 { margin: 0 0 .65rem; }
+.acolhimento-autoconhecimento {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem 1.2rem;
+  padding-block: 1rem;
+  border-top: 1px solid #c6ad7c6b;
+}
+.acolhimento-autoconhecimento a { color: #ffe0aa; padding-block: .55rem; }
+#tecnicas > a[href^="atendimentos-leituras"], #acesso > a[href^="atendimentos-leituras"] {
+  color: #ffe0aa;
+  margin-bottom: 1rem;
+}
+@media (max-width: 720px) {
+  .acolhimento-painel, .acolhimento-filtros { grid-template-columns: minmax(0, 1fr); }
+}

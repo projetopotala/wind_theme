@@ -2,14 +2,14 @@ import { enviarInteresse } from "../shared/participacao.js";
 
 const respostas = { yes: "Sim", partial: "Em parte", no: "Ainda não" };
 
-export async function enviarRetorno({ resposta, sugestao, grupo, status, enviar = enviarInteresse }) {
+export async function enviarRetorno({ resposta, sugestao, grupo, status, pagina = "/atendimentos.html", enviar = enviarInteresse }) {
   if (grupo.disabled || !Object.hasOwn(respostas, resposta)) return;
   grupo.disabled = true;
   status.textContent = "Enviando…";
   try {
     await enviar({
       kind: "retorno-recepcao",
-      page: "/atendimentos.html",
+      page: pagina,
       subject: "Atendimentos — " + respostas[resposta],
       details: { answer: resposta, suggestion: String(sugestao || "").trim().slice(0, 500) },
     });
@@ -26,5 +26,5 @@ form?.addEventListener("submit", async (evento) => {
   const grupo = form.querySelector("fieldset");
   if (grupo.disabled) return;
   const dados = new FormData(form);
-  await enviarRetorno({ resposta: dados.get("resposta"), sugestao: dados.get("sugestao"), grupo, status: form.querySelector("[data-care-feedback-status]") });
+  await enviarRetorno({ resposta: dados.get("resposta"), sugestao: dados.get("sugestao"), grupo, pagina: form.dataset.careFeedback || undefined, status: form.querySelector("[data-care-feedback-status]") });
 });

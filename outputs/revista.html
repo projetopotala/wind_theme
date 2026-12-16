@@ -11,7 +11,11 @@
   <link rel="stylesheet" href="css/secoes.css">
   <link rel="stylesheet" href="css/section-editorial.css">
   <link rel="stylesheet" href="css/section-magazine.css">
-<link rel="stylesheet" href="css/revista-leituras.css">
+  <link rel="stylesheet" href="css/revista-leituras.css">
+  <link rel="stylesheet" href="css/atendimentos-atlas.css">
+  <link rel="stylesheet" href="css/acervo-potala.css">
+  <script type="module" src="js/acervo-potala.js"></script>
+  <script type="module" src="js/revista/capas.js"></script>
   <script type="module" src="js/secoes.js"></script>
   <script type="module" src="js/sections/front-demo.js"></script>
   <script type="module" src="js/revista/magazine-filter.js"></script>
@@ -19,27 +23,190 @@
 <body data-section="revista">
   <a class="skip-link" href="#conteudo">Ir para o conteúdo</a>
   <main class="editorial-page magazine-page" id="conteudo" data-section-family="editorial">
-    <header class="magazine-hero" aria-labelledby="magazine-title">
+    <header class="magazine-hero revista-abertura" aria-labelledby="magazine-title">
       <img src="media/journey-inspiracao.webp" alt="Montanhas e vale iluminados por uma luz suave entre a névoa" width="1600" height="900" fetchpriority="high" decoding="async">
       <div class="magazine-hero-shade" aria-hidden="true"></div>
       <div class="magazine-masthead">
         <a href="travessia.html"><img src="media/potala-mark-transparent.png" alt="Instituto Potala" width="84" height="70"></a>
         <strong>Revista Potala</strong>
-        <span>Edição de apresentação · 01</span>
+        <span><a href="atendimentos.html#leituras-de-cuidado">Voltar a Atendimentos</a></span>
       </div>
       <div class="magazine-hero-copy" data-reveal>
         <p class="editorial-kicker">Mundo · cuidado · consciência</p>
         <h1 id="magazine-title">O presente pede contexto.</h1>
         <p>Selecionamos acontecimentos que merecem atenção e os aproximamos da ciência, da filosofia, da saúde integral e da experiência humana.</p>
-        <a class="editorial-action" href="#pautas">Ler com calma <span aria-hidden="true">↓</span></a>
+        <div class="magazine-acessos">
+          <a class="editorial-action" href="#capas">Explorar as capas <span aria-hidden="true">↓</span></a>
+          <a href="#pautas">Textos do Potala</a>
+        </div>
       </div>
       <aside class="magazine-cover-lines" aria-label="Nesta edição" data-reveal>
-        <p>Nesta edição</p>
-        <a href="#card-musica"><span>Ciência e saúde</span>Música, cérebro e vínculo</a>
-        <a href="#card-longevidade"><span>Sociedade</span>Longevidade e pertencimento</a>
-        <a href="#card-calor-sono"><span>Ambiente</span>Calor, sono e adaptação</a>
+        <p>Em leitura</p>
+        <a href="#oms-pesquisa-2026"><span>Ciência e saúde</span>O que a OMS quer pesquisar sobre medicina tradicional</a>
+        <a href="#brasil-pics"><span>Brasil</span>As práticas integrativas no SUS</a>
+        <a href="biblioteca.html"><span>Pesquisa</span>Biblioteca Potala</a>
       </aside>
     </header>
+
+    <section class="revista-capas" id="capas" aria-labelledby="capas-titulo" data-capas>
+      <div class="revista-capas__palco" data-capas-palco>
+        <header class="revista-capas__cabecalho">
+          <h2 id="capas-titulo">Destaques da Revista</h2>
+          <a href="#publicacoes">Ir às publicações <span aria-hidden="true">↓</span></a>
+        </header>
+        <div class="revista-capas__janela" data-capas-janela>
+          <div class="revista-capas__trilho" data-capas-trilho>
+            <a class="capa-pauta" href="#oms-pesquisa-2026">
+              <img src="media/atividades-pratica.webp" alt="" width="1600" height="900" loading="lazy" decoding="async">
+              <span>Ciência e saúde<strong>O que a OMS quer pesquisar sobre medicina tradicional</strong></span>
+            </a>
+            <a class="capa-pauta" href="#fiocruz-meditacao">
+              <img src="media/saude-integrativa-escuta.webp" alt="" width="1600" height="900" loading="lazy" decoding="async">
+              <span>Práticas integrativas<strong>Meditação guiada no SUS</strong></span>
+            </a>
+            <a class="capa-pauta" href="#vinculos-oms">
+              <img src="media/profissionais-encontro.webp" alt="" width="1600" height="1000" loading="lazy" decoding="async">
+              <span>Comunidade<strong>Os vínculos sociais na agenda de saúde</strong></span>
+            </a>
+            <a class="capa-pauta" href="#artes-politicas">
+              <img src="media/journey-cultura.webp" alt="" width="1600" height="900" loading="lazy" decoding="async">
+              <span>Cultura<strong>Arte, cultura e esporte nas políticas de saúde mental</strong></span>
+            </a>
+            <a class="capa-pauta" href="#saude-no-trabalho">
+              <img src="media/ensaio-revista-detalhe.webp" alt="" width="1200" height="800" loading="lazy" decoding="async">
+              <span>Trabalho e bem-estar<strong>Saúde mental no trabalho, da rotina à gestão</strong></span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="revista-publicacoes" id="publicacoes" aria-labelledby="publicacoes-titulo" data-acervo>
+      <header class="revista-publicacoes__abertura">
+        <div>
+          <h2 id="publicacoes-titulo">Notícias e publicações</h2>
+          <p>O que instituições, pesquisadores e reportagens trazem sobre práticas integrativas, cultura, comunidade e trabalho.</p>
+        </div>
+        <a class="acervo-link" href="biblioteca.html">Consultar estudos na Biblioteca <span aria-hidden="true">↗</span></a>
+      </header>
+      <form class="acervo-filtros revista-filtros" data-acervo-filtros hidden>
+        <div>
+          <label for="publicacoes-busca">Buscar publicação</label>
+          <input id="publicacoes-busca" type="search" data-acervo-query placeholder="Ex.: meditação, SUS, cultura" maxlength="100" autocomplete="off">
+        </div>
+        <div>
+          <label for="publicacoes-tema">Tema</label>
+          <select id="publicacoes-tema" data-acervo-tema>
+            <option value="">Todos os temas</option><option value="praticas">Práticas integrativas</option>
+            <option value="comunidade">Comunidade</option><option value="cultura">Cultura e tradições</option>
+            <option value="trabalho">Trabalho e bem-estar</option>
+          </select>
+        </div>
+        <div>
+          <label for="publicacoes-tipo">Formato</label>
+          <select id="publicacoes-tipo" data-acervo-tipo>
+            <option value="">Todos os formatos</option><option value="noticia">Notícia institucional</option>
+            <option value="reportagem">Reportagem</option><option value="experiencia">Relato de experiência</option>
+            <option value="publicacao">Publicação</option><option value="patrimonio">Patrimônio cultural</option>
+          </select>
+        </div>
+        <button type="reset">Limpar filtros</button>
+      </form>
+      <p class="acervo-status" data-acervo-status role="status"></p>
+      <div class="revista-publicacoes__grade">
+        <article class="revista-publicacao revista-publicacao--capa" id="oms-pesquisa-2026" data-acervo-item data-tema="praticas" data-tipo="noticia" data-termos="medicina tradicional complementar integrativa evidencias organizaçao mundial da saude">
+          <img src="media/atividades-pratica.webp" width="1600" height="900" loading="lazy" decoding="async" alt="Ilustração editorial de uma prática corporal em grupo">
+          <div class="revista-publicacao__texto">
+            <p class="acervo-metadados">Práticas integrativas <span>·</span> Notícia institucional</p>
+            <h3>O que a OMS quer pesquisar sobre medicina tradicional</h3>
+            <p>A nova agenda reúne questões de pesquisa para avaliar segurança, resultados e integração dessas práticas aos sistemas de saúde.</p>
+            <p class="revista-publicacao__fonte">OMS <span>·</span> <time datetime="2026-09-17">17 set 2026</time></p>
+            <a class="acervo-link" href="https://www.who.int/news/item/17-09-2026-who-calls-for-more-research-into-traditional-medicine-to-meet-growing-health-needs">Ler na fonte <span aria-hidden="true">↗</span></a>
+          </div>
+        </article>
+        <article class="revista-publicacao" id="fiocruz-meditacao" data-acervo-item data-tema="praticas" data-tipo="noticia" data-termos="mindfulness meditação escuta sus formação">
+          <div class="revista-publicacao__texto">
+            <p class="acervo-metadados">Práticas integrativas <span>·</span> Notícia institucional</p>
+            <h3>Fiocruz forma facilitadores em meditação guiada</h3>
+            <p>A escola apresenta uma formação que reuniu trabalhadores e agentes comunitários para organizar grupos de meditação guiada.</p>
+            <p class="revista-publicacao__fonte">ENSP/Fiocruz <span>·</span> <time datetime="2026-05-26">26 mai 2026</time></p>
+            <a class="acervo-link" href="https://informe.ensp.fiocruz.br/secoes/noticia/15074/57619">Ler na fonte <span aria-hidden="true">↗</span></a>
+          </div>
+        </article>
+        <article class="revista-publicacao" id="oms-cupula" data-acervo-item data-tema="praticas" data-tipo="noticia" data-termos="praticas integrativas governança cooperação regulação segurança">
+          <div class="revista-publicacao__texto">
+            <p class="acervo-metadados">Práticas integrativas <span>·</span> Notícia institucional</p>
+            <h3>O que saiu da cúpula mundial de medicina tradicional</h3>
+            <p>O balanço do encontro em Nova Délhi reúne os compromissos anunciados e os próximos passos para pesquisa e cooperação.</p>
+            <p class="revista-publicacao__fonte">OMS <span>·</span> <time datetime="2025-12-22">22 dez 2025</time></p>
+            <a class="acervo-link" href="https://www.who.int/news/item/22-12-2025-who-global-summit-charts-a-bold-future-for-traditional-medicine">Ler na fonte <span aria-hidden="true">↗</span></a>
+          </div>
+        </article>
+        <article class="revista-publicacao" id="brasil-pics" data-acervo-item data-tema="praticas" data-tipo="reportagem" data-termos="pic pics sus acesso auriculoterapia saúde pública gestão">
+          <div class="revista-publicacao__texto">
+            <p class="acervo-metadados">Práticas integrativas <span>·</span> Reportagem</p>
+            <h3>As práticas integrativas na atenção primária do SUS</h3>
+            <p>A reportagem apresenta os dados divulgados pelo Ministério da Saúde para janeiro a agosto de 2025 e discute a expansão da oferta no período.</p>
+            <p class="revista-publicacao__fonte">Agência Brasil <span>·</span> <time datetime="2025-10-07">7 out 2025</time></p>
+            <a class="acervo-link" href="https://agenciabrasil.ebc.com.br/saude/noticia/2025-10/praticas-integrativas-no-sus-atendem-quase-4-milhoes-de-pessoas">Ler na fonte <span aria-hidden="true">↗</span></a>
+          </div>
+        </article>
+        <article class="revista-publicacao" id="experiencias-comunitarias" data-acervo-item data-tema="comunidade" data-tipo="experiencia" data-termos="bahia comunidade convivência movimento yoga dança lian gong">
+          <div class="revista-publicacao__texto">
+            <p class="acervo-metadados">Comunidade <span>·</span> Relato de experiência</p>
+            <h3>Cuidado corporal e redes locais em Santa Cruz Cabrália</h3>
+            <p>O relato documenta experiências comunitárias com práticas corporais e integrativas na Bahia, incluindo yoga, Lian Gong e danças circulares.</p>
+            <p class="revista-publicacao__fonte">IdeiaSUS Fiocruz <span>·</span> <time datetime="2025-07-01">1 jul 2025</time></p>
+            <a class="acervo-link" href="https://ideiasus.fiocruz.br/praticas/praticas-corporais-integrativas-e-sistemicas-no-sus-e-alem-experiencias-do-programa-de-apoio-e-promocao-de-saude-integral-no-contexto-da-pandemia-e-pos-pandemia/">Ler na fonte <span aria-hidden="true">↗</span></a>
+          </div>
+        </article>
+        <article class="revista-publicacao" id="vinculos-oms" data-acervo-item data-tema="comunidade" data-tipo="publicacao" data-termos="rede apoio saúde mental escuta convivencia longevidade idosos">
+          <div class="revista-publicacao__texto">
+            <p class="acervo-metadados">Comunidade <span>·</span> Publicação</p>
+            <h3>Por que os vínculos sociais entraram na agenda de saúde</h3>
+            <p>O relatório da Comissão sobre Conexão Social reúne evidências e propostas para enfrentar a solidão e o isolamento em diferentes etapas da vida.</p>
+            <p class="revista-publicacao__fonte">OMS <span>·</span> <time datetime="2025-06-30">30 jun 2025</time></p>
+            <a class="acervo-link" href="https://www.who.int/groups/commission-on-social-connection/report/">Ler na fonte <span aria-hidden="true">↗</span></a>
+          </div>
+        </article>
+        <article class="revista-publicacao" id="artes-politicas" data-acervo-item data-tema="cultura" data-tipo="publicacao" data-termos="arteterapia música cultura políticas arte e saúde esporte">
+          <div class="revista-publicacao__texto">
+            <p class="acervo-metadados">Cultura e tradições <span>·</span> Publicação</p>
+            <h3>Arte, cultura e esporte nas políticas de saúde mental</h3>
+            <p>A publicação reúne propostas para que governos considerem participação cultural, esporte e expressão criativa em políticas de bem-estar.</p>
+            <p class="revista-publicacao__fonte">OMS <span>·</span> <time datetime="2025">2025</time></p>
+            <a class="acervo-link" href="https://www.who.int/publications/b/80909">Ler na fonte <span aria-hidden="true">↗</span></a>
+          </div>
+        </article>
+        <article class="revista-publicacao" id="saude-no-trabalho" data-acervo-item data-tema="trabalho" data-tipo="publicacao" data-termos="bem-estar empresas gestão equipes negócios saúde ocupacional trabalho burnout">
+          <div class="revista-publicacao__texto">
+            <p class="acervo-metadados">Trabalho e bem-estar <span>·</span> Publicação</p>
+            <h3>Saúde mental no trabalho, da rotina à gestão</h3>
+            <p>O guia discute riscos psicossociais e responsabilidades na organização do trabalho. É uma referência para quem planeja ações de cuidado em equipes.</p>
+            <p class="revista-publicacao__fonte">OMS e OIT <span>·</span> <time datetime="2022-09-28">28 set 2022</time></p>
+            <a class="acervo-link" href="https://www.who.int/publications/i/item/9789240057944">Ler na fonte <span aria-hidden="true">↗</span></a>
+          </div>
+        </article>
+        <article class="revista-publicacao" id="tai-chi-patrimonio" data-acervo-item data-tema="cultura" data-tipo="patrimonio" data-termos="tai chi taijiquan corpo movimento tradição património patrimônial">
+          <div class="revista-publicacao__texto">
+            <p class="acervo-metadados">Cultura e tradições <span>·</span> Patrimônio cultural</p>
+            <h3>Tai Chi como patrimônio cultural vivo</h3>
+            <p>A inscrição reúne o dossiê sobre práticas, escolas e formas de transmissão do Taijiquan entre gerações.</p>
+            <p class="revista-publicacao__fonte">UNESCO <span>·</span> <time datetime="2020">2020</time></p>
+            <a class="acervo-link" href="https://ich.unesco.org/en/RL/tai-chi-and-taiji-quan-00424">Ler na fonte <span aria-hidden="true">↗</span></a>
+          </div>
+        </article>
+        <article class="revista-publicacao" id="yoga-patrimonio" data-acervo-item data-tema="cultura" data-tipo="patrimonio" data-termos="yoga ioga cultura índia tradição patrimônio história">
+          <div class="revista-publicacao__texto">
+            <p class="acervo-metadados">Cultura e tradições <span>·</span> Patrimônio cultural</p>
+            <h3>Yoga, uma tradição transmitida entre gerações</h3>
+            <p>O registro apresenta uma tradição da Índia, com materiais sobre a transmissão de conhecimentos, práticas e saberes.</p>
+            <p class="revista-publicacao__fonte">UNESCO <span>·</span> <time datetime="2016">2016</time></p>
+            <a class="acervo-link" href="https://ich.unesco.org/en/RL/Yoga-01163">Ler na fonte <span aria-hidden="true">↗</span></a>
+          </div>
+        </article>
+      </div>
+    </section>
 
     <section class="magazine-archive magazine-issue" id="pautas" aria-labelledby="magazine-archive-title">
       <header data-reveal>
@@ -123,7 +290,7 @@
 
     <section class="magazine-learning" id="aprendizado" aria-labelledby="magazine-learning-title">
       <div data-reveal>
-        <p class="editorial-kicker">O que esta notícia nos ensina?</p>
+        <p class="editorial-kicker">Leituras relacionadas</p>
         <h2 id="magazine-learning-title">A leitura termina. A reflexão continua pelo Ecossistema.</h2>
       </div>
       <div class="magazine-paths" data-reveal>
@@ -132,7 +299,7 @@
         <a href="cursos.html"><span>Cursos relacionados</span><strong>Transformar interesse em aprendizagem</strong></a>
         <a href="atendimentos.html"><span>Atendimentos relacionados</span><strong>Conhecer possibilidades de cuidado</strong></a>
         <a href="inspiracao.html"><span>Inspiração diária</span><strong>Fazer uma pausa antes de seguir</strong></a>
-        <a href="cultura.html"><span>Biblioteca Potala</span><strong>Continuar a pesquisa em outras fontes</strong></a>
+        <a href="biblioteca.html"><span>Biblioteca Potala</span><strong>Continuar a pesquisa em outras fontes</strong></a>
       </div>
     </section>
 

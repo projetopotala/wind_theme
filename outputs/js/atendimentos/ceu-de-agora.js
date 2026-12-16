@@ -1,4 +1,5 @@
 import { revelarElemento } from "./movimento.js";
+import { montarObservatorio } from "./ceu-observatorio.js";
 
 const FUSO = "America/Sao_Paulo";
 const HORA = 3_600_000;
@@ -48,14 +49,14 @@ function iniciar(raiz, { LOCAIS, calcularCeu, aplicarLeitura, formatarLongitude 
   const status = buscar("status");
   const visoes = [...raiz.querySelectorAll("[data-sky-view]")];
   const passos = [...raiz.querySelectorAll("[data-sky-step]")];
-  const desenhar = montarMapa(buscar("chart"), id => {
+  const desenhar = montarObservatorio(buscar("observatorio"), montarMapa, id => {
     if (id && visao !== "planetas") {
       visoes.find(botao => botao.dataset.skyView === "planetas").click();
     }
     selecionarCorpo(id);
     const ativo = painel.querySelector('[aria-pressed="true"]');
     if (ativo) painel.scrollTop += ativo.getBoundingClientRect().top - painel.getBoundingClientRect().top - painel.clientHeight / 3;
-  });
+  }, formatarLongitude);
   let instante;
   let ceu;
   let mapa;
@@ -67,7 +68,7 @@ function iniciar(raiz, { LOCAIS, calcularCeu, aplicarLeitura, formatarLongitude 
 
   function selecionarCorpo(id) {
     destaque = destaque === id ? undefined : id;
-    desenhar(mapa, destaque);
+    desenhar(mapa, destaque, false, linha.value);
     if (visao === "planetas") {
       for (const botao of painel.querySelectorAll("[data-sky-body]")) {
         botao.setAttribute("aria-pressed", String(botao.dataset.skyBody === destaque));
@@ -141,7 +142,7 @@ function iniciar(raiz, { LOCAIS, calcularCeu, aplicarLeitura, formatarLongitude 
     agendar.dataset.abrirEscola = escola;
     agendar.textContent = "Consultar " + escola + " ↗";
     agendar.href = "?busca=" + encodeURIComponent(escola) + "#explorar-atendimentos";
-    desenhar(mapa, destaque, animarMapa);
+    desenhar(mapa, destaque, animarMapa, linha.value);
     montarLista();
   }
 

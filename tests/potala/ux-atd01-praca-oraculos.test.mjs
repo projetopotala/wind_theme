@@ -38,7 +38,8 @@ test("o elenco inteiro pode ser consultado sem JavaScript e preserva os totais p
 });
 
 test("o acervo completo tem acesso direto e as 77 fichas mantêm seus IDs", () => {
-  assert.match(atendimentos, /href="oraculos\.html">Conhecer o acervo de Oráculos/);
+  const indice = atendimentos.match(/<div class="oracle-index">[\s\S]*?<\/div>/)?.[0] || "";
+  assert.match(indice, /<a href="oraculos\.html">[^<]+<\/a>/);
   assert.match(oraculos, /<h1>Oráculos<\/h1>/);
   assert.equal((oraculos.match(/data-oraculo>/g) || []).length, 77);
   for (const id of ["baralho-cigano", "buzios", "i-ching", "runas-nordicas", "taro-de-marselha", "taro-de-waite", "oraculo-da-deusa", "leitura-oracular-contextual"]) {

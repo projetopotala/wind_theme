@@ -4,11 +4,13 @@ export function movimentoAtivo() {
   return !matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+const revelacoes = new WeakMap();
+
 export function revelarElemento(alvo, deslocamento = 12) {
-  if (alvo && movimentoAtivo()) {
-    animate(alvo, { opacity: [.5, 1], transform: [`translateY(${deslocamento}px)`, "none"] },
-      {duration: .32, ease: "easeOut"});
-  }
+  if (!alvo?.getClientRects().length || !movimentoAtivo()) return;
+  revelacoes.get(alvo)?.cancel();
+  revelacoes.set(alvo, animate(alvo, { opacity: [.5, 1], transform: [`translateY(${deslocamento}px)`, "none"] },
+    {duration: .32, ease: "easeOut"}));
 }
 
 // Transporta uma superfície a partir da mesma posição que a pessoa acabou de tocar.
@@ -60,7 +62,7 @@ export function ligarMargemAoMapa(secao) {
       opacity: [.15, .88, 0],
     }, {duration: 1, times: [0,.87,1], ease: "linear", autoplay:false});
     const cancelar = scroll(animacao, {target:secao, offset:[`${inicioY}px 85%`, `${fimY}px 48%`], trackContentSize:true});
-    desligar = () => { cancelar(); animacao.cancel(); };
+    desligar = () => { animacao.cancel(); cancelar(); };
   }
   function medir() {
     if (!quadro) quadro = requestAnimationFrame(montar);

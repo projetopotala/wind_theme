@@ -15,7 +15,7 @@ const videoUrl = new URL("../../outputs/media/atendimentos-hero.mp4", import.met
 test("a chegada oferece três caminhos navegáveis desde o HTML e só prioriza a cena inicial", async () => {
   const html = await readFile(pageUrl, "utf8");
   const hero = html.split('id="inicio"')[1].split("</section>")[0];
-  assert.match(hero, /<h1[^>]*>O que te trouxe/);
+  assert.match(hero, /<h1[^>]*>[\s\S]*Atendimentos/);
   for (const id of ["orientacao", "lista-oraculos", "ceu-de-agora"]) {
     assert.ok(hero.includes(`href="#${id}"`));
     assert.ok(html.includes(`id="${id}"`));
@@ -42,7 +42,7 @@ test("a página orienta antes de apresentar possibilidades de atendimento", asyn
   const html = await readFile(pageUrl, "utf8");
 
   assert.match(html, /id="orientacao"/);
-  assert.match(html, /Compreender vem antes de escolher/i);
+  assert.match(html, /id="orientation-title">Antes de começar<\/h2>/);
   assert.match(html, /id="possibilidades"/);
   assert.match(html, /nove famílias de técnicas/i);
   assert.match(html, /id="oraculos"/);

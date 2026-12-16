@@ -6,6 +6,7 @@ import { pontuarBloco } from "../home/home-busca.js";
 import { caminhosDaConsulta, correspondeAoElenco, fichaOracularDaConsulta, recusaConsulta, termosDoElenco } from "./consulta-elenco.js";
 import { conectarConsultas } from "./sincronizar-consultas.js";
 import { montarEspecialidades } from "./especialidades.js";
+import { montarPerguntas } from "./perguntas.js";
 
 const diretorio = document.querySelector("[data-care-directory]");
 const busca = diretorio.querySelector("[data-care-directory-search]");
@@ -21,6 +22,7 @@ const relacionadosRaiz = busca.querySelector("[data-care-related]");
 const AREAS_RELACIONADAS = new Set(["profissionais", "cursos", "atividades", "programacao", "blog"]);
 const endereco = new URLSearchParams(window.location.search);
 const status = busca.querySelector("[data-care-directory-status]");
+const buscarPerguntas = montarPerguntas();
 const secoes = Array.from(diretorio.querySelectorAll(".care-diretorio-grade section"), (secao) => {
   const listas = Array.from(secao.querySelectorAll(".care-elenco-lista"), (lista) => ({
     grupo: lista.closest(".care-tecnicas-grupo"),
@@ -45,6 +47,7 @@ function atualizar() {
   const consulta = campo.value;
   const termos = termosDoElenco(consulta);
   const recusando = recusaConsulta(consulta);
+  const totalPerguntas = buscarPerguntas(recusando ? "" : consulta);
   const orientacaoSemTermo = Boolean(consulta.trim() && !termos.length);
   const destinoExterno = caminhosDaConsulta(consulta).some(({ href }) => /^(atividades|cursos|especialistas|recepcao)\.html/.test(href));
   const semOfertaDeAtendimento = caminhosDaConsulta(consulta).some(({ href }) => /^(atividades|cursos|recepcao)\.html/.test(href));
@@ -112,7 +115,8 @@ function atualizar() {
       && pontuarBloco(documento, termos, indiceInstitucional) >= 3
       && !destinosExistentes.has(documento.href.split(/[?#]/, 1)[0])).slice(0, 3)
     : [];
-  status.textContent = recusando ? "A busca não interpreta preferências de exclusão. Converse com a Recepção para encontrar um caminho adequado."
+  status.textContent = totalPerguntas && !total ? "Há perguntas que podem ajudar com sua busca."
+    : recusando ? "A busca não interpreta preferências de exclusão. Converse com a Recepção para encontrar um caminho adequado."
     : orientacaoSemTermo && caminhosDaConsulta(consulta).length === 0 ? "Digite o nome de uma prática ou percorra o elenco completo ao limpar a pesquisa. Se preferir, converse com a Recepção."
     : orientacaoSemTermo || destinoExterno ? "Explore o caminho indicado. O elenco completo permanece disponível ao limpar a pesquisa."
     : !termos.length && !categoriaEscolhida && !filtrandoOfertas ? ""

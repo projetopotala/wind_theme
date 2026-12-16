@@ -2,8 +2,13 @@ import { ligarMargemAoMapa, revelarElemento } from "./movimento.js";
 
 const percurso = document.querySelector(".percurso");
 const janela = percurso.querySelector(".percurso__janela");
-const paisagem = janela.querySelector("img");
+const paisagem = janela.querySelector(".percurso__paisagem img");
+const trilha = janela.querySelector(".percurso__trilha");
 const movimentoReduzido = matchMedia("(prefers-reduced-motion: reduce)");
+const curvaDourada = [
+  [105, 621], [172, 602], [222, 563], [184, 518], [230, 485], [386, 463],
+  [551, 447], [600, 423], [548, 390], [540, 377], [635, 357],
+];
 const pontos = [
   [document.querySelector("#inicio"), 0],
   [document.querySelector("#caminhos"), .18],
@@ -43,10 +48,36 @@ let quadro = 0;
 let visivel = true;
 let marcas = [];
 let distancia = 0;
+let larguraTrilha = 0;
+let alturaTrilha = 0;
+let ultimoProgresso;
+let amplitude = 1;
+const limitar = (valor) => Math.max(0, Math.min(1, valor));
 
-const previa = janela.querySelector(".praca-previa");
-if (movimentoReduzido.matches || (location.hash && location.hash !== "#inicio")) previa.remove();
-else previa.addEventListener("animationend", () => previa.remove(), { once: true });
+function pintarAbertura() {
+  const [inicio, caminhos] = marcas;
+  if (!caminhos) return;
+  const progresso = limitar((scrollY - inicio.y) / Math.max(1, caminhos.y - inicio.y));
+  if (progresso === ultimoProgresso) return;
+  ultimoProgresso = progresso;
+  janela.toggleAttribute("data-abertura", progresso < 1);
+  janela.style.setProperty("--fita-abertura", limitar((progresso - .73) / .27).toFixed(3));
+
+  const aproximacao = Math.sin(Math.PI * progresso);
+  janela.style.setProperty("--camera-zoom", (1 + aproximacao * .088 * amplitude).toFixed(4));
+  janela.style.setProperty("--folhas-x", (-107 * progresso * amplitude).toFixed(1) + "px");
+  janela.style.setProperty("--folhas-y", (-75 * progresso * amplitude).toFixed(1) + "px");
+  janela.style.setProperty("--folhas", (.72 * (1 - progresso ** 1.7)).toFixed(3));
+
+  const trecho = limitar((progresso - .08) / .77) * (curvaDourada.length - 1);
+  const indice = Math.min(curvaDourada.length - 2, Math.floor(trecho));
+  const fracao = trecho - indice;
+  const [x, y] = curvaDourada[indice];
+  const [xFim, yFim] = curvaDourada[indice + 1];
+  trilha.style.setProperty("--luz-x", ((x + (xFim - x) * fracao) * larguraTrilha / 1024).toFixed(1) + "px");
+  trilha.style.setProperty("--luz-y", ((y + (yFim - y) * fracao) * alturaTrilha / 1536).toFixed(1) + "px");
+  trilha.style.setProperty("--luz-guia", (limitar((progresso - .06) / .22) * limitar((.91 - progresso) / .2)).toFixed(3));
+}
 
 function pintar() {
   quadro = 0;
@@ -60,11 +91,16 @@ function pintar() {
     if (t < 1) break;
   }
   janela.style.setProperty("--camera-y", (-distancia * posicao).toFixed(1) + "px");
+  pintarAbertura();
 }
 function atualizar() {
   if (!quadro && visivel && !movimentoReduzido.matches) quadro = requestAnimationFrame(pintar);
 }
 function medir() {
+  larguraTrilha = trilha.clientWidth;
+  alturaTrilha = trilha.clientHeight;
+  amplitude = janela.clientWidth <= 720 ? .58 : 1;
+  ultimoProgresso = undefined;
   distancia = Math.max(0, paisagem.clientHeight - janela.clientHeight);
   marcas = pontos.filter(([alvo]) => alvo.getClientRects().length)
     .map(([alvo, posicao]) => ({y: alvo.getBoundingClientRect().top + scrollY, posicao}));

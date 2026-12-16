@@ -1,0 +1,56 @@
+.leituras {
+  --papel: #f5eee0;
+  --tinta: #172a23;
+  --muted: #475b51;
+  --filete: #bcad92;
+  margin: 0;
+  background: var(--papel);
+  color: var(--tinta);
+  font: 500 1rem/1.65 Manrope, system-ui, sans-serif;
+}
+.leituras a { color: inherit; text-underline-offset: .24em; }
+.leituras :focus-visible { outline: 2px solid #875727; outline-offset: 4px; }
+.leituras-skip { position: absolute; z-index: 2; left: .8rem; top: .8rem; padding: .5rem; background: white; transform: translateY(-200%); }
+.leituras-skip:focus { transform: none; }
+.leituras-marca {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem 1.25rem;
+  padding: .75rem max(5vw, 1.1rem);
+  background: #132820;
+  color: #f9ebd3;
+}
+.leituras-marca a, .leituras-abertura a { display: inline-flex; align-items: center; min-height: 44px; }
+.leituras-pagina { width: min(79rem, calc(100% - max(10vw, 2.2rem))); margin-inline: auto; }
+.leituras-abertura { padding-block: clamp(2.7rem, 8vw, 7rem); }
+.leituras-abertura h1, .leituras-capitulo h2, .leituras-capitulo h3 {
+  margin: 0;
+  font: 400 clamp(3.1rem, 8vw, 7.5rem)/.95 "Instrument Serif", Georgia, serif;
+  letter-spacing: -.02em;
+}
+.leituras-abertura nav { display: flex; flex-wrap: wrap; gap: .15rem 1.55rem; margin-top: 1.2rem; }
+.leituras-capitulo { padding: clamp(2rem, 5vw, 4rem) 0; border-top: 1px solid var(--filete); }
+.leituras-capitulo h2 { max-width: 14ch; font-size: clamp(2.75rem, 6vw, 5.5rem); }
+.leituras-rotulo {
+  margin: 0 0 .8rem;
+  font-size: .8rem;
+  font-weight: 760;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: #704a23;
+}
+.leituras-capitulo > p:not(.leituras-rotulo) { max-width: 65ch; color: var(--muted); }
+.leituras-ensaio { max-width: 71ch; margin: 2.8rem 0; }
+.leituras-capitulo h3 { font-size: clamp(2.1rem, 3.5vw, 3.1rem); }
+.leituras-ensaio h3 { margin-block: 1.45em .5em; }
+.leituras-fontes { max-width: 56rem; margin-block: 2.25rem; }
+.leituras-fontes h3 { margin-bottom: .65rem; }
+.leituras-fontes details { padding-inline: .25rem; border-block-start: 1px solid var(--filete); }
+.leituras-fontes details:last-child { border-block-end: 1px solid var(--filete); }
+.leituras-fontes summary { min-height: 44px; align-content: center; padding-block: .4rem; font-weight: 720; cursor: pointer; }
+.leituras-fontes figure { max-width: 30rem; margin: 1rem 0; }
+.leituras-fontes img { width: 100%; height: auto; display: block; }
+.leituras-fontes figcaption { margin-top: .45rem; color: var(--muted); font-size: .86rem; }
+.leituras-fontes details > a { display: inline-block; margin-bottom: .9rem; overflow-wrap: anywhere; }
+.leituras-fontes details p { max-width: 68ch; }

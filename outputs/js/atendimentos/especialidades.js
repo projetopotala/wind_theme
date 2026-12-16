@@ -1,3 +1,4 @@
+import { editorialDaTecnica } from "./tecnicas-editorial.js";
 import { aproximar } from "./movimento.js";
 import { encontrarOfertasExatas } from "./catalogo-publico.js";
 import { montarGaleriaOraculos } from "./galeria-oraculos.js";
@@ -69,6 +70,10 @@ export function montarEspecialidades(diretorio, secoes) {
   const experiencia = ficha.querySelector("[data-specialty-experience]");
   const fonte = ficha.querySelector("[data-specialty-source]");
   const agendamento = ficha.querySelector("[data-specialty-booking]");
+  const editorial = ficha.querySelector("[data-specialty-editorial]");
+  const leituras = editorial.querySelector("[data-specialty-leituras]");
+  const tecnicas = new Map();
+  const rotasTecnicas = new Map();
   const fechar = ficha.querySelector(".care-specialty__close");
   const visual = ficha.querySelector(".care-specialty__holo");
   const imagem = visual.querySelector("img");
@@ -167,6 +172,29 @@ export function montarEspecialidades(diretorio, secoes) {
     if (tinhaFoco) agendamento.querySelector("a").focus({ preventScroll: true });
   }
 
+  function preencherEditorial(item) {
+    resumo.textContent = item.resumo || "";
+    editorial.hidden = !item.tecnica || !item.leituras.length;
+    leituras.replaceChildren();
+    if (!item.tecnica) return;
+    const texto = item.resumo || "";
+    const trecho = texto.match(/^\s*(?:\S+\s+){3,6}\S+[^\p{L}]?/u)?.[0];
+    if (trecho) {
+      const destaque = document.createElement("mark");
+      destaque.textContent = trecho;
+      resumo.replaceChildren(destaque, texto.slice(trecho.length));
+    }
+    for (const [href, rotulo] of item.leituras) {
+      const li = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = href;
+      link.textContent = rotulo;
+      li.append(link);
+      leituras.append(li);
+    }
+  }
+
+  let seguindoLeitura = false;
   let entradaDaFicha;
   let superficieDeOrigem;
   let saidaDaFicha;
@@ -183,7 +211,8 @@ export function montarEspecialidades(diretorio, secoes) {
     imagem.src = item.imagem;
     imagem.classList.toggle("care-specialty__illustration", item.imagem.endsWith(".svg"));
     resumo.hidden = !item.resumo;
-    resumo.textContent = item.resumo || "";
+    preencherEditorial(item);
+    ficha.toggleAttribute("data-ficha-tecnica", Boolean(item.tecnica));
     experiencia.textContent = item.experiencia;
     fonte.href = item.fonte;
     montarAgendamento();
@@ -209,8 +238,14 @@ export function montarEspecialidades(diretorio, secoes) {
       const entrada = { item, nome, fonte: FICHAS_INSTITUCIONAIS[nome] || FONTES[id] };
       if (id === "tecnicas") {
         const tecnica = TECNICAS.get(nome);
-        const arteDoGrupo = item.closest(".care-tecnicas-grupo")?.querySelector("summary img")?.getAttribute("src");
-        entrada.imagem = arteDoGrupo || `media/${tecnica?.arte || "atendimentos-sala-viva.webp"}`;
+        const familia = item.closest(".care-tecnicas-grupo")?.id;
+        const apresentacao = editorialDaTecnica(nome, familia);
+        entrada.imagem = apresentacao.imagem;
+        entrada.leituras = apresentacao.leituras;
+        entrada.tecnica = true;
+        const slug = nome.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-").replace(/-$/, "");
+        entrada.rota = "#ficha-tecnica-" + slug;
         entrada.categoria = tecnica?.categoria || "Técnicas";
         entrada.resumo = tecnica?.resumo;
         entrada.experiencia = tecnica?.experiencia || ORIENTACAO;
@@ -237,10 +272,47 @@ export function montarEspecialidades(diretorio, secoes) {
       } else {
         botao.textContent = nome;
       }
-      botao.addEventListener("click", () => abrirFicha(entrada, botao));
+      if (entrada.tecnica) {
+        entrada.acionador = botao;
+        tecnicas.set(nome, entrada);
+        rotasTecnicas.set(entrada.rota, entrada);
+      }
+      botao.addEventListener("click", () => entrada.tecnica ? abrirTecnica(entrada, botao) : abrirFicha(entrada, botao));
       item.replaceChildren(botao);
     }
   }
+  function abrirTecnica(item, acionador, superficie) {
+    if (location.hash !== item.rota) history.pushState({...history.state, potalaFicha:true}, "", item.rota);
+    abrirFicha(item, acionador, superficie);
+  }
+
+  function sincronizarFicha() {
+    const item = rotasTecnicas.get(location.hash);
+    if (item && item !== itemAberto) {
+      const territorio = document.getElementById("tecnicas");
+      const botao = territorio.querySelector("[data-circulos-abrir]");
+      territorio.scrollIntoView({block:"start", behavior:"instant"});
+      abrirFicha(item, botao?.getClientRects().length ? botao : item.acionador);
+    } else if (!item && itemAberto?.tecnica && ficha.open) {
+      ficha.close();
+    }
+  }
+  document.addEventListener("potala:abrir-tecnica", ({detail}) => {
+    const item = tecnicas.get(detail.nome);
+    if (item) abrirTecnica(item, detail.acionador, detail.superficie);
+  });
+  editorial.addEventListener("click", evento => {
+    const link = evento.target.closest("a");
+    if (!link || evento.ctrlKey || evento.metaKey || evento.shiftKey || evento.altKey) return;
+    if (link.pathname === location.pathname && link.hash) {
+      seguindoLeitura = true;
+      ficha.close();
+    }
+  });
+  window.addEventListener("popstate", sincronizarFicha);
+  window.addEventListener("hashchange", sincronizarFicha);
+  if (rotasTecnicas.has(location.hash)) requestAnimationFrame(sincronizarFicha);
+
   document.addEventListener("click", evento => {
     const link = evento.target.closest("a[data-abrir-escola]");
     if (!link || evento.defaultPrevented || evento.ctrlKey || evento.metaKey || evento.altKey || evento.shiftKey) return;
@@ -291,9 +363,25 @@ export function montarEspecialidades(diretorio, secoes) {
     saidaDaFicha = superficieDeOrigem = undefined;
     ficha.style.removeProperty("transform");
     ficha.style.removeProperty("opacity");
+    const rotaAnterior = itemAberto?.rota;
+    const acionador = origem;
+    const devolverFoco = () => {
+      if (ficha.open) return;
+      const alvo = acionador?.isConnected ? acionador : rotaAnterior && diretorio.querySelector("[data-circulos-abrir]");
+      alvo?.focus({ preventScroll: true });
+    };
+    if (!seguindoLeitura && rotaAnterior && location.hash === rotaAnterior) {
+      if (history.state?.potalaFicha) {
+        window.addEventListener("popstate", () => requestAnimationFrame(devolverFoco), { once: true });
+        history.back();
+      } else {
+        history.replaceState(history.state, "", "#tecnicas");
+        devolverFoco();
+      }
+    } else if (!seguindoLeitura) devolverFoco();
+    seguindoLeitura = false;
     itemAberto = undefined;
     carrossel?.aoAbrirFicha(false);
-    if (origem?.isConnected) origem.focus({ preventScroll: true });
     origem = undefined;
   });
 
