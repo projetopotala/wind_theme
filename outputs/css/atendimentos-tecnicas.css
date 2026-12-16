@@ -1,0 +1,146 @@
+@property --giro-tecnicas {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
+
+.percurso #tecnicas {
+  position: relative;
+  isolation: isolate;
+  padding-block: clamp(2.5rem, 5svh, 4rem);
+}
+.percurso #tecnicas::before {
+  position: absolute; z-index: -1; inset: 0 calc(-1 * var(--atlas-gutter));
+  content: ""; pointer-events: none;
+  background: linear-gradient(110deg, #081712f7, #101d18d9 60%, #0c1a16ea),
+    var(--tecnicas-capa, url("../media/tecnicas/massagens.webp")) center / cover;
+  mask-image: linear-gradient(transparent, black 6%, black 90%, transparent);
+}
+#tecnicas .atlas-territory-intro { color: #f1e5ca; }
+#tecnicas .tecnicas-territorio { grid-template-columns: minmax(0, 1fr); }
+.tecnicas-circulos {
+  position: relative; isolation: isolate; container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(14rem, .63fr);
+  grid-template-areas: "filtros filtros" "mapa detalhes";
+  align-items: center;
+  gap: 0 clamp(.8rem, 3vw, 3.3rem);
+  border: 1px solid #dfb97862;
+  color: #fff2d9;
+  background: radial-gradient(ellipse at 26% 48%, #354231, #142820 41%, #0b1814 78%);
+}
+.tecnicas-circulos__topo {
+  position: relative; z-index: 1; grid-area: filtros;
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end;
+  gap: .7rem;
+  padding: clamp(.85rem, 2vw, 1.5rem);
+  border-bottom: 1px solid #ecc7894a;
+}
+.tecnicas-circulos label { display: grid; gap: .25rem; max-width: 100%; font-size: .8rem; font-weight: 750; }
+.tecnicas-circulos select, .tecnicas-circulos__controle button {
+  max-width: 100%; min-width: 0; min-height: 44px;
+  border: 1px solid #b89561; border-radius: .2rem;
+  padding: .5rem .75rem;
+  color: #fff0d7; background: #172820;
+  font: 700 .86rem/1.35 var(--atlas-sans);
+}
+.tecnicas-circulos__controle { display: flex; align-items: center; gap: .35rem; font-size: .82rem; }
+.tecnicas-circulos__controle button { cursor: pointer; }
+.tecnicas-circulos__controle :disabled { cursor: default; opacity: .5; }
+.tecnicas-circulos__controle button[aria-pressed="true"] { background: #3c3b27; }
+.tecnicas-circulos__stage {
+  grid-area: mapa;
+  position: relative; isolation: isolate;
+  width: min(100%, 35rem, max(26rem, 53svh)); aspect-ratio: 1;
+  margin-inline: auto;
+  --raio-externo: clamp(7rem, min(24cqw, 21svh), 14.3rem);
+  --raio-interno: clamp(4.25rem, min(14cqw, 12.4svh), 8.45rem);
+  --tamanho-circulo: clamp(3.1rem, 8.3cqw, 5.3rem);
+}
+.tecnicas-circulos__anel, .tecnicas-circulos__foto {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  border-radius: 50%; pointer-events: none;
+}
+.tecnicas-circulos__anel {
+  width: calc(2 * var(--raio-externo)); aspect-ratio: 1;
+  border: 1px dashed #f2cb8a91;
+  box-shadow: 0 0 3rem #eed29912, inset 0 0 3rem #edcf8d0b;
+}
+.tecnicas-circulos__anel--interno { width: calc(2 * var(--raio-interno)); border-style: solid; }
+.tecnicas-circulos__foto {
+  width: clamp(4.4rem, 13cqw, 9.1rem); aspect-ratio: 1; overflow: hidden;
+  border: 2px solid #efc983; background: #132b22;
+  box-shadow: 0 0 1.8rem #dfb97454;
+}
+.tecnicas-circulos__foto img, .tecnicas-circulos__botao img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.tecnicas-circulos__orbita { position: absolute; inset: 0; animation: orbita-tecnicas 68s linear infinite; }
+@keyframes orbita-tecnicas { from { --giro-tecnicas: 0deg; } to { --giro-tecnicas: 360deg; } }
+.tecnicas-circulos__stage:is(:hover, :focus-within, [data-fora], [data-pausado]) .tecnicas-circulos__orbita { animation-play-state: paused; }
+.tecnicas-circulos__botao {
+  --raio: var(--raio-externo);
+  --sentido: 1;
+  --angulo: calc(var(--posicao) + var(--giro-tecnicas) * var(--sentido));
+  position: absolute; left: 50%; top: 50%;
+  width: var(--tamanho-circulo); aspect-ratio: 1;
+  transform: translate(-50%, -50%) rotate(var(--angulo)) translateX(var(--raio)) rotate(calc(-1 * var(--angulo)));
+  display: grid; padding: 0; overflow: hidden; cursor: pointer;
+  border: 2px solid #f1d396a0; border-radius: 50%;
+  min-width: 44px;
+  background: #20392a;
+  box-shadow: 0 .35rem .9rem #0007;
+}
+.tecnicas-circulos__botao[data-anel-interno] { --raio: var(--raio-interno); --sentido: -1; width: calc(var(--tamanho-circulo) * .79); }
+.tecnicas-circulos__botao:is(:hover, :focus-visible, [data-tecnica-em-foco]) { z-index: 1; border-color: #ffe6b4; box-shadow: 0 0 1.2rem #fac77e91; }
+.tecnicas-circulos__rodape { grid-area: detalhes; padding: 1.1rem clamp(1rem, 3vw, 2.6rem) 1.45rem 0; }
+.tecnicas-circulos__rodape h4 { margin: 0; font: 400 clamp(2.25rem, 4vw, 4.15rem)/.98 var(--atlas-display); }
+.tecnicas-circulos__rodape p { max-width: 40ch; margin: .9rem 0 1rem; color: #ebdec3; }
+.tecnicas-circulos__rodape button {
+  min-height: 44px; padding: .5rem 1rem;
+  border: 1px solid #e9c383; background: #ecd1a0; color: #192920;
+  font: 750 .85rem var(--atlas-sans); cursor: pointer;
+}
+.tecnicas-circulos__rodape button:hover { background: #ffe1a9; }
+.care-specialty[data-ficha-tecnica] { color: #fff3dd; background: #15251e; border-color: #c09a64; }
+.care-specialty[data-ficha-tecnica] :is(h2, h3, .care-specialty__source, .care-specialty__category) { color: #ffe0a3; }
+.care-specialty[data-ficha-tecnica] :is(p, li) { color: #f1e5cd; }
+.care-specialty[data-ficha-tecnica] .care-specialty__holo { background: radial-gradient(ellipse at center, #385342, #102019 75%); }
+.care-specialty[data-ficha-tecnica] .care-specialty__close { background: #172820; color: #fbe9c5; }
+.care-specialty[data-ficha-tecnica] .care-specialty__content > p[data-specialty-summary] {
+  animation: ficha-tecnica-nitidez 440ms ease-out both;
+}
+.care-specialty[data-ficha-tecnica] mark {
+  color: inherit;
+  padding-block: .04em;
+  border-radius: .13em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  background: linear-gradient(100deg, #cf9a5555, #a970396c) left bottom / 0 82% no-repeat;
+  animation: ficha-tecnica-sublinhar 700ms 180ms cubic-bezier(.2,.7,.2,1) both;
+}
+@keyframes ficha-tecnica-nitidez { from { filter: blur(4px); opacity: .62; } to { filter: none; opacity: 1; } }
+@keyframes ficha-tecnica-sublinhar { to { background-size: 100% 82%; } }
+.care-specialty__editorial { margin-block: 1.2rem; padding-block: .7rem; border-block: 1px solid #d6ad714e; }
+.care-specialty__editorial h3 { margin: 0; }
+.care-specialty__editorial ul { margin: .25rem 0 0; padding-left: 1.2rem; }
+.care-specialty__editorial a { display: inline-block; min-height: 38px; padding-top: .25rem; color: #ffe2ad; text-underline-offset: .2em; }
+.atd-passagem {
+  position: fixed; z-index: 8000; inset: 0; isolation: isolate;
+  pointer-events: none; background: #081610;
+}
+.atd-passagem canvas { width: 100%; height: 100%; display: block; }
+@media(max-width: 900px) {
+  .tecnicas-circulos { grid-template-columns: minmax(0,1fr); grid-template-areas: "filtros" "mapa" "detalhes"; }
+  .tecnicas-circulos__rodape { padding: 0 1.1rem 1.2rem; text-align: center; }
+  .tecnicas-circulos__rodape p { margin-inline: auto; }
+  .tecnicas-circulos__stage { width: min(100%, 35rem); --raio-externo: clamp(7.25rem, 35cqw, 14.4rem); --raio-interno: clamp(4.1rem, 22cqw, 8.3rem); }
+}
+@media(max-width: 370px) {
+  .tecnicas-circulos__stage { --raio-externo: 33cqw; --raio-interno: 21cqw; --tamanho-circulo: 15cqw; }
+  .tecnicas-circulos__foto { width: 23cqw; }
+}
+@media(prefers-reduced-motion: reduce) {
+  .tecnicas-circulos__orbita,
+  .care-specialty[data-ficha-tecnica] .care-specialty__content > p[data-specialty-summary],
+  .care-specialty[data-ficha-tecnica] mark { animation: none; }
+  .care-specialty[data-ficha-tecnica] mark { background-size: 100% 82%; }
+}

@@ -4,7 +4,7 @@ const modulo = (valor, tamanho) => ((valor % tamanho) + tamanho) % tamanho;
 const limitar = (valor, min, max) => Math.max(min, Math.min(max, valor));
 
 // A geometria do cilindro segue a referência do Circular Carousel, em CSS 3D.
-export function montarCarrossel(raiz, abrirFicha) {
+export function montarCarrossel(raiz, abrirFicha, aoSelecionar) {
   const palco = raiz.querySelector("[data-care-carousel-stage]");
   const titulo = raiz.querySelector("[data-care-carousel-title]");
   const contador = raiz.querySelector("[data-care-carousel-position]");
@@ -26,7 +26,7 @@ export function montarCarrossel(raiz, abrirFicha) {
   let quadro = 0;
   let ultimoQuadro = 0;
   let emExibicao = false;
-  let pausado = false;
+  let pausado = true;
   let sobreCarrossel = false;
   let comFoco = false;
   let comFichaAberta = false;
@@ -53,6 +53,7 @@ export function montarCarrossel(raiz, abrirFicha) {
     const indice = modulo(centro, itens.length);
     if (atual !== itens[indice]) {
       atual = itens[indice];
+      aoSelecionar?.(atual);
       titulo.textContent = atual.nome;
       abrir.setAttribute("aria-label", `Ver detalhes de ${atual.nome}`);
     }
@@ -140,7 +141,7 @@ export function montarCarrossel(raiz, abrirFicha) {
     transicao = undefined;
     posicao = centro;
     pintar();
-    abrirFicha(item, abrir);
+    abrirFicha(item, abrir, item.cartao);
   }
 
   function atualizarRotacao() {
@@ -252,6 +253,13 @@ export function montarCarrossel(raiz, abrirFicha) {
   });
 
   return {
+    focar(id) {
+      const indice = itens.findIndex(item => item.id === id);
+      if (indice < 0) return;
+      transicao = undefined;
+      posicao = indice;
+      pintar();
+    },
     atualizar(visiveis) {
       if (visiveis.length === itens.length && visiveis.every((item, i) => item === itens[i])) return;
       const indiceAtual = visiveis.indexOf(atual);

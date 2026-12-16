@@ -157,3 +157,60 @@
   .care-sky__views button, .care-sky__buttons button { padding-inline: .5rem; }
   .care-sky__data button span:last-child { margin-left: 0; }
 }
+
+/* Observatório e carta védica compartilham a mesma superfície de leitura. */
+.percurso #astrologias .care-sky {
+  --sky-muted: #c4d2e5;
+  --sky-gold: #f3d498;
+  --sky-line: #9baed144;
+  position: relative;
+  isolation: isolate;
+  background: radial-gradient(ellipse at 25% 30%, #223650 0%, #112033 41%, #0c1728 75%);
+  border-color: #a68d655f;
+}
+.percurso #astrologias .care-sky__panel { background: #101c2eea; border-color: #7f9bb451; }
+.percurso #astrologias .care-sky__figure::before { animation: none; opacity: .46; }
+.care-sky .care-sky__figure { gap: .65rem; }
+.observatorio__surface, .observatorio__wheel {
+  position: relative;
+  width: min(100%, 34rem); min-width: 0;
+  margin-inline: auto;
+}
+.observatorio__surface { z-index: 1; }
+.observatorio__wheel { aspect-ratio: 1; }
+.observatorio__wheel :is(canvas,[data-sky-astrochart], [data-sky-astrochart] > svg) {
+  display: block; width: 100%; height: auto;
+}
+.observatorio__wheel canvas[hidden],
+.observatorio__wheel [data-sky-astrochart][hidden],
+.care-sky__figure :is(roxy-vedic-kundli,[data-sky-wheel],[data-sky-forms],[data-sky-zoom])[hidden] { display: none; }
+.observatorio-eixos line { stroke: #ffdc9b; stroke-width: 1.5; }
+.observatorio-eixos text { fill: #f6d8a5; font: 700 10px var(--atlas-sans); letter-spacing: .05em; }
+.observatorio-pontos g { cursor: pointer; outline: none; }
+.observatorio-pontos circle { stroke: transparent; stroke-width: 2; fill: transparent; }
+.observatorio-pontos g:is(:hover,:focus-visible,[aria-pressed="true"]) circle { stroke: #9bead3; fill: #83e6d426; }
+[data-sky-astrochart] .atenuado { opacity: .2; }
+[data-sky-astrochart] .relacionado { stroke-width: 2.4; }
+.observatorio__actions {
+  z-index: 1; display: flex; justify-content: center; flex-wrap: wrap; gap: .5rem;
+}
+.care-sky .observatorio__actions button { font-size: .84rem; background: #172b42; padding-inline: .8rem; }
+.care-sky roxy-vedic-kundli {
+  --roxy-bg: #101d30;
+  --roxy-surface: #172940;
+  --roxy-fg: #f7ecd8;
+  --roxy-accent: #eacf96;
+  --roxy-radius: .6rem;
+  --roxy-chart-max-width: 25rem;
+  display: block;
+  width: 100%;
+}
+.observatorio__dialog {
+  width: min(43rem, 94vw); max-width: none; max-height: 94dvh;
+  padding: .6rem .85rem 1rem; border: 1px solid #e1be7c7d; border-radius: .65rem;
+  background: #111e32;
+  color: #fff0cc;
+}
+.observatorio__dialog::backdrop { background: #050a15e0; }
+.observatorio__dialog .observatorio__wheel { width: min(100%, 76dvh); }
+.observatorio__dialog [data-sky-close] { display: block; min-width: 44px; margin-left: auto; font-size: 1.25rem; }

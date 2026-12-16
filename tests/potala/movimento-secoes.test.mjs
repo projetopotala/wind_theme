@@ -45,8 +45,8 @@ test("Atendimentos mantém acolhimento, formas de acesso e descoberta de prátic
   const obrigatorios = [
     "Atendimentos",
     "O cuidado começa por onde você está.",
-    "Compreender vem antes de escolher.",
-    "Mais de 150 possibilidades de cuidado",
+    "Antes de começar",
+    "nove famílias de técnicas",
     "Céu de agora",
     "Você não precisa escolher sozinho.",
     "Presencial e online",
@@ -68,7 +68,7 @@ test("Atendimentos mantém acolhimento, formas de acesso e descoberta de prátic
 test("a navegação fixa do Atlas aponta para as seções e acompanha a leitura", () => {
   const menu = html.match(/<nav class="atlas-nav"[\s\S]*?<\/nav>/)?.[0] || "";
   const links = [...menu.matchAll(/href="#([\w-]+)"/g)].map((item) => item[1]);
-  assert.deepEqual(links, ["caminhos", "orientacao", "explorar-atendimentos", "tecnicas", "lista-oraculos", "astrologias", "catalogo"]);
+  assert.deepEqual(links, ["caminhos", "leituras-de-cuidado", "orientacao", "explorar-atendimentos", "tecnicas", "lista-oraculos", "astrologias", "catalogo"]);
   for (const alvo of links) assert.ok(html.includes(`id="${alvo}"`), alvo);
   assert.match(html, /href="oraculos\.html">Conhecer os Oráculos/);
   assert.match(html, /data-atlas-progress/);

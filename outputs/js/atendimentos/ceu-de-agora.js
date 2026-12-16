@@ -1,3 +1,6 @@
+import { revelarElemento } from "./movimento.js";
+import { montarObservatorio } from "./ceu-observatorio.js";
+
 const FUSO = "America/Sao_Paulo";
 const HORA = 3_600_000;
 const HORARIO = new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, dateStyle: "long", timeStyle: "short" });
@@ -32,6 +35,12 @@ function dentroDoPeriodo(data) {
 function iniciar(raiz, { LOCAIS, calcularCeu, aplicarLeitura, formatarLongitude }, montarMapa) {
   const buscar = (chave) => raiz.querySelector(`[data-sky-${chave}]`);
   const cidade = buscar("city");
+  for (const [id, local] of Object.entries(LOCAIS)) cidade.add(new Option(local.nome, id));
+  const percurso = buscar("tour");
+  const capitais = Object.keys(LOCAIS).filter(id => id !== "indaiatuba");
+  const relogios = new Map();
+  let visitando = false;
+  let tempoDaVisita;
   const linha = buscar("reading");
   const campo = buscar("date");
   const horario = buscar("timestamp");
@@ -40,7 +49,14 @@ function iniciar(raiz, { LOCAIS, calcularCeu, aplicarLeitura, formatarLongitude 
   const status = buscar("status");
   const visoes = [...raiz.querySelectorAll("[data-sky-view]")];
   const passos = [...raiz.querySelectorAll("[data-sky-step]")];
-  const desenhar = montarMapa(buscar("chart"), selecionarCorpo);
+  const desenhar = montarObservatorio(buscar("observatorio"), montarMapa, id => {
+    if (id && visao !== "planetas") {
+      visoes.find(botao => botao.dataset.skyView === "planetas").click();
+    }
+    selecionarCorpo(id);
+    const ativo = painel.querySelector('[aria-pressed="true"]');
+    if (ativo) painel.scrollTop += ativo.getBoundingClientRect().top - painel.getBoundingClientRect().top - painel.clientHeight / 3;
+  }, formatarLongitude);
   let instante;
   let ceu;
   let mapa;
@@ -52,7 +68,7 @@ function iniciar(raiz, { LOCAIS, calcularCeu, aplicarLeitura, formatarLongitude 
 
   function selecionarCorpo(id) {
     destaque = destaque === id ? undefined : id;
-    desenhar(mapa, destaque);
+    desenhar(mapa, destaque, false, linha.value);
     if (visao === "planetas") {
       for (const botao of painel.querySelectorAll("[data-sky-body]")) {
         botao.setAttribute("aria-pressed", String(botao.dataset.skyBody === destaque));
@@ -111,7 +127,7 @@ function iniciar(raiz, { LOCAIS, calcularCeu, aplicarLeitura, formatarLongitude 
     }
   }
 
-  function renderizarLeitura() {
+  function renderizarLeitura(animarMapa = false) {
     mapa = aplicarLeitura(ceu, linha.value);
     if (!mapa.planetas.some(({ id }) => id === destaque)) destaque = undefined;
     buscar("method").textContent = mapa.metodo;
@@ -121,18 +137,29 @@ function iniciar(raiz, { LOCAIS, calcularCeu, aplicarLeitura, formatarLongitude 
     const retrogrados = mapa.planetas.filter(({ retrogrado }) => retrogrado).map(({ nome }) => nome);
     buscar("retrogrades").textContent = retrogrados.length ? `Retrógrados · ${retrogrados.join(", ")}` : "Sem planetas retrógrados nesta leitura";
     buscar("angles").textContent = `ASC ${formatarLongitude(mapa.asc)} · MC ${formatarLongitude(mapa.mc)}`;
-    desenhar(mapa, destaque);
+    const escola = { moderna: "Astrologia Moderna", tradicional: "Astrologia Tradicional", vedica: "Astrologia Védica (Indiana)" }[linha.value];
+    const agendar = buscar("booking");
+    agendar.dataset.abrirEscola = escola;
+    agendar.textContent = "Consultar " + escola + " ↗";
+    agendar.href = "?busca=" + encodeURIComponent(escola) + "#explorar-atendimentos";
+    desenhar(mapa, destaque, animarMapa, linha.value);
     montarLista();
   }
 
-  function mostrar(data) {
+  function mostrar(data, transicao = false) {
+    const animarMapa = transicao || instante && Math.abs(+data - +instante) === HORA;
     instante = data;
     ceu = calcularCeu(data, LOCAIS[cidade.value]);
     horario.dateTime = data.toISOString();
     horario.textContent = HORARIO.format(data);
+    const local = LOCAIS[cidade.value];
+    if (!relogios.has(local.fuso)) relogios.set(local.fuso, new Intl.DateTimeFormat("pt-BR", {
+      timeZone: local.fuso, hour: "2-digit", minute: "2-digit", second: "2-digit", timeZoneName: "shortOffset",
+    }));
+    buscar("local").textContent = local.nome + " · " + relogios.get(local.fuso).format(data);
     if (document.activeElement !== campo) campo.value = dataCivil(data);
     for (const passo of passos) passo.disabled = !dentroDoPeriodo(new Date(+data + HORA * Number(passo.dataset.skyStep)));
-    renderizarLeitura();
+    renderizarLeitura(animarMapa);
   }
 
   function atualizarModo(novoModo) {
@@ -146,9 +173,9 @@ function iniciar(raiz, { LOCAIS, calcularCeu, aplicarLeitura, formatarLongitude 
   function agendar() {
     clearTimeout(timer);
     if (modo === "consulta" || document.hidden || !noQuadro) return;
-    const atraso = modo === "agora" ? 60_000 - Date.now() % 60_000 + 25 : 1_000;
+    const atraso = modo === "agora" ? 15_000 - Date.now() % 15_000 + 25 : 1_000;
     timer = setTimeout(() => {
-      if (modo === "agora") mostrar(new Date());
+      if (modo === "agora") mostrar(new Date(), true);
       else {
         const proximo = new Date(+instante + HORA);
         if (dentroDoPeriodo(proximo)) mostrar(proximo);
@@ -164,8 +191,37 @@ function iniciar(raiz, { LOCAIS, calcularCeu, aplicarLeitura, formatarLongitude 
     agendar();
   }
 
-  cidade.addEventListener("change", () => mostrar(modo === "agora" ? new Date() : instante));
-  linha.addEventListener("change", () => { painel.scrollTop = 0; renderizarLeitura(); });
+  function programarVisita() {
+    clearTimeout(tempoDaVisita);
+    if (visitando && noQuadro && !document.hidden) tempoDaVisita = setTimeout(avancarCapital, 8500);
+  }
+  function realcarLocal() {
+    revelarElemento(buscar("angles"));
+    if (visao === "casas") revelarElemento(painel);
+  }
+  function realcarTradicao() {
+    revelarElemento(buscar("method").parentElement);
+  }
+  function avancarCapital() {
+    cidade.value = capitais[(capitais.indexOf(cidade.value) + 1) % capitais.length];
+    linha.selectedIndex = (linha.selectedIndex + 1) % linha.options.length;
+    mostrar(instante, true);
+    realcarLocal();
+    realcarTradicao();
+    programarVisita();
+  }
+  function visitar(ativo) {
+    visitando = ativo;
+    percurso.setAttribute("aria-pressed", String(ativo));
+    percurso.textContent = ativo ? "Pausar percurso" : "Percorrer capitais";
+    if (ativo) avancarCapital();
+    else programarVisita();
+  }
+  percurso.addEventListener("click", () => visitar(!visitando));
+  raiz.addEventListener("focusin", evento => { if (visitando && evento.target !== percurso) visitar(false); });
+  raiz.addEventListener("pointerdown", evento => { if (visitando && !percurso.contains(evento.target)) visitar(false); });
+  cidade.addEventListener("change", () => { visitar(false); mostrar(instante, true); realcarLocal(); });
+  linha.addEventListener("change", () => { visitar(false); painel.scrollTop = 0; renderizarLeitura(true); realcarTradicao(); });
   painel.addEventListener("click", (evento) => {
     const botao = evento.target.closest("[data-sky-body]");
     if (botao) selecionarCorpo(botao.dataset.skyBody);
@@ -201,10 +257,12 @@ function iniciar(raiz, { LOCAIS, calcularCeu, aplicarLeitura, formatarLongitude 
   });
   new IntersectionObserver((entradas) => {
     noQuadro = entradas.at(-1).isIntersecting;
+    programarVisita();
     if (noQuadro && modo === "agora") mostrar(new Date());
     agendar();
   }).observe(raiz);
   document.addEventListener("visibilitychange", () => {
+    programarVisita();
     if (noQuadro && !document.hidden && modo === "agora") mostrar(new Date());
     agendar();
   });

@@ -19,7 +19,12 @@ test("o elenco inteiro pode ser consultado sem JavaScript e preserva os totais p
     const bloco = secao(id);
     assert.ok(bloco, id);
     assert.equal((bloco.match(/<li(?:\s|>)/g) || []).length, total);
-    if (id !== "tecnicas") assert.doesNotMatch(bloco, /<details\b|Ver mais/i);
+    if (id !== "tecnicas") {
+      const lista = bloco.match(/<ul class="care-elenco-lista"[^>]*>/)?.[0] || "";
+      assert.ok(lista);
+      assert.doesNotMatch(lista, /hidden/);
+      assert.doesNotMatch(bloco, /<details[^>]*>(?:(?!<\/details>)[\s\S])*?<ul class="care-elenco-lista"/);
+    }
   }
   const tecnicas = secao("tecnicas");
   const grupos = [...tecnicas.matchAll(/<details class="care-tecnicas-grupo" id="categoria-[^"]+">\s*<summary>\s*<img src="(media\/tecnicas\/[^"]+\.webp)"[^>]*>\s*<span>[^<]+<\/span>\s*<\/summary>\s*<ul[^>]+>([\s\S]*?)<\/ul>\s*<\/details>/g)];
@@ -32,8 +37,9 @@ test("o elenco inteiro pode ser consultado sem JavaScript e preserva os totais p
   assert.match(diretorio, /normalizeResourceQuery/);
 });
 
-test("a entrada principal leva ao território próprio e as 77 fichas mantêm seus IDs", () => {
-  assert.match(atendimentos, /href="oraculos\.html">Conhecer os Oráculos/);
+test("o acervo completo tem acesso direto e as 77 fichas mantêm seus IDs", () => {
+  const indice = atendimentos.match(/<div class="oracle-index">[\s\S]*?<\/div>/)?.[0] || "";
+  assert.match(indice, /<a href="oraculos\.html">[^<]+<\/a>/);
   assert.match(oraculos, /<h1>Oráculos<\/h1>/);
   assert.equal((oraculos.match(/data-oraculo>/g) || []).length, 77);
   for (const id of ["baralho-cigano", "buzios", "i-ching", "runas-nordicas", "taro-de-marselha", "taro-de-waite", "oraculo-da-deusa", "leitura-oracular-contextual"]) {

@@ -1,0 +1,56 @@
+.abertura-editorial {
+  --papel: #f9f1df; --tinta: #17152a; --sol: #ffb647;
+  color: var(--papel); background: #333bcb;
+}
+.mesa { position: relative; isolation: isolate; height: clamp(38rem, 77svh, 57rem); overflow: hidden; background: #333bcb; }
+.mesa__fundo, .mesa__fundo img, .mesa__luz { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.mesa__fundo img { object-fit: cover; object-position: center; }
+.mesa__luz { background: radial-gradient(ellipse at center, #fff6cb44, transparent 65%); width: 48%; height: 100%; opacity: 0; transform: translateX(8%); transition: transform .35s,opacity .35s; mix-blend-mode: soft-light; }
+.mesa:has(.mesa__objeto:is(:hover,:focus-visible)) .mesa__luz { opacity: 1; }
+.mesa:has(.mesa__oraculo:is(:hover,:focus-visible)) .mesa__luz {transform:translateX(80%)}
+.mesa:has(.mesa__astro:is(:hover,:focus-visible)) .mesa__luz {transform:translateX(155%)}
+.mesa__titulo { position:absolute; top:19%; left:var(--atlas-gutter); pointer-events:none; }
+#inicio .mesa__titulo h1 { color: var(--papel); margin:0; font:400 clamp(5rem,10.9vw,11.5rem)/.93 var(--atlas-display); letter-spacing:-.043em; }
+#inicio .mesa__titulo p { color:var(--papel); font:italic 400 clamp(1.7rem,2.8vw,3rem)/1.12 var(--atlas-display); margin:.55em 0 0 .12em; }
+.mesa__objeto { position:absolute; z-index:1; display:inline-flex; align-items:center; gap:.85rem; padding:.5rem .55rem .5rem 1rem; min-height:46px; border-radius:3rem; background:var(--papel); color:var(--tinta); font:700 .94rem/1.15 var(--atlas-sans); text-decoration:none; box-shadow:0 3px 18px #14114720; }
+.mesa__objeto i { display:grid;place-items:center;width:1.9rem;height:1.9rem;border-radius:50%;border:1px solid #17152a55;font:normal 1.1rem/1 var(--atlas-sans);}
+.mesa__objeto:is(:hover,:focus-visible) i {background:var(--sol); border-color:var(--tinta)}
+.mesa__papel { left:13%; top:81%; transform:rotate(-5deg); }
+.mesa__oraculo {left:52%;top:81%;}
+.mesa__astro {right:7%;top:48%;}
+.mesa__conchas { position:absolute; width:clamp(195px,22vw,365px); height:auto; max-width:none; left:42%; bottom:104%; transform:translateX(-50%) rotate(-13deg); filter:drop-shadow(.5rem 1rem .65rem #14113677); transition: transform .35s ease-out; }
+.mesa__oraculo:is(:hover,:focus-visible) img {transform:translateX(-50%) rotate(-7deg) scale(1.07)}
+.mesa__base { display:flex;align-items:center;gap:2.3rem;padding:.95rem var(--atlas-gutter);background:#202879;color:var(--papel); }
+.mesa__base a {color:inherit;font:700 .9rem/1.2 var(--atlas-sans);min-height:44px;display:inline-flex;align-items:center;gap:1rem;text-underline-offset:.3em;}
+.mesa__guia {margin-right:auto;text-decoration:none}
+.mesa__base .abertura__agenda {color:var(--tinta);background:var(--sol);border-radius:3rem;padding:.7rem 1.25rem;text-decoration:none;}
+#caminhos {padding-block:clamp(3rem,6vw,6rem)}
+#caminhos .atlas-intent__tabs a[aria-selected="true"] {background:#232975;color:#f9f1df;}
+#inicio :focus-visible {outline:3px solid #17152a;box-shadow:0 0 0 6px #fff6dc;}
+@media(max-width:720px) {
+ .mesa {height:clamp(32rem,67svh,40rem)}
+ .mesa__titulo {top:20%;left:1.1rem;}
+ #inicio .mesa__titulo h1 {font-size:clamp(4.3rem,16vw,7rem)}
+ #inicio .mesa__titulo p {font-size:1.55rem}
+ .mesa__objetos {position:absolute;bottom:1.1rem;left:.7rem;right:.7rem;display:flex;justify-content:center;gap:.3rem;}
+ .mesa__objeto {position:static;transform:none;min-height:46px;padding:.5rem .65rem;font-size:clamp(.7rem,3vw,.88rem);gap:.3rem;}
+ .mesa__objeto i {width:auto;height:auto;border:none;font-size:.9rem;}
+ .mesa__conchas {width:clamp(190px,61vw,310px);bottom:calc(100% + 1.1rem);left:55%;}
+ .mesa__base {gap:.5rem .9rem;padding:.65rem 1rem;justify-content:space-between;flex-wrap:wrap;}
+ .mesa__base a {font-size:.79rem}
+ .mesa__base .mesa__guia {display:none}
+ body[data-care-atlas] .pa-bolinha:not(:focus-visible) .pa-bolinha__texto {display:none}
+}
+@media(prefers-reduced-motion:reduce){.mesa__conchas,.mesa__luz{transition:none}}
+
+
+.mesa__bilhete {position:absolute;left:5.5%;top:78%;font:italic 400 clamp(1.3rem,2.6vw,3rem)/1 var(--atlas-display);color:#302a37;transform:rotate(9deg);pointer-events:none;}
+.mesa__papel {top:88%;left:11%;}
+.mesa::before {content:"";position:absolute;inset:0 0 auto;height:6.5rem;z-index:0;background:linear-gradient(#17153999,transparent);pointer-events:none;}
+@media(min-width:721px) {
+ .mesa__astro::before {content:"";position:absolute;bottom:110%;width:clamp(85px,12vw,220px);right:-10%;height:clamp(85px,12vw,220px);border-radius:50%;}
+ .mesa__papel::before {content:"";position:absolute;bottom:100%;width:120%;height:3rem;left:-20%;}
+}
+@media(max-width:720px){.mesa__bilhete{display:none}}
+
+.primeira-visita summary { width:fit-content; padding-block:.75rem; min-height:44px; cursor:pointer; }

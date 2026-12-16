@@ -170,14 +170,16 @@ export function montarRodaAstrologias(secao, entradas, abrirFicha) {
   }).observe(palco);
   movimentoReduzido.addEventListener("change", () => apontar(Math.round(destino), true));
 
-  lista.hidden = true;
-  alternarLista.hidden = false;
-  alternarLista.addEventListener("click", () => {
-    listaAberta = !listaAberta;
-    lista.hidden = !listaAberta;
-    alternarLista.setAttribute("aria-expanded", String(listaAberta));
-    alternarLista.textContent = listaAberta ? "Recolher lista" : "Ver lista completa";
-  });
+  if (lista && alternarLista) {
+    lista.hidden = true;
+    alternarLista.hidden = false;
+    alternarLista.addEventListener("click", () => {
+      listaAberta = !listaAberta;
+      lista.hidden = !listaAberta;
+      alternarLista.setAttribute("aria-expanded", String(listaAberta));
+      alternarLista.textContent = listaAberta ? "Recolher lista" : "Ver lista completa";
+    });
+  }
 
   return {
     atualizar() {
@@ -190,7 +192,7 @@ export function montarRodaAstrologias(secao, entradas, abrirFicha) {
       visiveis = filtradas;
       raiz.hidden = visiveis.length === 0;
       raiz.classList.toggle("care-astro-wheel--single", visiveis.length === 1);
-      lista.hidden = !listaAberta || raiz.hidden;
+      if (lista && alternarLista) lista.hidden = !listaAberta || raiz.hidden;
       palco.replaceChildren(...visiveis.map(({ elemento }) => elemento));
       if (raiz.hidden) {
         atual?.elemento.setAttribute("aria-selected", "false");

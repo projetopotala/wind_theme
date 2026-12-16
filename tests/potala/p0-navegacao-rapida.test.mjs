@@ -88,8 +88,8 @@ test("quem abre o agendamento sem conta entende o que fazer", () => {
 
 test("Atendimentos oferece a solicitação no topo e no fechamento pela rota existente", () => {
   const pagina = ler("atendimentos.html");
-  const hero = pagina.match(/<section class="care-hero atlas-hero"[\s\S]*?<\/section>/)?.[0] || "";
-  assert.match(hero, /href="\/meu-potala\/atendimentos">Solicitar atendimento/);
+  const hero = pagina.match(/<section id="inicio"[\s\S]*?<\/section>/)?.[0] || "";
+  assert.match(hero, /href="\/meu-potala\/atendimentos">Agendar atendimento/);
   assert.match(pagina, /Entre na sua conta para escolher profissional e horário/);
   const fechamento = pagina.match(/id="primeiro-passo"[\s\S]*?<\/section>/)?.[0] || "";
   assert.match(fechamento, /href="\/meu-potala\/atendimentos">Solicitar atendimento/);

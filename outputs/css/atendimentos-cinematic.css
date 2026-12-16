@@ -1,0 +1,545 @@
+/* Cinematic Organic Futurism — abertura, portais e fita. O cenário continua sendo a paisagem real. */
+.atlas {
+  --potala-black: #080807;
+  --potala-gold: #c9a05d;
+  --potala-gold-light: #e9c783;
+  --potala-gold-highlight: #f9e4b0;
+  --potala-ivory: #f5efe2;
+  --potala-gold-gradient: linear-gradient(115deg, #76501f 0%, #c9a05d 25%, #f9e4b0 45%, #e9c783 60%, #a87b35 100%);
+}
+
+.cine-fita {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 100%;
+  height: 22%;
+  pointer-events: none;
+  opacity: .78;
+  mix-blend-mode: screen;
+}
+.cine-fita path { filter: drop-shadow(0 0 6px #dcaa4888); }
+.cine-cenas { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.cine-cenas img,
+.cine-cenas .cine-placa {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+  opacity: 0;
+}
+.cine-placa img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 1;
+  transition: opacity .6s ease;
+}
+html[data-cine="high"] .cine-cenas { transform: translate3d(var(--px, 0), var(--py, 0), 0); }
+.cine-fita-tela {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--fita, 0) * 22%);
+  z-index: 2;
+  width: 100%;
+  height: 34%;
+  pointer-events: none;
+}
+html[data-cine="high"] .percurso__janela > .cine-fita { opacity: 0; }
+html[data-cine="high"] .cine-fita-tela[hidden] + .cine-fita { opacity: .78; }
+.familia-em-foco__texto {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr);
+  gap: .4rem 1.3rem;
+  align-items: end;
+  padding: 0 0 1.2rem;
+  background: #100e0ce8;
+  border-top: 1px solid #e9c78366;
+}
+.cine-familia-foto { position: relative; grid-row: 1 / span 5; min-height: 16rem; }
+.cine-familia-foto img {
+  width: 100%;
+  height: 100%;
+  min-height: 16rem;
+  object-fit: cover;
+  transform: scale(calc(1.05 - var(--cena, 0) * .04));
+}
+.cine-familia-foto [data-family-prev] { position: absolute; inset: 0; }
+.cine-familia-foto [data-family-image] { position: relative; transition: opacity .45s ease; }
+.familia-em-foco__texto.cine-trocando [data-family-image] { opacity: .35; }
+#tecnicas .care-spiral {
+  opacity: calc(.58 + (1 - var(--montagem, 1)) * .42);
+  transform: scale(calc(.94 + var(--montagem, 1) * .06));
+}
+[data-family-links] { display: flex; flex-wrap: wrap; gap: .4rem 1rem; margin: .2rem 1.1rem 1rem; }
+[data-family-links] a { color: var(--potala-gold-light); min-height: 44px; display: inline-flex; align-items: center; }
+.familia-em-foco__texto :is(h4, p, button) { margin-inline: 1.1rem; }
+.oracle-gallery__plate { position: relative; isolation: isolate; }
+.oracle-fan, .oracle-fan::before, .oracle-fan::after {
+  position: absolute;
+  width: 42%;
+  height: 68%;
+  border: 1px solid #e9c78388;
+  border-radius: .55rem;
+  background: linear-gradient(160deg, #f9e4b066, transparent 40%), linear-gradient(#3a2c1c, #120f0c);
+  box-shadow: 0 18px 28px #0008;
+}
+.oracle-fan { left: 18%; top: 14%; transform: rotate(-16deg); }
+.oracle-fan::before { content: ""; left: 38%; top: 0; transform: rotate(18deg); }
+.oracle-fan::after { content: ""; left: 18%; top: 4%; transform: rotate(7deg); }
+.oracle-gallery__plate img { position: relative; z-index: 1; width: min(210px, 72%); height: auto; aspect-ratio: 2 / 3; object-fit: cover; }
+#lista-oraculos .oracle-gallery__open {
+  border-radius: 999px;
+  background: var(--potala-gold-gradient);
+  color: #100c06;
+  text-decoration: none;
+}
+.percurso #astrologias { position: relative; }
+.percurso #astrologias::before {
+  content: "";
+  position: absolute;
+  inset: 8% 6% auto;
+  height: 46%;
+  pointer-events: none;
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 30%, #f9e4b0, transparent),
+    radial-gradient(1px 1px at 28% 62%, #e9c783, transparent),
+    radial-gradient(1.5px 1.5px at 46% 22%, #fff6dd, transparent),
+    radial-gradient(1px 1px at 71% 48%, #e9c783, transparent),
+    radial-gradient(1.5px 1.5px at 84% 28%, #f9e4b0, transparent);
+  opacity: .8;
+}
+.percurso #astrologias .care-sky { box-shadow: 0 0 0 1px #e9c78344, 0 24px 60px #0008; }
+#primeiro-passo .atlas-actions { display: flex; flex-wrap: wrap; gap: .7rem; }
+#primeiro-passo .atlas-button--glass { order: -1; border: 1px solid #e9c783; border-radius: 999px; background: var(--potala-gold-gradient); color: #100c06; }
+#primeiro-passo .atlas-button--primary { border: 1px solid #e9c78388; border-radius: 999px; background: #100e0bcc; color: var(--potala-ivory); }
+.atlas .atlas-access { background: #080807; color: var(--potala-ivory); }
+.atlas .atlas-access__grid { grid-template-columns: 1.35fr .85fr; }
+.atlas .atlas-access__grid article { background: #171510; color: var(--potala-ivory); border-top: 1px solid #c9a05d44; }
+.atlas .atlas-access__grid article:first-child {
+  grid-row: span 2;
+  min-height: 22rem;
+  background:
+    linear-gradient(#08080766, #080807d0),
+    url("../media/atendimentos-editorial/conversa.webp") center 30% / cover;
+}
+.atlas .atlas-access__grid :is(h3, p, a) { color: var(--potala-ivory); }
+@supports (animation-timeline: view()) {
+  #caminhos .atlas-intent__tabs a {
+    animation: cine-portal linear both;
+    animation-timeline: view();
+    animation-range: entry 8% cover 42%;
+  }
+  #caminhos .atlas-intent__tabs a:nth-child(2) { animation-range: entry 14% cover 48%; }
+  #caminhos .atlas-intent__tabs a:nth-child(3) { animation-range: entry 20% cover 54%; }
+  #caminhos .atlas-intent__tabs a:nth-child(4) { animation-range: entry 26% cover 60%; }
+  #caminhos .atlas-intent__tabs a:nth-child(5) { animation-range: entry 32% cover 66%; }
+}
+@keyframes cine-portal {
+  from { opacity: 0; transform: translateY(42px) scale(.94); }
+  to { opacity: 1; transform: none; }
+}
+.percurso.paisagem-pausada .cine-fita { opacity: .4; }
+
+.cine-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2rem 3rem;
+}
+.cine-hero__copy { max-width: 44rem; min-width: 0; }
+.cine-mask { display: block; overflow: clip; }
+.cine-mask > span { display: inline-block; animation: cine-sobe .9s cubic-bezier(.22, 1, .36, 1) both; }
+.cine-hero__linha .cine-mask > span { animation-delay: .18s; }
+@keyframes cine-sobe {
+  from { transform: translateY(108%); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+#inicio.cine-hero h1 { margin: 0 0 .2rem; font-size: clamp(4rem, 7vw, 7.25rem); }
+.cine-hero__linha {
+  margin: 0 0 1rem;
+  max-width: 16ch;
+  color: var(--potala-gold-light);
+  font: italic 400 clamp(1.8rem, 3.2vw, 3.15rem)/1.05 var(--atlas-display);
+}
+.cine-hero__linha em { color: var(--potala-gold-highlight); }
+.cine-hero__lead { max-width: 42ch; margin: 0 0 1.3rem; color: #f3eadc; font-size: clamp(1rem, 1.3vw, 1.15rem); line-height: 1.6; }
+.cine-hero__acoes { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: 1rem; }
+.cine-hero__atalhos {
+  display: grid;
+  align-content: center;
+  gap: .15rem;
+  margin: 0;
+  padding-left: 1rem;
+  border-left: 1px solid #e9c78355;
+}
+.cine-hero__atalhos a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--potala-ivory);
+  font: 650 .92rem/1.2 var(--atlas-sans);
+  text-decoration: none;
+}
+.cine-hero__atalhos a:hover { color: var(--potala-gold-highlight); }
+.cine-hero__rolar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin: 0;
+  color: #e7d7b8;
+  font: 600 .82rem/1 var(--atlas-sans);
+}
+.cine-hero__rolar a { color: inherit; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; gap: .4rem; }
+
+.cine-busca {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  max-width: 38rem;
+  min-height: 3.6rem;
+  padding: 0 1rem;
+  border: 1px solid #e9c78366;
+  border-radius: 999px;
+  background: #f7f1e6;
+  color: #1a140e;
+}
+.cine-busca:focus-within { box-shadow: 0 0 0 3px #f9e4b055; }
+.cine-busca input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: 500 1rem/1.3 var(--atlas-sans);
+}
+.cine-busca input:focus { outline: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+.gold-button, .outline-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .7rem;
+  min-height: 54px;
+  padding: .8rem 1.35rem;
+  border-radius: 999px;
+  font: 650 .95rem/1 var(--atlas-sans);
+  text-decoration: none;
+  cursor: pointer;
+}
+.gold-button {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid #e9c783;
+  color: #100c06;
+  background: var(--potala-gold-gradient);
+}
+.gold-button::before {
+  content: "";
+  position: absolute;
+  inset: -50%;
+  z-index: -1;
+  background: linear-gradient(115deg, transparent 35%, #ffffff59 50%, transparent 65%);
+  transform: translateX(-90%);
+  transition: transform .65s ease;
+}
+@media (hover: hover) {
+  .gold-button:hover::before { transform: translateX(90%); }
+  .gold-button:hover { transform: translateY(-2px); }
+}
+.gold-button:active { transform: scale(.98); }
+.gold-button:focus-visible, .outline-button:focus-visible, .cine-hero__atalhos a:focus-visible {
+  outline: 2px solid #f9e4b0;
+  outline-offset: 4px;
+}
+.outline-button {
+  border: 1px solid #e9c78388;
+  background: #100e0bcc;
+  color: var(--potala-ivory);
+}
+.outline-button:hover { background: #c9a05d2e; }
+
+#caminhos .atlas-intent__tabs a:nth-child(1) { --portal: url("../media/atendimentos-conversa.webp"); }
+#caminhos .atlas-intent__tabs a:nth-child(2) { --portal: url("../media/tecnicas/massagens.webp"); }
+#caminhos .atlas-intent__tabs a:nth-child(3) { --portal: url("../media/astrologias/05-vocacional.jpg"); }
+#caminhos .atlas-intent__tabs a:nth-child(4) { --portal: url("../media/tecnicas/reiki.webp"); }
+#caminhos .atlas-intent__tabs a:nth-child(5) { --portal: url("../media/oraculos-reais/baralho-cigano.webp"); }
+
+@media (min-width: 900px) {
+  #caminhos .atlas-intent__grid { grid-template-columns: minmax(0, 1fr); }
+  #caminhos .atlas-intent__tabs {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: .75rem;
+    border: 0;
+    background: transparent;
+  }
+  #caminhos .atlas-intent__tabs a {
+    min-height: 15rem;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 1.1rem .7rem 1.35rem;
+    border: 1px solid #e9c78355;
+    border-radius: 8rem 8rem 1rem 1rem;
+    background:
+      linear-gradient(180deg, transparent 12%, #100e0bd0 74%),
+      var(--portal) center 35% / cover no-repeat;
+    color: #f5efe2;
+    text-align: center;
+    box-shadow: inset 0 0 0 1px #f9e4b01f, 0 16px 36px #00000073;
+  }
+  #caminhos .atlas-intent__tabs a[aria-selected="true"] {
+    border-color: #f9e4b0;
+    background:
+      linear-gradient(180deg, #f9e4b022, #100e0c99 78%),
+      var(--portal) center 30% / cover no-repeat;
+    box-shadow: inset 0 0 0 1px #f9e4b0, 0 16px 36px #00000073;
+    color: #fff8ea;
+  }
+  #caminhos .atlas-intent__tabs a:hover:not([aria-selected="true"]) { color: #fff6e4; border-color: #f9e4b0; }
+  #caminhos .atlas-scene__copy a:first-of-type {
+    display: inline-flex;
+    align-items: center;
+    min-height: 48px;
+    margin-top: .4rem;
+    padding: .65rem 1.1rem;
+    border-radius: 999px;
+    background: var(--potala-gold-gradient);
+    color: #100c06;
+    text-decoration: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .cine-hero__rolar .praca-pausa { position: static; margin-left: 0; }
+}
+@media (max-width: 899px) {
+  .familia-em-foco__texto { grid-template-columns: minmax(0, 1fr); }
+  .cine-familia-foto { grid-row: auto; }
+  .cine-familia-foto img { height: 11rem; }
+  .atlas .atlas-access__grid { grid-template-columns: minmax(0, 1fr); }
+  .atlas .atlas-access__grid article:first-child { grid-row: auto; min-height: 16rem; }
+  .cine-hero { grid-template-columns: minmax(0, 1fr); align-items: start; }
+  .cine-hero__atalhos {
+    grid-template-columns: 1fr 1fr;
+    border-left: 0;
+    padding-left: 0;
+    border-top: 1px solid #e9c78344;
+    padding-top: .4rem;
+  }
+  #inicio.cine-hero h1 { font-size: clamp(3.1rem, 14vw, 4.6rem); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cine-mask > span, #caminhos .atlas-intent__tabs a { animation: none; transform: none; opacity: 1; }
+  .percurso__paisagem { transform: none; }
+  .gold-button::before, .gold-button:hover { transform: none; transition: none; }
+  .cine-fita path { filter: none; }
+  .familia-em-foco__texto img, .cine-aneis, .cine-leque button, #tecnicas .care-spiral { transition: none; transform: none; opacity: 1; }
+}
+
+.percurso__janela {
+  clip-path: inset(calc(var(--porta, 0) * 11%) calc(var(--porta, 0) * 18%) round calc(var(--porta, 0) * 36px));
+}
+.cine-fita { height: calc(16% + var(--fita, 0) * 12%); }
+.cine-busca.cine-busca--compacta {
+  position: fixed;
+  z-index: 40;
+  top: 4.7rem;
+  left: 50%;
+  width: min(36rem, calc(100vw - 1.5rem));
+  translate: -50% 0;
+  background: #100e0cf2;
+  color: var(--potala-ivory);
+  border-color: #e9c783aa;
+}
+html[data-cine="low"] .percurso__janela:not([data-abertura]) .percurso__agua { display: none; }
+.percurso__janela > :is(.cine-fita, .cine-fita-tela) { filter: opacity(var(--fita-abertura, 0)); }
+@media (prefers-reduced-motion: reduce) {
+  .percurso__janela > :is(.cine-fita, .cine-fita-tela) { filter: none; }
+}
+html[data-cine="reduced"] .cine-aneis { opacity: .35; transform: none; }
+.cine-aneis {
+  position: absolute;
+  right: 6%;
+  top: 8%;
+  width: min(46vw, 28rem);
+  height: auto;
+  pointer-events: none;
+  opacity: calc(.15 + var(--cena, 0) * .7);
+  transform: scale(calc(.88 + var(--cena, 0) * .12));
+}
+.cine-aneis circle {
+  fill: none;
+  stroke: #e9c783;
+  stroke-width: .6;
+  stroke-dasharray: 490;
+  stroke-dashoffset: calc((1 - var(--montagem, 0)) * 490);
+}
+.cine-praca-passos { display: none; }
+.oracle-gallery__samples button {
+  width: 7.2rem;
+  min-height: 9.5rem;
+  margin-inline: -.35rem;
+  border: 1px solid #e9c78388;
+  border-radius: .55rem;
+  background:
+    linear-gradient(180deg, transparent 20%, #100e0cd4 78%),
+    var(--amostra) center / cover no-repeat;
+  color: #f5efe2;
+  text-decoration: none;
+}
+.oracle-gallery__samples button[data-oracle-sample="baralho-cigano"] { --amostra: url("../media/oraculos-reais/baralho-cigano.webp"); }
+.oracle-gallery__samples button[data-oracle-sample="buzios"] { --amostra: url("../media/oraculos-reais/buzios.webp"); }
+.oracle-gallery__samples button[data-oracle-sample="i-ching"] { --amostra: url("../media/oraculos-reais/i-ching.webp"); }
+.oracle-gallery__samples button:nth-child(1) { transform: rotate(-12deg); }
+.oracle-gallery__samples button:nth-child(2) { transform: translateY(-14px); }
+.oracle-gallery__samples button:nth-child(3) { transform: rotate(12deg); }
+.oracle-gallery__samples button[aria-pressed="true"] {
+  transform: translateY(-18px) scale(1.05);
+  border-color: #f9e4b0;
+  z-index: 1;
+}
+.oracle-gallery__actions button[data-oracle-passo] {
+  min-height: 44px;
+  padding: 0 .8rem;
+  border: 1px solid #e9c78366;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.cine-gaveta {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(28rem, 100vw);
+  height: 100%;
+  max-height: 100%;
+  margin: 0;
+  border: 0;
+  border-left: 1px solid #e9c78355;
+  background: #100e0c;
+  color: #f5efe2;
+  padding: 1.4rem;
+}
+.cine-gaveta::backdrop { background: #08080788; }
+.cine-gaveta__acoes { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.2rem; }
+.cine-gaveta label { display: grid; gap: .3rem; margin-bottom: .8rem; }
+.cine-gaveta select { min-height: 44px; }
+@media (max-width: 767px) {
+  .cine-praca-passos { display: flex; justify-content: space-between; gap: .6rem; margin-bottom: .6rem; }
+  .cine-praca-passos button { min-height: 44px; padding: 0 1rem; border-radius: 999px; border: 1px solid #e9c78388; background: #100e0ccc; color: #f5efe2; }
+  #caminhos .atlas-intent__tabs {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    gap: .7rem;
+    background: transparent;
+    border: 0;
+  }
+  #caminhos .atlas-intent__tabs a {
+    flex: 0 0 78%;
+    scroll-snap-align: center;
+    min-height: 14rem;
+    align-items: flex-end;
+    justify-content: center;
+    border: 1px solid #e9c78355;
+    border-radius: 7rem 7rem .8rem .8rem;
+    background:
+      linear-gradient(180deg, transparent 12%, #100e0bd0 74%),
+      var(--portal) center 35% / cover no-repeat;
+    color: #f5efe2;
+    text-align: center;
+  }
+  .cine-gaveta { inset: auto 0 0; width: 100%; height: auto; max-height: 86svh; border-left: 0; border-top: 1px solid #e9c78355; }
+  .cine-leque { min-height: 0; }
+}
+
+.cine-fita.cine-fita--frente {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 6vh;
+  z-index: 6;
+  width: 100%;
+  height: 16vh;
+  pointer-events: none;
+  opacity: 0;
+}
+.cine-leque {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  min-height: 12rem;
+  margin: .5rem 0 1rem;
+  overflow: clip;
+}
+.cine-leque button {
+  flex: 0 0 6.5rem;
+  min-height: 9rem;
+  margin-inline: -.5rem;
+  padding: .55rem;
+  border: 1px solid #e9c78388;
+  border-radius: .45rem;
+  background: linear-gradient(165deg, #f9e4b066, #2a1d12 42%, #100e0c);
+  color: #f5efe2;
+  cursor: pointer;
+  transform: rotate(var(--giro)) translateY(var(--sobe));
+}
+.cine-leque button[aria-pressed="true"] {
+  z-index: 1;
+  border-color: #f9e4b0;
+  transform: translateY(-18px) scale(1.06);
+}
+.cine-estrelas {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: calc(.25 + var(--montagem, 0) * .75);
+  background:
+    radial-gradient(ellipse at 72% 18%, #76501f66, transparent 46%),
+    radial-gradient(1.4px 1.4px at 8% 20%, #f9e4b0, transparent),
+    radial-gradient(1px 1px at 18% 46%, #e9c783, transparent),
+    radial-gradient(1.6px 1.6px at 31% 16%, #fff6dd, transparent),
+    radial-gradient(1px 1px at 44% 38%, #e9c783, transparent),
+    radial-gradient(1.4px 1.4px at 58% 14%, #f9e4b0, transparent),
+    radial-gradient(1px 1px at 67% 42%, #fff1c9, transparent),
+    radial-gradient(1.5px 1.5px at 79% 22%, #f9e4b0, transparent),
+    radial-gradient(1px 1px at 88% 36%, #e9c783, transparent),
+    radial-gradient(1.2px 1.2px at 93% 12%, #fff6dd, transparent);
+}
+.cine-ligacao {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .8rem;
+  margin: 0 0 1.4rem;
+  padding: 1rem 1.2rem;
+  border: 1px solid #c9a05d44;
+  background: #171510;
+  color: #f5efe2;
+}
+.cine-ligacao p { margin: 0; font: 400 clamp(1.6rem, 3vw, 2.4rem)/1.1 var(--atlas-display); }
+.cine-ligacao a { color: #100c06; background: var(--potala-gold-gradient); border-radius: 999px; padding: .7rem 1rem; min-height: 44px; text-decoration: none; }
+@media (min-width: 900px) and (prefers-reduced-motion: no-preference) {
+  #caminhos, #tecnicas, #lista-oraculos, #astrologias { min-height: 145svh; }
+  #caminhos .atlas-section-head,
+  #tecnicas .familia-em-foco,
+  #lista-oraculos .cine-leque,
+  #astrologias .care-sky {
+    opacity: clamp(0, calc((var(--montagem, 1) - .06) / .22), 1);
+    transform: translateY(calc((1 - var(--montagem, 1)) * 32px));
+  }
+}
+html[data-cine="reduced"] .cine-fita-tela,
+html[data-cine="low"] .cine-fita-tela { display: none; }

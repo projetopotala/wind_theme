@@ -1,0 +1,156 @@
+/* A fotografia acompanha a escala do original disponível no acervo. */
+#lista-oraculos {
+  --sala-tinta: #35252b;
+  --sala-papel: #f4eee3;
+  padding: clamp(1.2rem, 4vw, 4.75rem);
+  background: var(--sala-tinta);
+  color: var(--sala-papel);
+}
+#lista-oraculos #lista-oraculos-titulo,
+#lista-oraculos > .atlas-territory-intro { color: var(--sala-papel); }
+#lista-oraculos .atlas-territory-intro { max-width: 61ch; }
+.oracle-gallery__spread {
+  display: grid;
+  grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+  border-block: 1px solid #99858b;
+}
+.oracle-gallery__plate {
+  display: grid;
+  place-items: center;
+  margin: 0;
+  min-height: 15rem;
+  padding: clamp(1.25rem, 4vw, 3.25rem);
+  background: #283535;
+}
+.oracle-gallery__plate img {
+  display: block;
+  width: 148px;
+  height: 148px;
+  max-width: 100%;
+  object-fit: contain;
+}
+.oracle-gallery__caption { padding: clamp(1.15rem, 3.5vw, 3.25rem); }
+.oracle-gallery label, .oracle-gallery__family {
+  display: block;
+  font: 700 .77rem/1.5 var(--atlas-sans);
+  letter-spacing: .055em;
+}
+.oracle-gallery__family { margin: 1.5rem 0 .3rem; text-transform: uppercase; }
+.oracle-gallery select {
+  width: min(100%, 30rem);
+  min-height: 44px;
+  padding: .5rem;
+  margin-top: .4rem;
+  font: inherit;
+  color: #302529;
+  background: #faf4eb;
+  border: 1px solid #aa979a;
+  border-radius: .2rem;
+}
+.oracle-gallery h4, .oracle-gallery h5 {
+  margin: .35rem 0 .75rem;
+  color: inherit;
+  font: 400 clamp(2rem, 4vw, 3.8rem)/1.05 var(--atlas-display);
+}
+.oracle-gallery p { max-width: 58ch; }
+.oracle-gallery__actions, .oracle-index {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem 1.5rem;
+  margin-block: 1.1rem .35rem;
+}
+.oracle-gallery a, .oracle-gallery button, .oracle-index :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: .4rem 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: 700 .9rem/1.4 var(--atlas-sans);
+  text-decoration: underline;
+  text-underline-offset: .28em;
+  cursor: pointer;
+}
+#lista-oraculos .oracle-gallery__open {
+  padding: .65rem 1.1rem;
+  background: var(--sala-papel);
+  color: var(--sala-tinta);
+  text-decoration: none;
+}
+.oracle-gallery__comparison {
+  margin-top: 1.5rem;
+  padding: clamp(1rem, 3vw, 3rem);
+  background: var(--sala-papel);
+  color: var(--sala-tinta);
+}
+.oracle-gallery__pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.3rem;
+  margin-block: 1.25rem;
+}
+.oracle-gallery__pair article { border-top: 1px solid #a39392; overflow-wrap: anywhere; }
+.oracle-gallery__pair h5 { font-size: clamp(1.7rem, 2.8vw, 2.6rem); }
+#lista-oraculos .care-elenco-lista li { border-color: #77616a; }
+@media (max-width: 680px) {
+  .oracle-gallery__spread, .oracle-gallery__pair { grid-template-columns: minmax(0, 1fr); }
+  .oracle-gallery__plate { min-height: 11rem; padding: 1rem; }
+  #lista-oraculos { padding-inline: 1rem; }
+}
+
+
+.oracle-carousel-view > summary, .astro-wheel-view > summary {
+  width: fit-content;
+  padding-block: .8rem;
+  min-height: 44px;
+  cursor: pointer;
+  font-weight: 650;
+  text-underline-offset: .25em;
+}
+.oracle-carousel-view > summary:hover, .astro-wheel-view > summary:hover { text-decoration: underline; }
+#lista-oraculos .oracle-index a, #lista-oraculos .care-elenco-lista a { color: var(--sala-papel); }
+
+.oracle-gallery__plate {
+  align-content: center;
+  gap: 1rem;
+  background: radial-gradient(ellipse at 48% 45%, #45514a, #273334 75%);
+}
+.oracle-gallery__plate img {
+  box-sizing: content-box;
+  padding: clamp(.9rem, 2vw, 1.8rem);
+  background: #f1e7d5;
+  box-shadow: 2px 7px 18px #0e1d1a66;
+}
+.oracle-gallery__plate figcaption {
+  color: #e3dfd3;
+  font: 500 .77rem/1.45 var(--atlas-sans);
+}
+.oracle-gallery__samples { display: flex; flex-wrap: wrap; gap: .25rem 1.2rem; margin-bottom: 1rem; }
+.oracle-gallery__samples button { text-decoration: none; border-bottom: 1px solid #927780; }
+.oracle-gallery__samples button[aria-pressed="true"] { border-color: #ffe5b0; color: #ffe5b0; }
+.oracle-gallery [hidden] { display: none; }
+
+.oracle-gallery__pair h6 {
+  margin: 1rem 0 .25rem;
+  color: inherit;
+  font: 700 .88rem/1.4 var(--atlas-sans);
+}
+.oracle-gallery__pair h6 + p { margin-top: 0; }
+
+#lista-oraculos {--sala-tinta:#992923;--sala-papel:#f9f1df;background:linear-gradient(130deg,#b43028,#8c2624 75%);padding-top:0}
+.acervo-capa {display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1.2rem 0;border-bottom:1px solid #f9f1df66;}
+#lista-oraculos .acervo-capa h3 {color:#f9f1df;font-size:clamp(4rem,8vw,8rem);margin:0;}
+.acervo-capa img {width:clamp(6rem,14vw,14rem);height:auto;transform:rotate(-13deg);filter:drop-shadow(.3rem .5rem .4rem #40141180)}
+.oracle-gallery__plate {background:radial-gradient(ellipse at 50% 45%,#982f35,#601e2a);}
+.oracle-gallery__pair {display:block;}
+.oracle-gallery__pair table {width:100%;table-layout:fixed;border-collapse:collapse;color:#311d23;}
+.oracle-gallery__pair th,.oracle-gallery__pair td {text-align:left;vertical-align:top;padding:.8rem .55rem;overflow-wrap:anywhere;}
+.oracle-gallery__pair thead th {font:400 clamp(1.65rem,3vw,3rem)/1.1 var(--atlas-display);border-block:1px solid #ad9991;}
+.oracle-gallery__pair tbody th {font:700 .83rem/1.4 var(--atlas-sans);padding-bottom:0;border-top:1px solid #c5b7ad;}
+#astrologias .care-sky {--sky-gold:#ffcf86;--sky-muted:#d6d9ec;--sky-line:#9faad553;background:radial-gradient(ellipse at 20% 40%,#263866,#131a39 67%);border-color:#35436b;}
+#astrologias .care-sky__data button[aria-pressed="true"] {color:#65e0c3;background:#1f3549;outline:1px solid #65e0c3;}
+.ceu-agendar {color:#65e0c3!important;min-height:44px;display:inline-flex;align-items:center;font-weight:700;}
+@media (prefers-reduced-motion:no-preference) {::view-transition-group(conchas-potala){animation-duration:350ms;}}
+@media(max-width:720px){.oracle-gallery__pair td {font-size:.92rem;padding:.55rem .3rem;} .oracle-gallery__pair th{padding-inline:.3rem;}}

@@ -1,3 +1,4 @@
+import { revelarElemento } from "./movimento.js";
 const espiral = document.querySelector("[data-care-spiral]");
 const palco = espiral.querySelector("[data-care-spiral-stage]");
 const controleRotacao = espiral.querySelector("[data-care-spiral-play]");
@@ -21,6 +22,7 @@ const categorias = Array.from(lista.querySelectorAll(".care-tecnicas-grupo"), (g
 
   cartao.addEventListener("click", () => {
     centralizar(indice);
+    lista.closest(".familias-indice").open = true;
     grupo.open = true;
     resumo.focus({ preventScroll: true });
     resumo.scrollIntoView({ block: "nearest", behavior: "instant" });
@@ -42,9 +44,65 @@ let noQuadro = false;
 let pausado = false;
 let sobPonteiro = false;
 
+const foco = document.querySelector("[data-family-focus]");
+const imagemFamilia = foco.querySelector("[data-family-image]");
+const tituloFamilia = foco.querySelector("[data-family-title]");
+const exemplos = foco.querySelector("[data-family-examples]");
+const ligacoesFamilia = foco.querySelector("[data-family-links]");
+const pontes = {
+  "categoria-massagens": [["atividades.html", "Aulas e práticas corporais"], ["especialistas.html", "Profissionais"]],
+  "categoria-movimento": [["atividades.html", "Aulas de movimento"], ["especialistas.html", "Profissionais"]],
+  "categoria-escuta": [["especialistas.html", "Quem escuta no Instituto"], ["recepcao.html#fale-conosco", "Falar com a Recepção"]],
+  "categoria-medicina-chinesa": [["especialistas.html", "Profissionais"], ["blog.html", "Textos do Instituto"]],
+  "categoria-florais": [["especialistas.html", "Profissionais"], ["recepcao.html#fale-conosco", "Perguntar à Recepção"]],
+  "categoria-reiki": [["especialistas.html", "Profissionais"], ["atividades.html", "Práticas e atividades"]],
+  "categoria-radiestesia": [["#lista-oraculos", "Território dos oráculos"], ["especialistas.html", "Profissionais"]],
+  "categoria-espirituais": [["recepcao.html#fale-conosco", "Orientação da Recepção"], ["especialistas.html", "Profissionais"]],
+  "categoria-leituras": [["#lista-oraculos", "Oráculos"], ["#astrologias", "Astrologias"]],
+};
+let familiaEmFoco = -1;
+foco.querySelector("button").addEventListener("click", () => categorias[familiaEmFoco].cartao.click());
 function pintar() {
   const total = categorias.length;
   const central = ciclar(Math.round(posicao), total);
+  if (familiaEmFoco !== central) {
+    familiaEmFoco = central;
+    const {grupo, nome} = categorias[central];
+    tituloFamilia.textContent = nome;
+    const arte = grupo.querySelector("summary img")?.getAttribute("src");
+    const anterior = foco.querySelector("[data-family-prev]");
+    if (arte && imagemFamilia.getAttribute("src") && imagemFamilia.getAttribute("src") !== arte) {
+      anterior.src = imagemFamilia.currentSrc || imagemFamilia.src;
+      anterior.hidden = false;
+      imagemFamilia.src = arte;
+    } else if (arte && imagemFamilia.getAttribute("src") !== arte) {
+      imagemFamilia.src = arte;
+    }
+    const nova = document.querySelector("[data-cena-nova]");
+    const base = document.querySelector("[data-cena-base]");
+    if (arte && nova && nova.getAttribute("src") !== arte) {
+      if (base && nova.getAttribute("src")) base.src = nova.currentSrc || nova.src;
+      nova.style.opacity = "0";
+      nova.src = arte;
+      requestAnimationFrame(() => { nova.style.opacity = "1"; });
+    }
+    exemplos.textContent = [...grupo.querySelectorAll("li")].slice(0, 3)
+      .map(item => (item.querySelector(".care-elenco-detalhe") || item).textContent.trim()).join(" · ");
+    const ponte = pontes[grupo.id] || pontes["categoria-escuta"];
+    document.dispatchEvent(new CustomEvent("cine-contexto", { detail: { texto: nome, href: ponte[0][0], rotulo: ponte[0][1] } }));
+    ligacoesFamilia.replaceChildren(...ponte.map(([href, texto]) => {
+      const link = document.createElement("a");
+      link.href = href;
+      link.textContent = texto;
+      return link;
+    }));
+    if (!movimentoReduzido.matches) {
+      foco.classList.add("cine-trocando");
+      setTimeout(() => foco.classList.remove("cine-trocando"), 420);
+    }
+    revelarElemento(tituloFamilia, 10);
+    revelarElemento(exemplos, 6);
+  }
   // Hélice contínua, com projeção 3D feita pela perspectiva do palco.
   categorias.forEach(({ cartao }, indice) => {
     const distancia = ciclar(indice - posicao + total / 2, total) - total / 2;
@@ -63,7 +121,7 @@ function pintar() {
 
 function rotacaoAtiva() {
   return !pausado && !movimentoReduzido.matches && !sobPonteiro && !arrasto
-    && !espiral.contains(document.activeElement);
+    && !espiral.contains(document.activeElement) && !foco.contains(document.activeElement) && !foco.matches(":hover");
 }
 
 function agendar() {
@@ -103,6 +161,14 @@ function centralizar(indice) {
   mover(maisProximo + deslocamento);
 }
 
+document.addEventListener("praca:familia", evento => {
+  const indice = categorias.findIndex(({grupo}) => grupo.id === evento.detail);
+  if (indice < 0) return;
+  pausado = true;
+  centralizar(indice);
+  atualizarControle();
+});
+
 function anunciarDestino() {
   const indice = ciclar(Math.round(destino), categorias.length);
   anuncio.textContent = categorias[indice].nome;
@@ -131,6 +197,7 @@ controleRotacao.addEventListener("click", () => {
 });
 movimentoReduzido.addEventListener("change", atualizarControle);
 document.addEventListener("visibilitychange", agendar);
+for (const evento of ["focusin","focusout","pointerenter","pointerleave"]) foco.addEventListener(evento, () => queueMicrotask(agendar));
 espiral.addEventListener("focusin", agendar);
 espiral.addEventListener("focusout", () => queueMicrotask(agendar));
 espiral.addEventListener("pointerenter", (evento) => {
@@ -189,6 +256,7 @@ palco.addEventListener("click", (evento) => {
 
 function sincronizarFiltros() {
   espiral.hidden = categorias.some(({ grupo }) => grupo.hidden);
+  foco.hidden = espiral.hidden;
   agendar();
 }
 

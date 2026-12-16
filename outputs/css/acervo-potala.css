@@ -1,0 +1,201 @@
+.biblioteca-potala, .revista-publicacoes {
+  --acervo-ink: #172923;
+  --acervo-paper: #f7f1e5;
+  --acervo-muted: #4a5a4c;
+  --acervo-line: #b9ae94;
+  --acervo-accent: #754e2b;
+  --acervo-display: "Instrument Serif", Georgia, serif;
+  --acervo-sans: Manrope, system-ui, sans-serif;
+  color: var(--acervo-ink);
+  font: 500 1rem/1.65 var(--acervo-sans);
+}
+.biblioteca-potala { margin: 0; background: var(--acervo-paper); }
+.biblioteca-potala *, .revista-publicacoes * { box-sizing: border-box; }
+.biblioteca-potala [hidden], .revista-publicacoes [hidden] { display: none !important; }
+.biblioteca-potala a, .revista-publicacoes a { text-underline-offset: .22em; }
+.biblioteca-potala :focus-visible, .revista-publicacoes :focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+.acervo-skip {
+  position: absolute; z-index: 4; top: .6rem; left: .6rem;
+  padding: .6rem; background: white; color: #14251d; transform: translateY(-200%);
+}
+.acervo-skip:focus { transform: none; }
+.acervo-largura { width: min(80rem, calc(100% - 2 * clamp(1.05rem, 5vw, 5.5rem))); margin-inline: auto; }
+.biblioteca-barra {
+  display: flex; justify-content: space-between; flex-wrap: wrap; gap: .25rem 1.2rem;
+  padding: .7rem clamp(1.05rem, 5vw, 5.5rem); background: #13271e; color: #fff1d7;
+}
+.biblioteca-barra a { display: inline-flex; gap: .45rem; align-items: center; min-height: 44px; color: inherit; text-decoration: none; }
+.biblioteca-marca { font: 400 1.35rem/1 var(--acervo-display); }
+.biblioteca-marca img { width: 2.35rem; height: auto; object-fit: contain; }
+.biblioteca-barra nav { display: flex; flex-wrap: wrap; gap: 0 clamp(.85rem, 3vw, 2rem); font-size: .85rem; font-weight: 700; }
+.biblioteca-barra nav a:is(:hover, [aria-current]) { text-decoration: underline; }
+.biblioteca-capa {
+  position: relative; isolation: isolate; display: grid; align-items: center;
+  min-height: clamp(23rem, 54svh, 39rem); background: #172b22; color: #fff3dc;
+}
+.biblioteca-capa picture, .biblioteca-capa::before { position: absolute; z-index: -1; inset: 0; }
+.biblioteca-capa picture img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 64% 52%; }
+.biblioteca-capa::before {
+  content: ""; z-index: 0;
+  background: linear-gradient(90deg, #101b16f2 1%, #101b16bd 31%, #101b1640 69%, #101b1624);
+}
+.biblioteca-capa__texto { position: relative; padding-block: clamp(3rem, 8vw, 7rem); }
+.biblioteca-capa h1, .biblioteca-acervo h2, .biblioteca-relacionadas h2, .revista-publicacoes h2 {
+  margin: 0;
+  font: 400 clamp(3.55rem, 8vw, 7.3rem)/.96 var(--acervo-display);
+  letter-spacing: -.025em;
+}
+.biblioteca-capa p { max-width: 41ch; color: #fff1da; }
+.biblioteca-cta {
+  display: inline-flex; align-items: center; justify-content: center; gap: .9rem;
+  min-height: 44px; padding: .55rem 1rem; border: 1px solid #d8b175; background: #efc88e;
+  color: #1b2820; font: 760 .88rem/1.35 var(--acervo-sans); text-decoration: none; cursor: pointer;
+}
+.biblioteca-cta:hover { background: #f7d4a2; }
+.biblioteca-acervo { padding-block: clamp(2.65rem, 6vw, 5.7rem); }
+.biblioteca-acervo h2, .biblioteca-relacionadas h2 { font-size: clamp(2.9rem, 5.2vw, 5.15rem); }
+.biblioteca-acervo header p { color: var(--acervo-muted); }
+.biblioteca-layout {
+  display: grid; grid-template-columns: minmax(12.5rem,.37fr) minmax(0,1fr);
+  align-items: start; gap: clamp(1.5rem, 5vw, 4.4rem); margin-top: 1.5rem;
+}
+.biblioteca-facetas, .biblioteca-mais { padding: clamp(1rem, 2.2vw, 1.6rem); border: 1px solid var(--acervo-line); background: #eee7d7; }
+.acervo-filtros { display: grid; gap: .5rem; color: var(--acervo-ink); }
+.acervo-filtros label { display: block; font-weight: 720; font-size: .84rem; }
+.acervo-filtros :is(input, select, button) {
+  min-height: 44px; border: 1px solid #8f8c76; background: #fff9ee;
+  color: #182922; font: inherit; padding: .45rem .6rem;
+}
+.acervo-filtros :is(input, select) { width: 100%; min-width: 0; }
+.acervo-filtros button { cursor: pointer; width: fit-content; font-weight: 700; font-size: .84rem; }
+.acervo-filtros button:hover { background: #e6dcc9; }
+.biblioteca-facetas form > label:not(:first-child) { margin-top: .35rem; }
+.biblioteca-facetas form > button { margin-top: .45rem; }
+.biblioteca-guia { border-top: 1px solid var(--acervo-line); margin-top: 1rem; padding-top: .65rem; }
+.biblioteca-guia summary { cursor: pointer; padding-block: .4rem; font-size: .88rem; font-weight: 740; }
+.biblioteca-guia p { font-size: .85rem; }
+.biblioteca-bases { margin-top: 1rem; border-top: 1px solid var(--acervo-line); }
+.biblioteca-bases h3 { margin: .7rem 0 .2rem; font-size: .88rem; }
+.biblioteca-bases a { display: block; padding: .45rem 0; color: var(--acervo-ink); }
+.acervo-status { margin: 0 0 .55rem; font-size: .88rem; color: var(--acervo-muted); }
+.acervo-status:empty { display: none; }
+.biblioteca-ficha {
+  display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .65rem 1.25rem;
+  align-items: start; padding: 1.2rem 0; border-top: 1px solid var(--acervo-line);
+}
+.biblioteca-ficha h3, .biblioteca-mais h3, .revista-publicacao h3 {
+  margin: .2rem 0 .4rem;
+  font: 400 clamp(1.9rem, 3.2vw, 3.05rem)/1.04 var(--acervo-display);
+}
+.biblioteca-ficha p, .revista-publicacao p { margin: 0 0 .55rem; }
+.biblioteca-ficha__fonte, .revista-publicacao__fonte { font-size: .85rem; color: var(--acervo-muted); }
+.acervo-metadados { color: var(--acervo-accent); font-size: .76rem; font-weight: 760; }
+.acervo-link {
+  display: inline-flex; align-items: center; gap: .45rem; min-height: 44px;
+  color: inherit; font-size: .87rem; font-weight: 760;
+}
+.biblioteca-ficha > a { margin-top: .35rem; }
+.biblioteca-mais { margin-top: 1.8rem; }
+.biblioteca-mais h3 { font-size: clamp(1.9rem, 3vw, 2.7rem); }
+.biblioteca-mais > .acervo-link { margin-left: .7rem; }
+.biblioteca-mais .acervo-status { margin-top: .9rem; }
+.biblioteca-externos { padding-left: 0; margin: .85rem 0 0; list-style: none; }
+.biblioteca-externos li { padding-block: .65rem; border-top: 1px solid var(--acervo-line); }
+.biblioteca-externos p { margin: 0; color: var(--acervo-muted); font-size: .85rem; }
+.biblioteca-externos a { color: var(--acervo-ink); font-weight: 720; overflow-wrap: anywhere; }
+.biblioteca-relacionadas { padding-block: 2.7rem; background: #233a2d; color: #fff1da; }
+.biblioteca-relacionadas a, .biblioteca-rodape a { color: inherit; }
+.biblioteca-relacionadas a { display: block; width: fit-content; margin-top: .75rem; }
+.biblioteca-rodape { display: flex; flex-wrap: wrap; gap: .6rem 2rem; justify-content: space-between; padding: 1rem clamp(1rem,5vw,5.5rem); font-size: .84rem; }
+.biblioteca-rodape p { margin: 0; }
+.magazine-acessos { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.1rem; }
+.magazine-acessos > a:not(.editorial-action) { color: inherit; display: inline-flex; min-height: 44px; align-items: center; text-decoration: underline; text-underline-offset: .24em; }
+.revista-publicacoes {
+  --acervo-paper: #f7ede0;
+  --acervo-ink: #2e221b;
+  --acervo-muted: #645344;
+  --acervo-line: #baaa92;
+  --acervo-accent: #784729;
+  padding: clamp(3rem, 8vw, 7rem) clamp(1.05rem, 6vw, 6rem);
+  background: var(--acervo-paper);
+}
+.revista-publicacoes h2 { font-size: clamp(3rem, 6vw, 6rem); }
+.revista-publicacoes__abertura {
+  display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap;
+  gap: .2rem 2rem; border-bottom: 1px solid var(--acervo-line); padding-bottom: 1rem;
+}
+.revista-publicacoes__abertura p { max-width: 57ch; margin: .7rem 0; }
+.revista-filtros {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end; gap: .7rem; margin-block: 1.1rem;
+}
+.revista-filtros label { margin-bottom: .27rem; }
+.revista-publicacoes__grade { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 clamp(1.2rem,5vw,4.5rem); }
+.revista-publicacao { border-top: 1px solid var(--acervo-line); padding: 1.3rem 0; }
+.revista-publicacao--capa {
+  grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: stretch; padding: 0; margin: .8rem 0 1.55rem; color: #faebd4; background: #203629;
+  --acervo-accent: #f2cf99; --acervo-muted: #efd7ae;
+}
+.revista-publicacao--capa img { display: block; width: 100%; height: 100%; min-height: 14rem; object-fit: cover; }
+.revista-publicacao--capa .revista-publicacao__texto { padding: clamp(1.15rem, 4vw, 3.3rem); }
+.revista-publicacao--capa h3 { font-size: clamp(2.35rem,4.5vw,4.3rem); }
+@media (max-width: 760px) {
+  .biblioteca-layout, .revista-publicacoes__grade, .revista-publicacao--capa { grid-template-columns: minmax(0,1fr); }
+  .revista-filtros { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .revista-filtros > div:first-child { grid-column: 1 / -1; }
+  .biblioteca-ficha { grid-template-columns: minmax(0,1fr); gap: 0; }
+  .biblioteca-ficha > a { margin: 0; }
+  .revista-publicacao--capa img { height: auto; aspect-ratio: 16/9; min-height: 0; }
+  .biblioteca-capa::before { background: linear-gradient(90deg,#101b16ed,#101b168c 86%); }
+}
+
+
+.magazine-page .revista-abertura {
+  min-height: clamp(28rem, 68svh, 46rem);
+  gap: clamp(1rem, 4vw, 4.5rem);
+  padding-block-end: clamp(2rem, 5vw, 4rem);
+}
+.revista-abertura .magazine-masthead > span a { color: inherit; }
+.revista-capas {
+  --capas-gutter: clamp(1rem, 6vw, 6rem);
+  background: #1a2b23;
+  color: #fff1db;
+  font: 500 1rem/1.5 Manrope, system-ui, sans-serif;
+}
+.revista-capas__palco { padding: clamp(1.5rem, 6vh, 4rem) 0; }
+.revista-capas[data-capas-animadas] { min-height: var(--capas-altura-total); }
+.revista-capas[data-capas-animadas] .revista-capas__palco {
+  position: sticky; top: 0; display: grid; align-content: center; min-height: 100svh;
+}
+.revista-capas__cabecalho {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: .15rem .8rem; margin: 0 var(--capas-gutter) 1rem;
+}
+.revista-capas__cabecalho h2 {
+  margin: 0; font: 400 clamp(2.25rem, 4vw, 4rem)/1.02 "Instrument Serif", Georgia, serif;
+}
+.revista-capas__cabecalho a { color: inherit; padding-block: .65rem; font-size: .87rem; text-decoration: underline; }
+.revista-capas__janela { min-width: 0; overflow-x: auto; scrollbar-color: #bfa77d #23382d; scroll-snap-type: x mandatory; }
+.revista-capas[data-capas-animadas] .revista-capas__janela { overflow: clip; scroll-snap-type: none; }
+.revista-capas__trilho {
+  position: relative; display: flex; gap: clamp(.85rem, 2vw, 1.65rem);
+  width: max-content; padding: .3rem var(--capas-gutter) .6rem;
+}
+.capa-pauta {
+  display: grid; align-items: end; position: relative; isolation: isolate;
+  width: clamp(16.5rem, 31vw, 31rem); height: clamp(16rem, 57svh, 36rem); overflow: hidden;
+  color: #fff6e6; background: #25362d; text-decoration: none; scroll-snap-align: center;
+}
+.capa-pauta img, .capa-pauta::before { position: absolute; inset: 0; width: 100%; height: 100%; }
+.capa-pauta img { z-index: -2; object-fit: cover; }
+.capa-pauta::before { content: ""; z-index: -1; background: linear-gradient(transparent 25%, #1016116c 55%, #111b14f0); }
+.capa-pauta > span { display: block; padding: 1.05rem 1.15rem; color: #ffe4b7; font-size: .78rem; font-weight: 710; }
+.capa-pauta strong { display: block; margin-top: .25rem; color: #fff2dd; font: 400 clamp(1.7rem, 3vw, 3.1rem)/1.03 "Instrument Serif", Georgia, serif; }
+.capa-pauta:hover strong { text-decoration: underline; text-underline-offset: .14em; }
+.revista-capas a:focus-visible { outline: 2px solid #ffe1ac; outline-offset: 2px; }
+@media (max-width: 720px) {
+  .magazine-page .revista-abertura { min-height: 0; }
+  .revista-abertura .magazine-cover-lines { display: none; }
+  .capa-pauta { width: min(79vw, 26rem); height: clamp(15rem, 48svh, 29rem); }
+}

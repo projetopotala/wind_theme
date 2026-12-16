@@ -4,7 +4,11 @@ import { normalizeResourceQuery } from "../home/section-resources.js";
 const INTENCAO = new Set(["gostaria", "informacoes", "informacao", "conhecer", "atendimento", "atendimentos", "tecnica", "tecnicas", "orientacao", "sobre", "qual", "nao", "sei", "minha", "primeira", "visita", "estou", "procurando", "preciso", "dificuldades", "escolher", "aprender", "participar", "profissional", "curso", "atividade"]);
 
 export function termosDoElenco(consulta) {
-  return termosDaBusca(consulta).filter((termo) => !INTENCAO.has(termo));
+  const nome = normalizeResourceQuery(consulta)
+    .replace(/\bcraniossacral\b/g, "craniossacal")
+    .replace(/\bcognitivo[- ]comportamental\b/g, "cognitiva comportamental")
+    .replace(/\bemotional freedom techniques\b/g, "emotional freedom technique");
+  return termosDaBusca(nome).filter((termo) => !INTENCAO.has(termo));
 }
 
 export function recusaConsulta(consulta) {
