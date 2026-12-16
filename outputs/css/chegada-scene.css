@@ -119,6 +119,7 @@ a {
   z-index: 3;
   pointer-events: none;
   background:
+    linear-gradient(90deg, rgba(9, 13, 11, .81), rgba(12, 16, 13, .53) 43%, rgba(10, 14, 12, .54) 74%, rgba(12, 16, 14, .28)),
     linear-gradient(180deg, rgba(16, 20, 19, .14) 0%, transparent 34%, rgba(15, 18, 17, .17) 100%),
     linear-gradient(90deg, rgba(12, 14, 13, .23) 0%, transparent 27%, transparent 74%, rgba(13, 15, 14, .16) 100%);
   transition: opacity 1.2s ease;
@@ -131,6 +132,29 @@ a {
   background: radial-gradient(circle at 50% 55%, rgba(236, 200, 137, .32), transparent 28%);
   mix-blend-mode: screen;
   transition: opacity .25s linear;
+}
+
+.arrival-vortex {
+  position: absolute;
+  z-index: 5;
+  inset: 0 0 0 auto;
+  width: min(65%, 1100px);
+  height: 100%;
+  opacity: clamp(0, 1 - var(--arrival-progress, 0) * 1.35, 1);
+  pointer-events: none;
+}
+
+@media (max-width: 720px) and (orientation: portrait) {
+  .arrival-atmosphere {
+    background: linear-gradient(180deg, rgba(9, 13, 11, .82), rgba(11, 15, 13, .74) 42%, rgba(10, 14, 12, .44) 80%, rgba(11, 15, 13, .65));
+  }
+
+  .arrival-vortex {
+    inset: auto 0 0;
+    width: 100%;
+    height: 57%;
+    mask-image: linear-gradient(transparent, #000 19%);
+  }
 }
 
 .arrival-world,

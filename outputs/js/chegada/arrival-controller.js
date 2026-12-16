@@ -1,4 +1,5 @@
 import { createArrivalScene, selectArrivalAssets } from "./arrival-scene.js";
+import { createArrivalVortex } from "./arrival-vortex.js";
 import { createNatureLayer } from "./nature-motion.js";
 import { enterHome } from "./transition-handoff.js";
 import { mountArrivalDebug } from "./arrival-debug.js";
@@ -18,6 +19,7 @@ const arrival = document.getElementById("arrival");
 const visual = document.getElementById("arrival-visual");
 const canvas = document.getElementById("arrival-scene");
 const natureCanvas = document.getElementById("arrival-nature");
+const vortexCanvas = document.getElementById("arrival-vortex");
 const worldRoot = document.getElementById("arrival-world");
 const poemRoot = document.getElementById("world-poem");
 const systemReducesMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -81,6 +83,7 @@ if (arrival && visual && canvas) {
         quality,
       })
     : null;
+  const vortex = vortexCanvas ? createArrivalVortex(vortexCanvas) : null;
 
   document.documentElement.style.setProperty(
     "--journey-scroll-position",
@@ -148,6 +151,7 @@ if (arrival && visual && canvas) {
   engine = createArrivalEngine({
     scene,
     nature,
+    vortex,
     worldLayer,
     debug,
     reducedMotion,
@@ -201,6 +205,7 @@ if (arrival && visual && canvas) {
     engine.destroy();
     scene.destroy();
     nature?.destroy();
+    vortex?.destroy();
     worldLayer?.destroy();
     poem?.destroy();
     debug.destroy();
@@ -273,7 +278,6 @@ if (arrival && visual && canvas) {
   scene.ready.then((ok) => {
     worldLayer?.layout(viewport(), plate);
     openEntryVeil();
-    if (!ok) return;
-    engine.start();
+    if ((ok || vortex) && !document.hidden) engine.start();
   });
 }

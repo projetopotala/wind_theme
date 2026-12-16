@@ -10,6 +10,7 @@ import {
 export function createArrivalEngine({
   scene,
   nature,
+  vortex,
   worldLayer,
   debug,
   reducedMotion = false,
@@ -78,6 +79,7 @@ export function createArrivalEngine({
       scene?.render(elapsedMs);
       nature?.update(now, { world: worldState, elapsedMs });
       nature?.render(now);
+      if (scrollProgress < .75) vortex?.update(elapsedMs);
       debug?.update(now);
     },
   });
