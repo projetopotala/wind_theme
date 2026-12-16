@@ -17,12 +17,12 @@ const cases = [
 
 test("Atendimentos encerra com acolhimento, continuidade e retorno opcional", async () => {
   const html = await readFile(new URL("../../outputs/atendimentos.html", import.meta.url), "utf8");
-  assert.match(html, /class="atlas-closing" id="primeiro-passo"/);
-  assert.match(html, /data-care-feedback/);
-  assert.match(html, /Você não precisa escolher sozinho/);
-  assert.match(html, /href="cursos.html">Cursos/);
-  assert.doesNotMatch(html, /data-section-closing-veil|data-section-closing-trigger|section-transition-pause/);
-  assert.equal((html.match(/<img src="media\/profissionais-encontro\.webp"/g) || []).length, 1);
+  const encerramento = html.slice(html.indexOf('id="primeiro-passo"'), html.indexOf('<footer'));
+  assert.match(encerramento, /data-care-feedback="\/atendimentos\.html"/);
+  assert.match(encerramento, /Você não precisa sair daqui com todas as respostas/);
+  assert.match(encerramento, /href="cursos.html">Cursos/);
+  assert.match(encerramento, /src="media\/profissionais-encontro\.webp"/);
+  assert.doesNotMatch(encerramento, /data-section-closing-veil|data-section-closing-trigger|section-transition-pause/);
 });
 
 for (const scenario of cases) {

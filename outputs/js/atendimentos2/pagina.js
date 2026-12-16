@@ -6,12 +6,15 @@ import { caminhosDaConsulta, recusaConsulta, termosDoElenco } from "../atendimen
 import { astrologias, grupos, lerOraculos, normalizar, tecnicas } from "./acervo.js";
 import { montarCirculos, montarOraculos } from "./galerias.js";
 import { atualizarCenario, passar, revelarNoLugar, semMovimento } from "./passagens.js";
+import { buscarInstituto, pontuarBloco } from "../ux02-institutional-search.js";
 import { montarAbertura, montarMenuDeAgua } from "./movimento.js";
 import { buscarOfertasPublicas, encontrarOfertasExatas, filtrarOfertas, renderizarOfertas } from "../atendimentos/catalogo-publico.js";
 
 const q = (seletor, raiz = document) => raiz.querySelector(seletor);
 const parametros = new URLSearchParams(location.search);
 const modoEditor = parametros.has("editor-site");
+const ancorasBusca = new Set(["explorar-atendimentos", "cine-busca", "cine-gaveta"]);
+const areasRelacionadas = new Set(["atividades", "cursos", "programacao", "profissionais", "blog", "cultura"]);
 const categoriasTecnicas = new Set(grupos.values());
 const secoes = new Map([...document.querySelectorAll("[data-view]")].map(el => [el.id,el]));
 const atalhos = new Map([
@@ -35,6 +38,7 @@ let origemBusca;
 let tipoBusca = "";
 let capitulo;
 let consultaBusca = 0;
+let indiceInstitucional;
 let versaoRota = 0;
 let moduloSky;
 
@@ -199,7 +203,8 @@ async function buscarRepertorio() {
   const orientacoes = exclusao
     ? [{ label: "Conversar com a Recepção", href: "#recepcao" }]
     : caminhosDaConsulta(consulta);
-  q("[data-query-links]",busca).replaceChildren(...orientacoes.map(({label,href}) => {
+  const caminhos = q("[data-query-links]", busca);
+  caminhos.replaceChildren(...orientacoes.map(({label,href}) => {
     const item = document.createElement("li");
     const destino = new URL(href,location.href);
     const modo = destino.searchParams.get("modalidade");
@@ -208,6 +213,25 @@ async function buscarRepertorio() {
     item.append(link);
     return item;
   }));
+  if (termos.length && !exclusao && !tipoBusca) {
+    indiceInstitucional ??= fetch(new URL("../home/busca-indice.json", import.meta.url))
+      .then(resposta => resposta.ok ? resposta.json() : {})
+      .catch(() => ({}));
+    indiceInstitucional.then(indice => {
+      if (vez !== consultaBusca) return;
+      const principais = new Set([...caminhos.querySelectorAll("a")].map(link => link.pathname));
+      const adicionais = buscarInstituto(termos.join(" "), indice, 8)
+        .filter(item => areasRelacionadas.has(item.id)
+          && pontuarBloco(item, termos, indice) >= 3
+          && !principais.has(new URL(item.href, location.href).pathname))
+        .slice(0, 3);
+      for (const { href, title } of adicionais) {
+        const item = document.createElement("li");
+        item.append(construirLink(href, title));
+        caminhos.append(item);
+      }
+    });
+  }
   const incluirOraculos = tipoBusca !== "tecnicas" && tipoBusca !== "astrologias";
   const resultados = q("[data-resultados]",busca);
   let oraculos = [];
@@ -244,7 +268,7 @@ function abrirBusca(btn, consulta = btn?.dataset.consulta || "") {
 q("[data-fechar]",busca).addEventListener("click",() => busca.close());
 busca.addEventListener("close", () => {
   if (busca.returnValue !== "ficha" && busca.returnValue !== "rota") origemBusca?.focus({preventScroll:true});
-  if (busca.returnValue !== "rota" && location.hash === "#explorar-atendimentos") history.replaceState(null,"",`#${capitulo}`);
+  if (busca.returnValue !== "rota" && ancorasBusca.has(location.hash.slice(1))) history.replaceState(null,"",`#${capitulo}`);
 });
 buscaCampo.addEventListener("input", buscarRepertorio);
 busca.addEventListener("click", evento => {
@@ -301,7 +325,7 @@ async function aplicarRota(animar = false, ponto, registrar = "", acionador) {
     else if (!registrar) history.replaceState(null,"",`#${base}`);
     return;
   }
-  if (["explorar-atendimentos", "cine-busca", "cine-gaveta"].includes(hash)) {
+  if (ancorasBusca.has(hash)) {
     fecharFichaPorRota();
     if (registrar && location.hash !== registrar) history.pushState({p2Capitulo:capitulo},"",registrar);
     if (parametros.has("modalidade") && modalidade.value) selecionarCapitulo("atendimento",false);
@@ -393,4 +417,5 @@ q("[data-pausa-global]").addEventListener("click", evento => {
   atualizarMovimentoDecorativo();
 });
 aplicarRota();
+q("#repertorio-em-texto").hidden = true;
 atualizarMovimentoDecorativo();

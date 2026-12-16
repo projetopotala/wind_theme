@@ -8,16 +8,10 @@ const montador = ler("js/atendimentos/descoberta-bento.js");
 const motor = ler("js/atendimentos/bento.js");
 const css = ler("css/atendimentos-bento.css");
 
-test("a abertura do diretório preserva os caminhos públicos no HTML do Atlas", () => {
-  assert.match(html, /css\/atendimentos-atlas\.css/);
-  for (const trecho of [
-    'class="care-diretorio-intro"',
-    'id="diretorio-titulo"',
-    'class="care-diretorio-entradas atlas-directory-links"',
-    'class="care-descoberta-publicada"',
-    "data-care-directory-search",
-  ]) assert.ok(html.includes(trecho), trecho);
-  for (const href of ['href="#tecnicas"', 'href="#lista-oraculos"', 'href="#astrologias"', 'href="#catalogo"']) {
+test("a busca de Atendimentos mantém repertório e catálogo em destinos próprios", () => {
+  assert.match(html, /css\/atendimentos2\.css/);
+  assert.match(html, /<dialog[^>]*id="explorar-atendimentos"[^>]*data-directory/);
+  for (const href of ['href="#tecnicas"', 'href="#oraculos"', 'href="#astrologias"', 'href="#atendimento"']) {
     assert.ok(html.includes(href), href);
   }
 });

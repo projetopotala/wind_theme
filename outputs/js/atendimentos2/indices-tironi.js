@@ -104,8 +104,8 @@ export async function montarIndiceTironi(secao, inicial) {
       }
     };
     mais.addEventListener("click", () => appendPagina()[0]?.querySelector("summary").focus());
-    if (inicial) estado.definirLetra(inicial);
-    if (!lista.children.length) filtrar();
+    if (inicial && letra && [...letra.options].some(opcao => opcao.value === inicial)) letra.value = inicial;
+    filtrar();
   } catch {
     montagens.delete(secao);
     status.textContent = "O acervo está indisponível no momento.";

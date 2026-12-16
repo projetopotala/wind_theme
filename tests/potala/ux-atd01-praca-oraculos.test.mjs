@@ -10,42 +10,27 @@ const oraculosJs = await readFile(new URL("../../outputs/js/atendimentos/oraculo
 const travessia = await readFile(new URL("../../outputs/travessia.html", import.meta.url), "utf8");
 const capitulos = await readFile(new URL("../../outputs/js/ux02-chapters.js", import.meta.url), "utf8");
 
-function secao(id) {
-  return atendimentos.match(new RegExp('<section id="' + id + '"[\\s\\S]*?</section>'))?.[0] || "";
-}
-
-test("o elenco inteiro pode ser consultado sem JavaScript e preserva os totais publicados", () => {
-  for (const [id, total] of [["tecnicas", 145], ["lista-oraculos", 77], ["astrologias", 27]]) {
-    const bloco = secao(id);
-    assert.ok(bloco, id);
-    assert.equal((bloco.match(/<li(?:\s|>)/g) || []).length, total);
-    if (id !== "tecnicas") {
-      const lista = bloco.match(/<ul class="care-elenco-lista"[^>]*>/)?.[0] || "";
-      assert.ok(lista);
-      assert.doesNotMatch(lista, /hidden/);
-      assert.doesNotMatch(bloco, /<details[^>]*>(?:(?!<\/details>)[\s\S])*?<ul class="care-elenco-lista"/);
-    }
-  }
-  const tecnicas = secao("tecnicas");
-  const grupos = [...tecnicas.matchAll(/<details class="care-tecnicas-grupo" id="categoria-[^"]+">\s*<summary>\s*<img src="(media\/tecnicas\/[^"]+\.webp)"[^>]*>\s*<span>[^<]+<\/span>\s*<\/summary>\s*<ul[^>]+>([\s\S]*?)<\/ul>\s*<\/details>/g)];
-  assert.equal(grupos.length, 9);
-  assert.equal(new Set(grupos.map(([, imagem]) => imagem)).size, 9);
-  const nomes = grupos.flatMap(([, , lista]) => [...lista.matchAll(/<li[^>]*>([^<]+)<\/li>/g)].map(([, nome]) => nome));
+test("o repertório em texto preserva as 145 técnicas e 27 astrologias sem JavaScript", () => {
+  const texto = atendimentos.match(/id="repertorio-em-texto"[\s\S]*?<\/section>/)?.[0] || "";
+  const grupos = [...texto.matchAll(/<details><summary>([^<]+)<\/summary><ul>([\s\S]*?)<\/ul><\/details>/g)];
+  assert.equal(grupos.length, 10);
+  const nomes = grupos.slice(0, 9).flatMap(([, , lista]) => [...lista.matchAll(/<li>([^<]+)<\/li>/g)].map(([, nome]) => nome));
   assert.equal(nomes.length, 145);
   assert.equal(new Set(nomes).size, 145);
-  assert.match(atendimentos, /data-care-reset/);
+  assert.equal(grupos[9][1], "Astrologias");
+  assert.equal((grupos[9][2].match(/<li>/g) || []).length, 27);
+  assert.match(texto, /href="oraculos\.html">Acervo completo de Oráculos/);
   assert.match(diretorio, /normalizeResourceQuery/);
 });
 
 test("o acervo completo tem acesso direto e as 77 fichas mantêm seus IDs", () => {
-  const indice = atendimentos.match(/<div class="oracle-index">[\s\S]*?<\/div>/)?.[0] || "";
-  assert.match(indice, /<a href="oraculos\.html">[^<]+<\/a>/);
+  assert.match(atendimentos, /href="oraculos\.html">/);
   assert.match(oraculos, /<h1>Oráculos<\/h1>/);
   assert.equal((oraculos.match(/data-oraculo>/g) || []).length, 77);
   for (const id of ["baralho-cigano", "buzios", "i-ching", "runas-nordicas", "taro-de-marselha", "taro-de-waite", "oraculo-da-deusa", "leitura-oracular-contextual"]) {
-    assert.match(oraculos, new RegExp('id="' + id + '"'));
-    assert.match(atendimentos, new RegExp('oraculos\\.html#' + id));
+    assert.ok(oraculos.includes('id="' + id + '"'));
   }
+  assert.match(atendimentos, /#ficha\/oraculos\/baralho-cigano/);
   assert.match(oraculos, /id="oraculos-duvidas"/);
   assert.match(oraculos, /Uma leitura substitui acompanhamento médico ou psicológico/);
 });
