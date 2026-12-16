@@ -5,80 +5,69 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
 const pageUrl = new URL("../../outputs/atendimentos.html", import.meta.url);
-const styleUrl = new URL("../../outputs/css/atendimentos.css", import.meta.url);
-const redesignUrl = new URL("../../outputs/css/atendimentos-redesign.css", import.meta.url);
-const atlasUrl = new URL("../../outputs/css/atendimentos-atlas.css", import.meta.url);
-const editorial = new URL("../../outputs/media/atendimentos-editorial/", import.meta.url);
-const aberturaUrl = new URL("../../outputs/css/atendimentos-percurso.css", import.meta.url);
+const styleUrl = new URL("../../outputs/css/atendimentos2.css", import.meta.url);
+const editorial = new URL("../../outputs/media/atendimentos2/", import.meta.url);
 const videoUrl = new URL("../../outputs/media/atendimentos-hero.mp4", import.meta.url);
 
-test("a chegada oferece três caminhos navegáveis desde o HTML e só prioriza a cena inicial", async () => {
+test("a abertura imersiva é a página oficial e a prévia redireciona preservando os links", async () => {
   const html = await readFile(pageUrl, "utf8");
   const hero = html.split('id="inicio"')[1].split("</section>")[0];
-  assert.match(hero, /<h1[^>]*>[\s\S]*Atendimentos/);
-  for (const id of ["orientacao", "lista-oraculos", "ceu-de-agora"]) {
+  const previa = await readFile(new URL("../../outputs/atendimentos2.html", import.meta.url), "utf8");
+  assert.match(hero, /<h1 id="inicio-titulo">Todo cuidado/);
+  for (const id of ["caminhos", "recepcao", "astrologias", "leituras"]) {
     assert.ok(hero.includes(`href="#${id}"`));
     assert.ok(html.includes(`id="${id}"`));
   }
   assert.equal(html.match(/fetchpriority="high"/g)?.length, 1);
-  assert.ok(html.includes("percurso__paisagem"));
-  assert.ok(hero.includes('href="/meu-potala/atendimentos"'));
-  assert.ok(html.includes("praca-continua-mobile.webp"));
-  assert.doesNotMatch(html, /media\/atendimentos-portal/);
+  assert.match(hero, /media\/atendimentos2\/abertura-mobile\.webp/);
+  assert.match(previa, /rel="canonical" href="atendimentos\.html"/);
+  assert.match(previa, /location\.replace\("atendimentos\.html" \+ location\.search \+ location\.hash\)/);
+  assert.doesNotMatch(previa, /js\/atendimentos2\/pagina\.js/);
 });
 
-test("o guia mostra as cinco intenções no HTML e a cena de acolhimento depende de um comando de reprodução", async () => {
+test("a Praça oferece cinco intenções e o vídeo depende de uma ação de reprodução", async () => {
   const html = await readFile(pageUrl, "utf8");
   const guia = html.match(/id="caminhos"[\s\S]*?<\/section>/)?.[0] ?? "";
-  const caminhos = [...guia.matchAll(/<article class="atlas-scene" id="([^"]+)"/g)].map(([, id]) => id);
+  const caminhos = [...guia.matchAll(/<article class="p2-praca-scene" id="([^"]+)"/g)].map(([, id]) => id);
   assert.deepEqual(caminhos, ["caminho-escuta", "caminho-corpo", "caminho-carreira", "caminho-presenca", "caminho-simbolos"]);
-  for (const id of caminhos) assert.ok(guia.includes(`href="#${id}"`));
-  assert.ok(html.indexOf('id="caminhos"') < html.indexOf('id="orientacao"'));
-  assert.match(html, /<video aria-hidden="true" muted playsinline loop preload="none" poster="media\/atendimentos-hero\.webp" data-src="media\/atendimentos-hero\.mp4">/);
-  assert.match(html, /<button type="button" hidden data-atlas-play>/);
+  for (const id of caminhos) assert.ok(guia.includes(`aria-controls="${id}"`));
+  assert.match(html, /<video controls playsinline preload="none"/);
 });
 
-test("a página orienta antes de apresentar possibilidades de atendimento", async () => {
+test("a página oferece acolhimento, repertório e acesso aos atendimentos", async () => {
   const html = await readFile(pageUrl, "utf8");
-
-  assert.match(html, /id="orientacao"/);
-  assert.match(html, /id="orientation-title">Antes de começar<\/h2>/);
-  assert.match(html, /id="possibilidades"/);
-  assert.match(html, /nove famílias de técnicas/i);
-  assert.match(html, /id="oraculos"/);
-  assert.match(html, /id="acesso"/);
+  for (const id of ["recepcao", "possibilidades", "familias-tecnicas", "oraculos", "acesso", "atendimento"]) {
+    assert.ok(html.includes(`id="${id}"`));
+  }
+  assert.match(html, /Antes de começar/);
   assert.match(html, /presencial e online/i);
   assert.match(html, /atendimento solidário/i);
   assert.match(html, /href="travessia\.html"[^>]*>Voltar à travessia/i);
 });
 
-test("a composição encaixa os módulos em coluna no celular e respeita movimento reduzido", async () => {
-  const css = await readFile(atlasUrl, "utf8");
-  const abertura = await readFile(aberturaUrl, "utf8");
-  assert.match(abertura, /@media\s*\(max-width:\s*720px\)/);
-  assert.match(abertura, /prefers-reduced-motion:\s*reduce/);
+test("a composição adapta a navegação ao celular e respeita movimento reduzido", async () => {
+  const css = await readFile(styleUrl, "utf8");
+  assert.match(css, /@media\s*\(max-width:\s*660px\)/);
+  assert.match(css, /prefers-reduced-motion:\s*reduce/);
   assert.match(css, /\.atlas-astro-guide/);
 });
 
-test("as três cenas têm fotografias responsivas compactas e o vídeo é opcional", async () => {
-  for (const [nome, largura] of [["praca-continua", 1024], ["praca-continua-mobile", 720], ["conchas", 640]]) {
+test("as fotos da abertura são responsivas e o vídeo de acolhimento é opcional", async () => {
+  const [desktop, mobile] = await Promise.all(["abertura", "abertura-mobile"].map(async nome => {
     const arquivo = new URL(nome + ".webp", editorial);
-    assert.equal((await sharp(fileURLToPath(arquivo)).metadata()).width, largura);
     assert.ok((await stat(arquivo)).size < 400 * 1024);
-  }
+    return (await sharp(fileURLToPath(arquivo)).metadata()).width;
+  }));
+  assert.ok(mobile < desktop);
   assert.ok((await stat(videoUrl)).size < 350 * 1024);
 });
 
-test("navegação de Atendimentos tem alvos de ~44px e o retorno vai para a Travessia", async () => {
+test("a navegação mantém áreas de toque e o rodapé retorna à Travessia", async () => {
   const html = await readFile(pageUrl, "utf8");
-  const css = (await readFile(styleUrl, "utf8")).replace(/\/\*[\s\S]*?\*\//g, "");
-  const redesign = (await readFile(redesignUrl, "utf8")).replace(/\/\*[\s\S]*?\*\//g, "");
-
-  assert.match(html, /<a href="travessia\.html">Voltar à travessia<\/a>/);
-  assert.doesNotMatch(html, /href="transcendido\.html"/, "o rodapé não deve voltar para a Home");
-  assert.match(css, /\.care-footer a\s*\{[^}]*min-height:\s*44px/);
-  assert.match(redesign, /\[data-section="atendimentos"\] \.portal-header__brand\s*\{[^}]*min-height:\s*44px/);
-  assert.match(redesign, /\[data-section="atendimentos"\] \.portal-header__nav a\s*\{[^}]*padding-block:\s*16px/);
+  const css = await readFile(styleUrl, "utf8");
+  assert.match(html, /<a href="travessia\.html">Voltar à Travessia/);
+  assert.match(css, /\.p2-nav a\s*\{[^}]*min-height:\s*44px/);
+  assert.match(css, /\.p2-footer button\s*\{[^}]*min-height:\s*44px/);
 });
 
 test("cabeçalho: o link Travessia de Atendimentos vai a travessia.html e a marca também leva à Travessia", async () => {

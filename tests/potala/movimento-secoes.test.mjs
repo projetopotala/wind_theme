@@ -43,36 +43,24 @@ test("sem observador de interseção o conteúdo aparece inteiro", () => {
 
 test("Atendimentos mantém acolhimento, formas de acesso e descoberta de práticas", () => {
   const obrigatorios = [
-    "Atendimentos",
-    "O cuidado começa por onde você está.",
-    "Antes de começar",
-    "nove famílias de técnicas",
-    "Céu de agora",
-    "Você não precisa escolher sozinho.",
-    "Presencial e online",
-    "Ambulatórios",
-    "Atendimento solidário",
-    "Corpo, toque e movimento",
-    "Escuta e acolhimento",
-    "Energia e presença",
-    "Símbolos e ciclos",
+    "Atendimentos", "O cuidado começa por onde você está.", "Antes de começar",
+    "Famílias de técnicas", "Céu de Agora", "Você não precisa sair daqui com todas as respostas",
+    "Presencial e online", "Ambulatórios", "Atendimento solidário",
+    "Corpo, toque e movimento", "Escuta e acolhimento", "Energia e presença", "Símbolos e ciclos",
   ];
-  for (const trecho of obrigatorios) assert.ok(html.includes(trecho), `sumiu do conteúdo: ${trecho}`);
-
-  for (const destino of ["recepcao.html", "travessia.html"]) {
-    assert.ok(html.includes(destino), `sumiu o destino: ${destino}`);
-  }
-  assert.match(html, /data-care-directory-search/);
+  for (const trecho of obrigatorios) assert.ok(html.includes(trecho), trecho);
+  for (const destino of ["recepcao.html", "travessia.html"]) assert.ok(html.includes(destino), destino);
+  assert.match(html, /data-directory/);
 });
 
-test("a navegação fixa do Atlas aponta para as seções e acompanha a leitura", () => {
-  const menu = html.match(/<nav class="atlas-nav"[\s\S]*?<\/nav>/)?.[0] || "";
+test("a navegação de Atendimentos aponta para os capítulos da experiência", () => {
+  const menu = html.match(/<nav class="p2-nav"[\s\S]*?<\/nav>/)?.[0] || "";
   const links = [...menu.matchAll(/href="#([\w-]+)"/g)].map((item) => item[1]);
-  assert.deepEqual(links, ["caminhos", "leituras-de-cuidado", "orientacao", "explorar-atendimentos", "tecnicas", "lista-oraculos", "astrologias", "catalogo"]);
+  assert.deepEqual(links, ["caminhos", "tecnicas", "oraculos", "astrologias", "leituras", "recepcao", "acesso"]);
   for (const alvo of links) assert.ok(html.includes(`id="${alvo}"`), alvo);
-  assert.match(html, /href="oraculos\.html">Conhecer os Oráculos/);
-  assert.match(html, /data-atlas-progress/);
-  assert.match(html, /js\/atendimentos\/atlas\.js/);
+  assert.match(html, /href="oraculos\.html">Acervo completo de Oráculos/);
+  assert.match(html, /data-transition[^>]*hidden/);
+  assert.match(html, /js\/atendimentos2\/pagina\.js/);
 });
 
 test("o movimento é opcional: sem JS e com movimento reduzido a leitura continua inteira", () => {

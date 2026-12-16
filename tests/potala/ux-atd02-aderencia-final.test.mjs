@@ -11,7 +11,9 @@ const indice = JSON.parse(ler("js/home/busca-indice.json"));
 const html = ler("atendimentos.html");
 const diretorio = ler("js/atendimentos/diretorio.js");
 const oraculos = ler("oraculos.html");
+const pagina = ler("js/atendimentos2/pagina.js");
 const nomesDoElenco = [...html.matchAll(/<li(?:\s[^>]*)?>(?:<a [^>]+>)?([^<]+)(?:<\/a>)?<\/li>/g)].map(([, nome]) => nome.trim());
+nomesDoElenco.push(...[...oraculos.matchAll(/<h3>([^<]+)<\/h3>/g)].map(([, nome]) => nome.trim()));
 
 test("frases completas encontram práticas reais do elenco e orientações existentes", () => {
   for (const [consulta, esperado] of [
@@ -34,11 +36,12 @@ test("frases completas encontram práticas reais do elenco e orientações exist
   }
 });
 
-test("a Praça oferece descoberta publicada antes da busca", () => {
-  const descoberta = html.indexOf('class="care-descoberta-publicada"');
-  assert.ok(descoberta > 0 && descoberta < html.indexOf('data-care-directory-search'));
-  assert.match(html.slice(descoberta, html.indexOf('data-care-directory-search')), /artigo\.html\?post=oraculo-de-hoje/);
-  assert.match(html.slice(descoberta, html.indexOf('data-care-directory-search')), /escritor\.html\?nome=nucleo-de-oraculos/);
+test("Oráculos oferece publicações no capítulo editorial antes do diálogo de busca", () => {
+  const descoberta = html.indexOf('class="p2-content-detail p2-publicacoes"');
+  const busca = html.indexOf('id="explorar-atendimentos"');
+  assert.ok(descoberta > 0 && descoberta < busca);
+  assert.match(html.slice(descoberta, busca), /artigo\.html\?post=oraculo-de-hoje/);
+  assert.match(html.slice(descoberta, busca), /escritor\.html\?nome=nucleo-de-oraculos/);
 });
 
 test("intenção vaga não vira recomendação e negação não oferece a prática recusada", () => {
@@ -52,12 +55,12 @@ test("intenção vaga não vira recomendação e negação não oferece a práti
   assert.match(diretorio, /Conversar com a Recepção/);
 });
 
-test("a Praça reutiliza a busca institucional para conteúdos de outras áreas", () => {
-  assert.match(html, /data-care-related/);
-  assert.match(diretorio, /buscarInstituto\(termos\.join\(" "\), indiceInstitucional/);
-  assert.match(diretorio, /busca-indice\.json/);
+test("a busca de Atendimentos reutiliza o índice institucional", () => {
+  assert.match(html, /data-query-links/);
+  assert.match(pagina, /buscarInstituto\(termos\.join\(" "\), indice/);
+  assert.match(pagina, /busca-indice\.json/);
   for (const [consulta, destino] of [["yoga", "atividades"], ["oficina", "cursos"], ["evento", "programacao"], ["profissional", "profissionais"], ["blog", "blog"]]) {
-    assert.ok(buscarInstituto(consulta, indice).some(({ id }) => id === destino), `${consulta} deve encontrar ${destino}`);
+    assert.ok(buscarInstituto(consulta, indice).some(({ id }) => id === destino));
   }
 });
 

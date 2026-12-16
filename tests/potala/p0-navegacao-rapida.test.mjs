@@ -86,15 +86,14 @@ test("quem abre o agendamento sem conta entende o que fazer", () => {
   assert.match(geral, /Seu espaço no Potala/);
 });
 
-test("Atendimentos oferece a solicitação no topo e no fechamento pela rota existente", () => {
+test("Atendimentos liga a navegação e o fechamento ao agendamento existente", () => {
   const pagina = ler("atendimentos.html");
-  const hero = pagina.match(/<section id="inicio"[\s\S]*?<\/section>/)?.[0] || "";
-  assert.match(hero, /href="\/meu-potala\/atendimentos">Agendar atendimento/);
-  assert.match(pagina, /Entre na sua conta para escolher profissional e horário/);
+  assert.match(pagina, /class="p2-header-book" href="#atendimento">Agendamento/);
+  const agenda = pagina.match(/id="atendimento"[\s\S]*?<\/section>/)?.[0] || "";
+  assert.match(agenda, /href="\/meu-potala\/atendimentos"[^>]*>Abrir Meu Potala/);
   const fechamento = pagina.match(/id="primeiro-passo"[\s\S]*?<\/section>/)?.[0] || "";
   assert.match(fechamento, /href="\/meu-potala\/atendimentos">Solicitar atendimento/);
-  assert.match(fechamento, /href="recepcao\.html#fale-conosco"/);
-  assert.match(ler("css/atendimentos-atlas.css"), /\.atlas-button \{[^}]*min-height: 3\.3rem/);
+  assert.match(fechamento, /href="#recepcao">Falar com a Recepção/);
 });
 
 test("Cursos não apresenta disponibilidade real: o quadro de turma é marcado como exemplo", () => {

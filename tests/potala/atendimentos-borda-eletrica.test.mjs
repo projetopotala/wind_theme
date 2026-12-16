@@ -8,12 +8,13 @@ const montador = ler("js/atendimentos/borda-busca.js");
 const motor = ler("js/atendimentos/electric-border.js");
 const css = ler("css/atendimentos-borda.css");
 
-test("a busca permanece disponível pela entrada direta do Atlas", () => {
-  assert.match(html, /href="#explorar-atendimentos" data-atlas-find/);
-  assert.match(html, /js\/atendimentos\/diretorio\.js/);
-  for (const trecho of ["data-care-directory-search", 'id="care-directory-query"', "data-care-reset", "data-care-directory-status"]) {
+test("a busca da página oficial mantém a entrada direta e filtros de repertório", () => {
+  assert.match(html, /<dialog[^>]*id="explorar-atendimentos"[^>]*data-directory/);
+  assert.match(html, /js\/atendimentos2\/pagina\.js/);
+  for (const trecho of ["data-query", 'class="p2-directory-filter"', "data-directory-status"]) {
     assert.ok(html.includes(trecho), trecho);
   }
+  for (const tipo of ["tecnicas", "oraculos", "astrologias"]) assert.ok(html.includes(`data-tipo="${tipo}"`));
   assert.doesNotMatch(html, /care-busca-eletrica/);
 });
 
